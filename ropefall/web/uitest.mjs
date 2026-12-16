@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 const out = process.argv[2] || '/tmp/ropefall-uitest'; mkdirSync(out, { recursive: true });
 const URL_ = process.env.ROPEFALL_URL || 'http://localhost:8081/whipper.html';
 const PORT = +process.env.ROPEFALL_PORT || 9333; // another port for a second run at the same time
-const chrome = spawn('chromium', ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', `--remote-debugging-port=${PORT}`, `--user-data-dir=/tmp/ropefall-chrome${PORT === 9333 ? '' : '-' + PORT}`, 'about:blank'], { stdio: 'ignore' });
+const chrome = spawn(process.env.CHROME || 'chromium', ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', `--remote-debugging-port=${PORT}`, `--user-data-dir=/tmp/ropefall-chrome${PORT === 9333 ? '' : '-' + PORT}`, 'about:blank'], { stdio: 'ignore' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
 const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (!ok) fails++; };

@@ -730,6 +730,13 @@ Each of these was asked for by the user in so many words; do not change them bac
   climber the user chose from ten ideas ("make the logo the second one"): the first
   `<svg>` in `body.html`, from which `build.py` also makes the browser tab's icon. Older parts of this file
   still say Ropefall.
+- **Git and publishing** (16 December 2026). The folder is a git repository now
+  (`main`); build output is ignored (`target/`, `web/ropefall.wasm`,
+  `web/whipper.html`, `site/`), as are the two old exports that lie beside the
+  project (`Ropefall.html`, `ropefall.zip`). `.github/workflows/pages.yml` tests and,
+  on `main`, publishes to GitHub Pages; `web/site.mjs` makes the published folder
+  with the icon files. The test job was run with `act` as the user asked; the
+  publishing job cannot be run outside GitHub. See "Publishing" in the README.
 - **A rope of the user's own: looked into, not built** (16 December 2026; the user:
   "leave it with these two ropes for now"). `examples/rope_fit.rs` shows what was
   found. A rope can be rebuilt from its data-sheet impact force alone, holding the

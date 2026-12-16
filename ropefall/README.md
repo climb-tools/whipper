@@ -345,6 +345,27 @@ equation as written.
 the model and fonts inside that opens straight from disk. `node web/test-model.js`
 runs the WebAssembly build and prints it next to the native program.
 
+`node web/uitest.mjs` drives the built page in a headless Chromium (serve `web/` first
+with `web/serve.sh`; `CHROME` names the browser if it is not `chromium`).
+
+### Publishing
+
+`.github/workflows/pages.yml` runs on every push and pull request: the model's tests,
+the build, the page tests. On `main`, when they pass, it publishes the page to GitHub
+Pages. `node web/site.mjs site` makes what is published: the page as `index.html`
+and, beside it, its icons (`favicon.svg`, `favicon-32.png`, `apple-touch-icon.png`),
+drawn from the mark in the top bar. The repository needs Settings > Pages > Source
+set to "GitHub Actions". The build output is not in the repository.
+
+To try the workflow on your own machine, with Docker and
+[act](https://github.com/nektos/act):
+
+    act push -j test -P ubuntu-latest=catthehacker/ubuntu:act-latest --network bridge --artifact-server-path /tmp/artifacts
+
+(`--network bridge` keeps the page server of the run off your own port 8081.) With
+act 0.2.99 every step passes up to the last one: its own artifact server does not
+take the upload of the site, and the publishing job only runs on GitHub.
+
 The page lets you tilt the wall, make it 10 to 100 m high in steps of five (it is bolted afresh at the
 spacing it had, with thirty quickdraws at most), drag quickdraws, climber and belayer, turn the wall
 to face you to move quickdraws and the belayer sideways, nudge a quickdraw out of the
