@@ -1,0 +1,95 @@
+<header class="bar" id="bar">
+  <div class="bar1">
+    <div class="brand">
+          <svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#e6ecff"/><path d="M20 25C27 21 22 12 30.5 4" fill="none" stroke="#171a4a" stroke-width="2" stroke-linecap="round"/><path d="M13 17.5L18.5 27.5L27 24L29.5 32M13.8 18.6L21.5 11.5" fill="none" stroke="#f04a3a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9.800" cy="11.600" r="4" fill="#f04a3a"/></svg>
+          <div><b>Whipper</b><span>What happens when a lead climber falls</span></div>
+        </div>
+    <span id="barRun"></span>
+    <span class="grow"></span>
+    <button class="setbtn" id="setbtn" data-act="bar" aria-controls="fbar" aria-expanded="true"></button>
+    <div class="tabs" role="tablist" aria-label="Sections">
+          <button role="tab" id="tabSetup" aria-selected="true" data-act="tab" data-v="setup">Wall</button>
+          <button role="tab" id="tabResults" aria-selected="false" data-act="tab" data-v="results">Results</button>
+        </div>
+  </div>
+  <nav class="fbar" id="fbar" aria-label="Sets"></nav>
+  <div class="fpanel" id="fpanel" hidden></div>
+</header>
+<div class="app">
+  <div class="stagecol">
+    <div class="stage" id="stage" data-mode="build">
+      <svg class="scene" id="scene" role="img" aria-label="Side view of the climbing wall with the climber, the quickdraws, the rope and the belayer">
+        <defs id="defs"></defs>
+        <g id="lStatic"></g>
+        <g id="lLive"></g>
+        <g id="lHandles" class="handles"></g>
+      </svg>
+      <div class="stagetop" id="stagetop"></div>
+      <div class="over" id="over" hidden></div>
+      <div class="dock" id="dockBuild"></div>
+      <div class="dock" id="dockWatch" hidden></div>
+    </div>
+  </div>
+  <main class="col">
+    <div class="colin">
+      <section id="setup" role="tabpanel" aria-labelledby="tabSetup"></section>
+      <section id="results" role="tabpanel" aria-labelledby="tabResults" hidden></section>
+    </div>
+  </main>
+</div>
+<footer class="pfoot">
+  <div class="pfin">
+    <nav class="plinks" aria-label="About the simulation">
+      <button data-act="about" data-v="how" aria-expanded="false" aria-controls="how">How it works</button>
+      <button data-act="about" data-v="concepts" aria-expanded="false" aria-controls="concepts">Concepts</button>
+      <button data-act="about" data-v="assumptions" aria-expanded="false" aria-controls="assumptions">Assumptions</button>
+    </nav>
+    <section class="psec" id="how" hidden>
+      <h3>How it works</h3>
+      <p>Whipper simulates a lead climbing fall on the wall you draw. Each catch in each set is one fall. The model follows it step by step: the free fall, the rope stretching and sliding through the quickdraws and over rock, the belayer being pulled up or jumping, and the climber swinging into the wall.</p>
+      <p>The rope is worked out piece by piece, from one quickdraw to the next. Each piece stretches with the pull on it. Friction at every carabiner holds some of the pull back, so the rope below it takes less.</p>
+      <p class="truth"><b>Not the ground truth.</b> This is a simplified model, compared with only a few measured falls. Use it to compare setups. Do not rely on it for real climbing, for gear or for safety.</p>
+    </section>
+    <section class="psec" id="concepts" hidden>
+      <h3>Concepts</h3>
+      <dl class="defs">
+        <dt>Set</dt><dd>One complete list of settings: rope, belay device, weights, slack, friction. Every set is simulated on the same wall, one fall for each of its catches.</dd>
+        <dt>Catch</dt><dd>What the belayer does when the climber falls. <b>Static belayer</b>: stands still and is moved only by the rope. <b>Soft catch</b>: jumps as the rope comes tight. <b>Hard catch</b>: sits down just before the rope comes tight. <b>Rescue catch</b>: drops off their stance to shorten the fall. Hard and rescue catch rest on guesses.</dd>
+        <dt>Free fall</dt><dd>How far the climber falls before the rope comes tight: twice the height above the last carabiner, plus the slack.</dd>
+        <dt>Fall</dt><dd>How far the climber drops in all: free fall, rope stretch and what the belayer gives.</dd>
+        <dt>Fall factor</dt><dd>Free fall divided by rope paid out. The higher it is, the harder the catch on the same rope.</dd>
+        <dt>kN</dt><dd>Force. 1 kN is about the weight of 100 kg.</dd>
+        <dt>On the climber, on the belayer</dt><dd>The hardest the rope pulls on each of them during the fall.</dd>
+        <dt>× weight</dt><dd>The highest pull on the climber as a multiple of their own weight.</dd>
+        <dt>Rope turns, can hold back</dt><dd>How far the loaded rope bends at a quickdraw, and the share of the pull that friction can take there.</dd>
+        <dt>Into the wall</dt><dd>How fast the climber swings back into the wall.</dd>
+        <dt>Slack</dt><dd>Rope paid out beyond a tight line from belayer to climber.</dd>
+      </dl>
+    </section>
+    <section class="psec" id="assumptions" hidden>
+      <h3>Assumptions</h3>
+      <div class="scroll"><table class="t as">
+        <thead><tr><th>What</th><th>Assumed</th><th>Based on</th></tr></thead>
+        <tbody>
+          <tr><td>Rope</td><td>Stretch and inner friction follow Leuthäusser’s rope model, fitted to each of the two ropes</td><td>One drop test per rope</td></tr>
+          <tr><td>Carabiner friction</td><td>0.17 at 2 kN of pull, more on a lightly loaded rope</td><td>Measured fall tests</td></tr>
+          <tr><td>Rope on rock</td><td>Limestone 0.30, gneiss 0.38, granite 0.45</td><td>Rough values; gneiss not measured</td></tr>
+          <tr><td>Bodies</td><td>Climber and belayer give in the harness, the same for everyone</td><td>Three measured falls</td></tr>
+          <tr><td>Belay device</td><td>An assisted-braking device holds. A tube lets the rope slip above 1.5 kN</td><td>Guess</td></tr>
+          <tr><td>Belayer</td><td>Device 1.0 m above the ground, not anchored; stops 0.3 m short of the first quickdraw</td><td>Guess</td></tr>
+          <tr><td>Soft catch</td><td>Jumps 0.5 m, starting exactly as the rope comes tight</td><td>Experience</td></tr>
+          <tr><td>Hard catch</td><td>Sits down 0.5 m, starting 0.1 s before the rope comes tight</td><td>Guess</td></tr>
+          <tr><td>Rescue catch</td><td>Drops off their stance 0.5 s after the climber comes off</td><td>Experience and guesses</td></tr>
+          <tr><td>Climber</td><td>Comes off at 2 km/h away from the wall, harness 0.34 m off the rock; on the ground when the harness is 1.0 m up</td><td>Guess</td></tr>
+          <tr><td>Into the wall</td><td>The wall stops the swing dead and the legs absorb nothing, so a real hit is softer. Warning from 13 km/h</td><td>Guess</td></tr>
+          <tr><td>Quickdraws</td><td>25 cm, hang freely, point where the rope pulls them</td><td>Usual gear</td></tr>
+          <tr><td>Wall</td><td>A flat face with the bulges and dimples you draw</td><td>Simplification</td></tr>
+          <tr><td>Left out</td><td>Gear or bolts failing, a rope damaged on an edge, a belayer who lets go, injuries</td><td></td></tr>
+        </tbody>
+      </table></div>
+      <p class="cap">Jump height, friction and rock can be changed in a set. The values here are what a new set starts with.</p>
+    </section>
+  </div>
+</footer>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="tip" id="tip"></div>

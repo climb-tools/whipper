@@ -1,0 +1,72 @@
+/* ---------- the model: the Rust crate compiled to WebAssembly ----------
+   Numbers go in and out through two buffers inside the module's memory.
+   The other half of this contract is src/wasm.rs in the crate. */
+const WASM_B64 = '/*__WASM__*/';
+const MODEL_DT = 1e-4, SAMPLE_EVERY = 100, T_END = 2.5; // 10 ms between recorded samples
+/* A long route costs more per step (more pieces of rope) and takes longer to play out (a long rope is a soft spring),
+   so it gets a coarser step and more time: the step stays 30 times finer than where the peaks start to move, and the
+   samples stay 10 ms apart. Up to ten points and 20 m it is the step and the 2.5 s everything was checked with. */
+function pace(q) {
+  const top = q.draws.length ? q.draws[q.draws.length - 1][1] : 0, long = q.draws.length > 10;
+  return { dt: long ? 2.5e-4 : MODEL_DT, every: long ? 40 : SAMPLE_EVERY, end: top <= 20 ? T_END : Math.min(4, Math.round((T_END + (top - 20) * 0.02) * 10) / 10) };
+}
+const OUT_HEADER = 27, OUT_SAMPLE = 10;
+let MODEL = null;
+function loadModel() {
+  const bin = atob(WASM_B64), bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return WebAssembly.instantiate(bytes, {}).then((m) => { MODEL = m.instance.exports; });
+}
+/* q: { rope: 0 | 1, climberKg, belayerKg, catch: 0 braced | 1 soft | 2 hard | 3 rescue, slipN (0 = locks), above (the last bolt),
+        slack, friction, exponent (how fast friction falls with load), groundFriction, drawLength,
+        jumpHeight and jumpDelay (soft catch), reaction and ledge (rescue catch: seconds to react, height of the drop jumped off),
+        wallDeg (the rock face for a belayer pulled into it: degrees past vertical, rising from x = 0; leave out for no wall),
+        bodyK and bodyC (how the climber's and the belayer's body give in the harness, N/m and N s/m; leave out for rigid masses),
+        standoff and pushOff (the climber swings: how far out from the rock their harness is, in m, and how fast they leave the wall,
+        in m/s; leave standoff out and they fall straight down. On a slab the model lets nobody swing),
+        belay: [x, y, z], draws: [[x, y, z] of every bolt], lengths in m.
+        Optional, one entry per bolt: drawLengths (each quickdraw's own length), and rock: null for a quickdraw, or
+        { mu, out: [x, y, z] } where the point is no quickdraw but a place on the rock the loaded rope bends over. } */
+function writeInput(q) {
+  const n = 23 + 3 + 8 * q.draws.length, pc = pace(q);
+  const points = q.draws.map((p, i) => {
+    const rock = q.rock && q.rock[i];
+    return rock ? [p[0], p[1], p[2], -1, rock.mu, rock.out[0], rock.out[1], rock.out[2]] : [p[0], p[1], p[2], q.drawLengths ? q.drawLengths[i] : q.drawLength, 0, 0, 0, 0];
+  });
+  const at = MODEL.rf_input(n); // may grow the memory, so ask for the buffer only afterwards
+  new Float64Array(MODEL.memory.buffer, at, n).set([q.rope, q.climberKg, q.belayerKg, q.catch, q.slipN, q.above, q.slack, q.friction, q.exponent,
+    q.groundFriction, q.drawLength, q.jumpHeight, q.jumpDelay, q.reaction, q.ledge, pc.dt, pc.end, pc.every, q.wallDeg == null ? 90 : q.wallDeg, q.bodyK || 0, q.bodyC || 0, q.standoff == null ? -1 : q.standoff, q.pushOff || 0, ...q.belay, ...points.flat()]);
+}
+const modelMessage = () => new TextDecoder().decode(new Uint8Array(MODEL.memory.buffer, MODEL.rf_message(), MODEL.rf_message_len()));
+const modelOutput = () => new Float64Array(MODEL.memory.buffer, MODEL.rf_output(), MODEL.rf_output_len());
+/* What the model makes of the drawing, without running a fall: where each quickdraw's carabiner settles under load,
+   the angle the rope really turns through there (degrees), the tension ratio it can hold at 2 kN, and the lengths. */
+function runRoute(q) {
+  writeInput(q);
+  if (MODEL.rf_route() !== 0) return { error: modelMessage() };
+  const o = modelOutput(), n = o[3], carabiners = [], turns = [], holds = [];
+  for (let i = 0; i < n; i++) { const j = 5 + 5 * i; carabiners.push([o[j], o[j + 1], o[j + 2]]); turns.push(o[j + 3] * 180 / Math.PI); holds.push(o[j + 4]); }
+  return { ropeOut: o[0], freeFall: o[1], startHeight: o[2], climbingDrag: o[4], carabiners, turns, holds };
+}
+/* Runs one fall. Returns { error } if the model refuses the setup, otherwise forces in kN and lengths in m. */
+function runLead(q) {
+  writeInput(q);
+  if (MODEL.rf_lead() !== 0) {
+    return { error: modelMessage() };
+  }
+  const o = modelOutput();
+  const ns = o[0], nd = o[1], kN = (v) => v / 1000;
+  // every recorded instant: OUT_SAMPLE numbers, then the tension in each piece of rope, belayer to climber
+  const stride = OUT_SAMPLE + nd + 1;
+  const col = (j, f) => { const a = new Array(ns); for (let i = 0; i < ns; i++) { const v = o[OUT_HEADER + nd + i * stride + j]; a[i] = f ? f(v) : v; } return a; };
+  return {
+    freeFall: o[2], impactSpeed: o[3], peakClimber: kN(o[4]), tPeak: o[5], peakBelayer: kN(o[6]), totalFall: o[7], lowest: o[8],
+    belayerTravel: o[9], belayerLift: o[10], belayerAtLimit: o[11] > 0, deviceSlip: o[12], timeSlack: o[13], unsettled: o[14], ropeOut: o[15],
+    groundHit: o[16] > 0 ? { t: o[17], speed: o[18] } : null, belayerHitSpeed: o[19] > 0 ? o[20] : null, belayerDragged: o[21], belayerRanIn: o[22], belayerHitWall: o[23],
+    swings: o[24] > 0, wallHit: o[24] > 0 && o[26] > 0 ? { t: o[25], speed: o[26] } : null, // the climber meeting the wall on the swing
+    steps: Math.round(pace(q).end / pace(q).dt), dt: MODEL_DT * SAMPLE_EVERY,
+    drawPeaks: Array.from(o.subarray(OUT_HEADER, OUT_HEADER + nd), kN),
+    height: col(1), speed: col(2), climberForce: col(3, kN), belayerForce: col(4, kN), topDrawLoad: col(5, kN), belayerAlong: col(6), belayerUp: col(7), slipSeries: col(8), climberOut: col(9),
+    pieces: Array.from({ length: nd + 1 }, (_, p) => col(OUT_SAMPLE + p, kN)),
+  };
+}

@@ -1,0 +1,17 @@
+[package]
+name = "ropefall"
+version = "0.1.0"
+edition = "2021"
+description = "Climbing fall simulation built on Leuthäusser's rope model"
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = true
+strip = true
+panic = "abort"

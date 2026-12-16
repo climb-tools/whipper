@@ -1,0 +1,70 @@
+// Corner cases through the WebAssembly build, one line each: peaks, distances, warnings and how many
+// steps the rope solver could not settle (uns). Read it for jumps between neighbours, NaN and large uns.
+//   node web/sweep.js
+const fs = require('fs'), path = require('path');
+const here = __dirname;
+const wasm = fs.readFileSync(path.join(here, 'ropefall.wasm')).toString('base64');
+const src = fs.readFileSync(path.join(here, 'src/0_model.js'), 'utf8').replace('/*__WASM__*/', wasm);
+const api = new Function(src + '; return { loadModel, runLead, runRoute };')();
+const rad = (d) => d * Math.PI / 180;
+const base = { bodyK: 10000, bodyC: 800, rope: 0, climberKg: 75, belayerKg: 85, catch: 0, slipN: 0, above: 1.5, slack: 0.5, friction: 0.17, exponent: 0.22, groundFriction: 0.6, drawLength: 0.25, jumpHeight: 0.5, jumpDelay: 0, reaction: 0.5, ledge: 3 };
+const wall = (angle, draws, side, belayX, belayZ) => ({ wallDeg: angle, belay: [belayX, 1, belayZ || 0], draws: draws.map((d, i) => [d * Math.sin(rad(angle)), d * Math.cos(rad(angle)), (side && side[i]) || 0]) });
+const std = [3.5, 5.5, 7.5, 9.5, 11.5, 13.5];
+const show = (name, q) => {
+  const r = api.runLead(q), rt = api.runRoute(q);
+  if (r.error) { console.log(name.padEnd(44), 'REFUSED:', r.error); return; }
+  const bad = [r.peakClimber, r.peakBelayer, r.totalFall, r.lowest, ...r.drawPeaks].some((x) => !Number.isFinite(x));
+  console.log(name.padEnd(44), `cl ${r.peakClimber.toFixed(2)} be ${r.peakBelayer.toFixed(2)} top ${r.drawPeaks.at(-1).toFixed(2)} kN  ratio ${(r.peakClimber / r.peakBelayer).toFixed(2)}  fall ${r.totalFall.toFixed(1)} low ${r.lowest.toFixed(1)}  lift ${r.belayerLift.toFixed(2)} drag ${r.belayerDragged.toFixed(2)}  ff ${(rt.freeFall).toFixed(2)}/${rt.ropeOut.toFixed(1)}  uns ${r.unsettled}${r.belayerHitWall >= 2.5 ? '  WALL ' + r.belayerHitWall.toFixed(1) + ' m/s' : ''}${r.swings ? '  SWING into the wall ' + (r.wallHit ? (r.wallHit.speed * 3.6).toFixed(1) + ' km/h at ' + r.wallHit.t.toFixed(2) + ' s' : 'no') : ''}${r.groundHit ? '  GROUND ' + r.groundHit.speed.toFixed(1) + 'm/s' : ''}${r.belayerHitSpeed != null ? '  HITDRAW ' + r.belayerHitSpeed.toFixed(1) : ''}${r.belayerRanIn ? '  RANIN ' + r.belayerRanIn.toFixed(1) : ''}${bad ? '  NaN!' : ''}  turns ${rt.turns.map((a) => a.toFixed(0)).join(' ')}`);
+};
+api.loadModel().then(() => {
+  console.log('--- friction coefficient, default wall (10 deg, straight line)');
+  for (const mu of [0.05, 0.10, 0.17, 0.25, 0.35]) show('mu ' + mu, { ...base, ...wall(10, std, null, 1.5), friction: mu });
+  console.log('--- load exponent');
+  for (const q of [0, 0.22, 0.4]) show('q ' + q, { ...base, ...wall(10, std, null, 1.5), exponent: q });
+  console.log('--- zigzag sideways, 25 cm and 75 cm draws');
+  for (const z of [0, 0.3, 0.6, 1.0, 1.5, 2.5]) for (const L of [0.25, 0.75]) show(`zigzag +-${z} m, draws ${L}`, { ...base, ...wall(10, std, std.map((_, i) => (i % 2 ? z : -z)), 1.5), drawLength: L });
+  console.log('--- wall angle (same bolts along the wall)');
+  for (const a of [-10, 0, 10, 25, 45]) show('angle ' + a, { ...base, ...wall(a, std, null, 1.5) });
+  console.log('--- belayer position');
+  for (const bx of [0.8, 1.5, 3, 5]) show('belayer out ' + bx, { ...base, ...wall(10, std, null, bx) });
+  show('belayer 2.5 m to the side', { ...base, ...wall(10, std, null, 1.5, 2.5) });
+  console.log('--- edges of the drawing');
+  show('first bolt at 1.0 m, 45 deg (below belay)', { ...base, ...wall(45, [1.0, 3, 5, 7], null, 1.5), above: 1 });
+  show('first bolt at 1.0 m, vertical', { ...base, ...wall(0, [1.0, 3, 5, 7], null, 1.5), above: 1 });
+  show('bolts 0.6 m apart, 1.2 m slings', { ...base, ...wall(10, [3, 3.6, 4.2, 4.8, 5.4], [1, -1, 1, -1, 1], 1.5), drawLength: 1.2 });
+  show('one bolt, 12 m runout', { ...base, ...wall(0, [3], null, 1.5), above: 12 });
+  show('one bolt at 3 m, 1.2 m above it', { ...base, ...wall(0, [3], null, 1.5), above: 1.2 });
+  show('second bolt, 3 m slack (clipping)', { ...base, ...wall(0, [3, 5], null, 1.5), above: 0.4, slack: 3 });
+  show('10 bolts, 3 m slack', { ...base, ...wall(10, [2, 3.4, 4.8, 6.2, 7.6, 9, 10.4, 11.8, 13.2, 14.6], null, 1.5), slack: 3 });
+  console.log('--- people and device');
+  show('climber 119 on belayer 60', { ...base, ...wall(10, std, null, 1.5), climberKg: 119, belayerKg: 60 });
+  show('climber 120 on belayer 60', { ...base, ...wall(10, std, null, 1.5), climberKg: 120, belayerKg: 60 });
+  show('climber 40 on belayer 120', { ...base, ...wall(10, std, null, 1.5), climberKg: 40, belayerKg: 120 });
+  show('tube 1.5 kN', { ...base, ...wall(10, std, null, 1.5), slipN: 1500 });
+  for (const c of [0, 1, 2, 3]) show('catch ' + ['braced', 'soft', 'hard', 'rescue'][c], { ...base, ...wall(10, std, null, 1.5), catch: c });
+  show('rescue with no drop (runs out)', { ...base, ...wall(10, std, null, 1.5), catch: 3, ledge: 0 });
+  console.log('--- belayer near the point under the first bolt (25 deg: bolt 1.48 m out)');
+  for (const bx of [1.0, 1.2, 1.3, 1.4, 1.45, 1.48, 1.5, 1.55, 1.6, 1.8, 2.2]) show('25 deg, belayer out ' + bx, { ...base, ...wall(25, std, null, bx) });
+  for (const bx of [2.0, 2.4, 2.47, 2.5, 2.6, 3]) show('45 deg, belayer out ' + bx, { ...base, ...wall(45, std, null, bx) });
+  show('vertical, belay 0.8, bolt off to the side', { ...base, ...wall(0, std, [0.8, 0, 0, 0, 0, 0], 0.8) });
+  console.log('--- rigid weights instead of people, and no wall for the belayer');
+  for (const a of [-10, 0, 10, 25]) show('rigid, angle ' + a, { ...base, ...wall(a, std, null, 1.5), bodyK: 0, bodyC: 0 });
+  for (const a of [-10, 0, 10]) show('no wall, angle ' + a, { ...base, ...wall(a, std, null, 1.5), wallDeg: 90 });
+  for (const c of [0, 1, 2, 3]) show('light belayer, catch ' + ['braced', 'soft', 'hard', 'rescue'][c], { ...base, ...wall(10, std, null, 1.5), climberKg: 90, belayerKg: 50, catch: c });
+  console.log('--- tall walls: quickdraws evenly up to the top, the coarser step and longer run of the page (see pace in 0_model.js)');
+  const evenly = (n, top) => Array.from({ length: n }, (_, i) => 3.5 + (top - 3.5) * i / (n - 1));
+  for (const [n, top] of [[8, 17.5], [11, 23.5], [14, 28.5], [19, 38.5], [24, 48.5], [28, 58.5], [30, 78.5], [30, 97.4]]) for (const c of [0, 1, 2]) show(`${n} quickdraws to ${top} m, ${['braced', 'soft', 'hard'][c]}`, { ...base, ...wall(10, evenly(n, top), null, 1.5), standoff: 0.34, pushOff: 0.5, catch: c });
+  for (const a of [-10, 0, 25, 45]) show('30 quickdraws to 97.4 m along, angle ' + a, { ...base, ...wall(a, evenly(30, 97.4), null, a === 45 ? 2.6 : 1.5), standoff: 0.34, pushOff: 0.5 });
+  show('100 m, 12 m runout, 3 m slack', { ...base, ...wall(10, evenly(30, 86), null, 1.5), standoff: 0.34, pushOff: 0.5, above: 12, slack: 3 });
+  show('100 m, light belayer', { ...base, ...wall(10, evenly(30, 97.4), null, 1.5), standoff: 0.34, pushOff: 0.5, climberKg: 90, belayerKg: 50 });
+  show('100 m, zigzag', { ...base, ...wall(10, evenly(30, 97.4), evenly(30, 97.4).map((_, i) => (i % 2 ? 0.5 : -0.5)), 1.5), standoff: 0.34, pushOff: 0.5 });
+  console.log('--- the climber swings: 0.34 m off the rock, by wall angle, by how they leave the wall, by catch');
+  const names = ['braced', 'soft', 'hard', 'rescue'];
+  for (const a of [0, 5, 10, 25, 45]) for (const push of [0, 0.5, 1.5]) for (const c of [0, 1, 2]) show(`swing, ${a} deg, off at ${push} m/s, ${names[c]}`, { ...base, ...wall(a, std, null, a === 45 ? 2.6 : 1.5), standoff: 0.34, pushOff: push, catch: c });
+  for (const kg of [50, 60, 85, 120]) show('swing, 10 deg, belayer ' + kg + ' kg', { ...base, ...wall(10, std, null, 1.5), standoff: 0.34, pushOff: 0.5, belayerKg: kg });
+  for (const sl of [0, 0.2, 1.5, 3]) show('swing, 10 deg, slack ' + sl, { ...base, ...wall(10, std, null, 1.5), standoff: 0.34, pushOff: 0.5, slack: sl });
+  for (const ab of [0.4, 3, 6]) show('swing, 10 deg, above ' + ab, { ...base, ...wall(10, std, null, 1.5), standoff: 0.34, pushOff: 1.5, above: ab });
+  show('swing, 10 deg, rescue catch', { ...base, ...wall(10, std, null, 1.5), standoff: 0.34, pushOff: 0.5, catch: 3 });
+  show('swing asked for on a slab: left out', { ...base, ...wall(-10, std, null, 1.5), standoff: 0.34, pushOff: 0.5 });
+  show('swing, zigzag route', { ...base, ...wall(10, std, std.map((_, i) => (i % 2 ? 1 : -1)), 1.5), standoff: 0.34, pushOff: 0.5 });
+});
