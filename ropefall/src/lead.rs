@@ -2686,12 +2686,11 @@ pub fn simulate(
             _ => first_span,
         };
 
-        let unsettled_before = rope.stats().unsettled_steps;
-        rope.advance(to_first_draw, below, dt);
         // A step the solver could not settle is taken with the rope held
-        // still, which can spike the tension for that one step. It moves the
-        // masses like any other, but it is no evidence of a peak.
-        let settled = rope.stats().unsettled_steps == unsettled_before;
+        // still. It counts in the peaks like any other: leaving it out would
+        // report a later, smaller peak for a catch the solver cannot settle,
+        // and the outcome's unsettled steps flag such a catch.
+        rope.advance(to_first_draw, below, dt);
 
         merged.spread(&rope, &frictions, &route.turn_angles, &route.span_lengths);
         let tensions = merged.tensions(&rope);
@@ -2746,20 +2745,18 @@ pub fn simulate(
         }
 
         // Bookkeeping.
-        if settled {
-            if climber_force > out.peak_climber_force {
-                out.peak_climber_force = climber_force;
-                out.t_peak = t;
-                out.span_tensions_at_peak.copy_from_slice(tensions);
-                out.span_strains_at_peak
-                    .copy_from_slice(merged.strains(&rope));
-                out.span_materials_at_peak
-                    .copy_from_slice(merged.materials(&rope));
-            }
-            out.peak_belayer_force = out.peak_belayer_force.max(belayer_force);
-            for (k, peak) in peak_loads_squared.iter_mut().enumerate() {
-                *peak = peak.max(draw_load_squared(tensions, &route.turn_cosines, k));
-            }
+        if climber_force > out.peak_climber_force {
+            out.peak_climber_force = climber_force;
+            out.t_peak = t;
+            out.span_tensions_at_peak.copy_from_slice(tensions);
+            out.span_strains_at_peak
+                .copy_from_slice(merged.strains(&rope));
+            out.span_materials_at_peak
+                .copy_from_slice(merged.materials(&rope));
+        }
+        out.peak_belayer_force = out.peak_belayer_force.max(belayer_force);
+        for (k, peak) in peak_loads_squared.iter_mut().enumerate() {
+            *peak = peak.max(draw_load_squared(tensions, &route.turn_cosines, k));
         }
         out.belayer_travel = out.belayer_travel.max(belayer.along.hypot(belayer.up));
         out.belayer_lift = out.belayer_lift.max(belayer.up);
