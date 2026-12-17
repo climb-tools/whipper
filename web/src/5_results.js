@@ -174,7 +174,7 @@ function stripSVG(el, list, f, cfg, last) {
   let h = `<svg viewBox="0 0 ${w} ${H}" height="${H}" role="img" aria-label="${esc(cfg.title)} over time">`;
   h += `<rect x="${x(0)}" y="${Tm}" width="${x(tf) - x(0)}" height="${ph}" fill="#f4f6fd"/>`;
   for (let v = lo; v <= cfg.max + 1e-9; v += cfg.step) h += `<path d="M${L} ${n1(y(v))}H${w - R}" stroke="${v > lo ? '#e7ebf8' : '#a9afd0'}"/><text x="${L - 7}" y="${n1(y(v) + 4)}" text-anchor="end" class="axt">${v}</text>`;
-  const gs = SMAX > 12 ? 2 : SMAX > 6 ? 1 : 0.5; // a long fall (a belayer far out slides on) has its seconds further apart
+  const gs = SMAX > 40 ? 10 : SMAX > 20 ? 5 : SMAX > 12 ? 2 : SMAX > 6 ? 1 : 0.5; // a long simulation time has its seconds further apart
   for (let s = gs; s <= SMAX + 1e-9; s += gs) { h += `<path d="M${n1(x(s))} ${Tm}V${Tm + ph}" stroke="#eef1fa"/>`; if (last && !(s === gs && x(gs) - x(0) < 74)) h += `<text x="${n1(x(s))}" y="${H - 6}" text-anchor="middle" class="axt">${gs < 1 ? s.toFixed(1) : s}${Math.abs(s - SMAX) < 1e-9 || s + gs > SMAX + 1e-9 ? ' s' : ''}</text>`; }
   if (last) h += `<text x="${x(0)}" y="${H - 6}" text-anchor="start" class="axt">comes off</text>`;
   (cfg.refs || []).forEach((r) => { h += `<path d="M${L} ${n1(y(r[0]))}H${w - R}" stroke="#4b4f7d" stroke-width="1.500" stroke-dasharray="6 4"/><text x="${w - R}" y="${n1(y(r[0]) - 5)}" text-anchor="end" class="axt">${esc(r[1])}</text>`; });

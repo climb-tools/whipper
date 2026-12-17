@@ -110,6 +110,7 @@ const fieldOf = (k) => FIELDS.find((f) => f.k === k);
 const inUse = (f, set) => !f.only || set.catches.includes(f.only); // what only the soft or the rescue catch needs counts only with that catch
 
 /* ---------- state ---------- */
+const TIME_MIN = 4, TIME_MAX = 60, TIME_DEF = 4, SPEEDS = [2, 1, 0.5, 0.25]; // the simulation time in s, and the film's speeds
 let UID = 0;
 const newSet = (from) => Object.assign({}, from || BASE, { catches: (from || BASE).catches.slice(), uid: ++UID });
 resetGeo();
@@ -120,14 +121,15 @@ const S = {
   sets: [newSet()], cur: 0, // the settings sets, and which of them is on the wall
   focus: null, // the selected fall
   group: 'set', look: 'cards', // what the results are grouped by ('set', 'catch' or a setting's key), and how they are drawn ('cards', 'bars' or 'table')
-  s: -0.4, playing: false, speed: 1, shown: false, // shown: the fall has played to its end, so the results say what they hold // speed: 1 is real time, down to a tenth of it
+  time: TIME_DEF, // the simulation time, s after the rope comes tight: one for the whole page, part of every fall's input
+  s: -0.4, playing: false, speed: 1, shown: false, // shown: the fall has played to its end, so the results say what they hold // speed: how fast the film plays, one of SPEEDS
 };
 const curSet = () => S.sets[S.cur];
 /* Has anything been changed from the example? Only decides whether "Reset" is offered. */
 const isChanged = () => {
   const g = S.geo, same = (a, b) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 1e-6), a = S.sets[0], ex = SHAPES.example();
   return !(g.ctrl.length === 2 && same(g.ctrl[1], ex[1]) && same(g.draws, EXAMPLE_DRAWS) && sides().every((z) => !z) && !lens0().some((l) => l != null) && g.belayX === 1.5 &&
-    g.belayZ === 0 && Math.abs(g.above - 1.5) < 1e-6 && S.sets.length === 1 && a.catches.join() === BASE.catches.join() && FIELDS.every((f) => a[f.k] === BASE[f.k]));
+    g.belayZ === 0 && Math.abs(g.above - 1.5) < 1e-6 && S.time === TIME_DEF && S.sets.length === 1 && a.catches.join() === BASE.catches.join() && FIELDS.every((f) => a[f.k] === BASE[f.k]));
 };
 /* A set is called by its letter and by what makes it different from set A; set A, which the others are measured against,
    by its rope and belayer. The catches are part of the name on the page and not in a file, where each fall names its own. */
@@ -174,7 +176,7 @@ const kmh = (v) => Math.round(v * 3.6);
 function modelRun(set, kind, lead) {
   const g = S.geo, D = derive(g, set), above = g.above;
   set = Object.assign({}, set); // as it is now: it may change before the worker answers
-  const q = { rope: ropeById(set.rope).n, climberKg: set.climber_kg, belayerKg: set.belayer_kg, catch: CATCH_N[kind],
+  const q = { time: S.time, rope: ropeById(set.rope).n, climberKg: set.climber_kg, belayerKg: set.belayer_kg, catch: CATCH_N[kind],
     slipN: set.device === 'tube' ? TUBE_SLIP_KN * 1000 : 0, above: g.above, slack: set.slack_m, friction: set.friction, exponent: EXPONENT, groundFriction: set.grip, drawLength: set.draw_m, jumpHeight: set.jumpHeight, jumpDelay: set.jumpDelay, reaction: set.reaction, ledge: set.ledge,
     wall: g.ctrl, bodyK: set.body ? BODY.k : 0, bodyC: set.body ? BODY.c : 0, standoff: HX, pushOff: set.push, belay: D.belay3, draws: D.route.draws, drawLengths: D.route.drawLengths, rock: D.route.rock };
   return lead ? lead(q).then((r) => leadResult(set, kind, D, above, r)) : leadResult(set, kind, D, above, runLead(q));
@@ -282,7 +284,7 @@ function solveOff() {
 }
 function computeRuns() {
   const live = S.tab === 'results', g = S.geo, t0 = performance.now();
-  const wall = [JSON.stringify(g.ctrl), g.draws, sides(), lens0(), g.belayX, g.belayZ, g.above].join(';') + '#';
+  const wall = [JSON.stringify(g.ctrl), g.draws, sides(), lens0(), g.belayX, g.belayZ, g.above, S.time].join(';') + '#';
   S.cur = clamp(S.cur, 0, S.sets.length - 1);
   ALL = [];
   S.sets.forEach((set, si) => {
@@ -526,7 +528,7 @@ function sample(sc, key, t) {
 const runTff = (run, D) => (run.sc ? run.sc.summary.free_fall_time_s : D.tff);
 function timeline() {
   const rd = ready();
-  if (!rd.length) { const D = derive(S.geo); return { min: -0.4, max: D.tff + (RUNS.some((r) => r.pending) ? T_END : 0), preview: true }; } // while the falls are on their way: about how long they will be
+  if (!rd.length) { const D = derive(S.geo); return { min: -0.4, max: D.tff + (RUNS.some((r) => r.pending) ? S.time : 0), preview: true }; } // while the falls are on their way: about how long they will be
   let mx = 0;
   rd.forEach((r) => { mx = Math.max(mx, r.sc.summary.free_fall_time_s + (r.sc.series.climber_height_m.length - 1) * DT); });
   return { min: -0.4, max: mx, preview: false };

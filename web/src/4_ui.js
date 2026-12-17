@@ -1,7 +1,7 @@
 function resetAll() {
   resetGeo(); fixGeo(S.geo); cam.view = null; cam.recenter = true;
   UID = 0; S.sets = [newSet()]; S.cur = 0; S.focus = null; S.facet = null; removing = false; undoSteps = [];
-  S.s = -0.4; S.playing = false;
+  S.s = -0.4; S.playing = false; S.time = TIME_DEF;
   refreshAll();
 }
 
@@ -326,6 +326,8 @@ const ACTS = {
   depth: (b) => { S.depth = b.dataset.v; refreshAll(); },
   csv: (b) => downloadCSV(b.dataset.v),
   play: () => { if (S.playing) pause(); else play(); },
+  time: (b, d) => { S.time = clamp(S.time + d, TIME_MIN, TIME_MAX); setChanged(); }, // part of the falls' input: back to the wall, to be simulated again
+  speed: (b) => { S.speed = +b.dataset.v; renderDockWatch(); $(`#dockWatch [data-act="speed"][data-v="${S.speed}"]`).focus({ preventScroll: true }); }, // only how fast the film plays: nothing is simulated again
   about: (b) => { // a link in the page's footer shows its section below the links, one at a time; again hides it
     const was = b.getAttribute('aria-expanded') === 'true';
     document.querySelectorAll('.plinks button').forEach((x) => { const on = x === b && !was; x.setAttribute('aria-expanded', on); $('#' + x.dataset.v).hidden = !on; });

@@ -415,13 +415,15 @@ table.t.as td:last-child{width:28%;color:var(--ink2)}
 .scrub .cap{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:12.5px;color:var(--ink2);margin-top:1px;white-space:nowrap}
 .scrub .cap span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .scrub .cap b{font:700 13.5px/1 var(--display);color:var(--ink);font-variant-numeric:tabular-nums}
-.spd{flex:none;width:118px;display:grid;gap:0;background:var(--haze);border-radius:14px;padding:7px 10px 3px;text-align:center}
-.spd span{font:600 11.5px/1 var(--body);color:var(--ink2);white-space:nowrap;font-variant-numeric:tabular-nums}
-.spd input[type=range]{flex:none;min-width:0;width:100%;height:26px}
-.spd input[type=range]::-webkit-slider-runnable-track{height:6px}
-.spd input[type=range]::-webkit-slider-thumb{width:20px;height:20px;border-width:3px;margin-top:-7px}
-.spd input[type=range]::-moz-range-track{height:6px}
-.spd input[type=range]::-moz-range-thumb{width:14px;height:14px;border-width:3px}
+#dockWatch .dk{flex:none;width:132px}
+#dockWatch .dk.spd{width:auto;grid-template-columns:auto;justify-items:center;padding:7px 6px 6px}
+#dockWatch.two{flex-wrap:wrap;row-gap:6px} /* a narrow picture: the play button and the time line on one row, the two settings below */
+#dockWatch.two .scrub{flex:1 1 calc(100% - 70px)}
+#dockWatch.two .dk{flex:1 1 120px;width:auto}
+#dockWatch.two .dk.spd{flex:1.4 1 170px}
+.spd .seg.sm{padding:3px;gap:2px;border-radius:11px;background:none}
+.spd .seg.sm button{width:auto;height:auto;min-height:34px;padding:0 9px;font-size:13.5px;background:none;box-shadow:none}
+.spd .seg.sm button[aria-checked="true"]{background:#fff;box-shadow:0 2px 0 var(--line)}
 .stagetop{position:absolute;top:14px;left:14px;right:14px;z-index:3;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none}
 .stagetop>*{pointer-events:auto}
 .pill{display:inline-flex;align-items:center;gap:8px;background:#fff;border-radius:14px;padding:0 14px;height:40px;font:700 14.5px/1 var(--display);box-shadow:0 6px 18px -8px rgba(10,14,60,.5)}
@@ -560,7 +562,7 @@ table.t.as td:last-child{width:28%;color:var(--ink2)}
   .dk button{width:34px}
   .dk output{font-size:16px}
   .playb{width:50px;height:50px}
-  .spd{width:92px;padding:6px 8px 2px}
+  .spd .seg.sm button{padding:0 7px}
   .card{padding:16px 14px 14px}
   .stagetop{top:8px;left:8px;right:8px;flex-direction:column;align-items:stretch}
   .stagetop .tools.build{order:-1} /* on a phone the tools have the top rows, the falls and the set come below them */
