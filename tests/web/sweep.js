@@ -126,7 +126,7 @@ function ropeOnRock(pg) {
    carabiner never ends in the rock, and the rope between the carabiners never goes through the rock without a contact
    (5 mm allowed, as the search does not count less). The largest step of the contacts' turn and of the carabiner is
    printed, not checked: where the bolt rounds the corner and where the carabiner passes the corner's height, the bend
-   moves at once between the carabiner and the rock (see HANDOVER.md). */
+   moves at once between the carabiner and the rock (see docs/handover.md). */
 function cornerSweep(pg, ok) {
   const { W, S, loadShape, derive, inRock, noGo } = pg;
   const deep = (prof, p, tol) => inRock(prof, p, 0) && pg.nearest(prof, p).dd > tol;
