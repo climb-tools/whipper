@@ -1590,6 +1590,12 @@ literals; `sweep.js` copies `BASE`/`BODY`/`EXPONENT`.
 5. Ask the user whether the body should scale with the person's weight, and whether
    their half-metre jump is the flight or the whole rise.
 
+## After the pipeline: texts on the wall configuration page
+
+The user (17 December): "we'll also need to change some of the text on the wall
+configuration page, after everything else in the pipeline is finished." Which
+texts and how: ask the user when that step comes (they have not said yet).
+
 ## Tidy-up plan (17 December 2026; to run after all merges, on branch `tidy`)
 
 **The user's decisions:** "engine at the top, delete the domains script,
