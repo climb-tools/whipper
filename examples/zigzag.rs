@@ -21,10 +21,10 @@
 //! zigzag of ±1 m takes 1.0 m off the fall; rope tied to the last
 //! quickdraw would take 2.3 m.
 
-use ropefall::lead::{
+use whipper::lead::{
     simulate, survey, Body, Catch, LeadFall, Point, Rock, Swing, BODY_STIFFNESS, DEFAULT_FRICTION,
 };
-use ropefall::Rope;
+use whipper::Rope;
 
 fn route(sideways: f64, draw_length: f64, friction: f64, exponent: f64) -> LeadFall {
     let lean = 10.0_f64.to_radians();

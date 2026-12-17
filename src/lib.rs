@@ -1,4 +1,4 @@
-//! ropefall: climbing fall simulation built on Leuthäusser's rope model.
+//! whipper: climbing fall simulation built on Leuthäusser's rope model.
 //!
 //! * [`rope`]: the rope as a material.
 //! * [`mod@drop`]: one mass on a rope tied to a fixed anchor, the paper's drop test.

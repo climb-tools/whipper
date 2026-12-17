@@ -11,8 +11,8 @@
 //! with bodies that give in the harness (`Body::person`, which was fitted
 //! to these nine numbers).
 
-use ropefall::lead::{simulate, Body, LeadFall, Point, DEFAULT_FRICTION};
-use ropefall::{Rope, G};
+use whipper::lead::{simulate, Body, LeadFall, Point, DEFAULT_FRICTION};
+use whipper::{Rope, G};
 
 struct Test {
     name: &'static str,
@@ -75,11 +75,11 @@ fn main() {
                 belayer_drop: 0.0,
                 belayer_fall_speed: 0.0,
                 ledge_height: 0.0,
-                ground_friction: ropefall::lead::DEFAULT_GROUND_FRICTION,
+                ground_friction: whipper::lead::DEFAULT_GROUND_FRICTION,
                 draw_length: 0.0,
                 draw_lengths: Vec::new(),
                 rock: Vec::new(),
-                friction_load_exponent: ropefall::lead::DEFAULT_FRICTION_LOAD_EXPONENT,
+                friction_load_exponent: whipper::lead::DEFAULT_FRICTION_LOAD_EXPONENT,
                 device_slip_force: None,
                 draws: vec![Point::new(0.0, 21.0 + test.to_redirect)],
                 height_above_last_draw: test.above,

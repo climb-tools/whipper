@@ -3,7 +3,7 @@
 //   node tests/web/sweep.js
 const fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '../..');
-const wasm = fs.readFileSync(path.join(root, 'out/ropefall.wasm')).toString('base64');
+const wasm = fs.readFileSync(path.join(root, 'out/whipper.wasm')).toString('base64');
 const src = fs.readFileSync(path.join(root, 'web/src/0_model.js'), 'utf8').replace('/*__WASM__*/', wasm);
 const api = new Function(src + '; return { loadModel, runLead, runRoute };')();
 const rad = (d) => d * Math.PI / 180;

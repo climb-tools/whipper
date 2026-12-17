@@ -8,7 +8,7 @@ const NAMES = ['loadModel', 'runLead', 'runRoute', 'W', 'S', 'SHAPES', 'loadShap
   'setDraws', 'validate', 'inRock', 'noGo'];
 module.exports = function loadPage() {
   const root = path.join(__dirname, '../..'), src = (f) => fs.readFileSync(path.join(root, 'web/src', f), 'utf8');
-  const wasm = fs.readFileSync(path.join(root, 'out/ropefall.wasm')).toString('base64');
+  const wasm = fs.readFileSync(path.join(root, 'out/whipper.wasm')).toString('base64');
   const code = [src('0_model.js').replace('/*__WASM__*/', wasm), src('0_wall.js'), src('1_core.js')].join('\n');
   const window = { matchMedia: () => ({ matches: false }) };
   // rig() draws a figure (2_scene.js); validate() only asks it where the belayer's limbs are, so all at the hip will do

@@ -2,7 +2,7 @@
 // seeded and reproducible, each checked for faults (exceptions, NaN, unsettled steps, physics wrong on its face, rope
 // through rock, contacts where the rope does not touch, jumps under tiny changes, slow falls). Finds, does not fix.
 //   node tests/web/fuzz.js [--seed 1] [--cases 500] [--minutes 0] [--out file.jsonl] [--src DIR]
-//        --src DIR: load web/src/0_model.js, 0_wall.js, 1_core.js and out/ropefall.wasm from DIR instead (another checkout's page)
+//        --src DIR: load web/src/0_model.js, 0_wall.js, 1_core.js and out/whipper.wasm from DIR instead (another checkout's page)
 //   node tests/web/fuzz.js replay '<case>'      one case, every check, the falls' numbers
 //   node tests/web/fuzz.js shrink '<case>' CLASS   the smallest input that still shows CLASS
 // A case is written as the page's address options where it has them (kinks= draws= side= len= above= belayx= belayz=
@@ -18,7 +18,7 @@ const NAMES = ['loadModel', 'runLead', 'runRoute', 'W', 'S', 'SHAPES', 'loadShap
 function loadPage(dir) {
   dir = dir || path.join(__dirname, '../..');
   const src = (f) => fs.readFileSync(path.join(dir, 'web/src', f), 'utf8');
-  const wasm = fs.readFileSync(path.join(dir, 'out/ropefall.wasm')).toString('base64');
+  const wasm = fs.readFileSync(path.join(dir, 'out/whipper.wasm')).toString('base64');
   const code = [src('0_model.js').replace('/*__WASM__*/', wasm), src('0_wall.js'), src('1_core.js')].join('\n');
   const window = { matchMedia: () => ({ matches: false }) };
   // the belayer's figure as the picture draws it (2_scene.js: SEG, ik, rig), which validate() and belayAt() measure against the rock

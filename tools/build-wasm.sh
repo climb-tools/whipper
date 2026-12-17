@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build the model as WebAssembly: out/ropefall.wasm.
+# Build the model as WebAssembly: out/whipper.wasm.
 #
 # Uses the installed wasm target (rustup target add wasm32-unknown-unknown).
 # Without it, falls back to compiling the standard library from source,
@@ -13,5 +13,5 @@ else
         -Zbuild-std=std,panic_abort
 fi
 mkdir -p out
-cp target/wasm32-unknown-unknown/release/ropefall.wasm out/ropefall.wasm
-ls -l out/ropefall.wasm
+cp target/wasm32-unknown-unknown/release/whipper.wasm out/whipper.wasm
+ls -l out/whipper.wasm

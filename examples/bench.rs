@@ -2,9 +2,9 @@
 //!
 //!     cargo run --release --example bench
 
-use ropefall::drop::{self, Fall, SlackModel};
-use ropefall::lead::{self, LeadFall};
-use ropefall::Rope;
+use whipper::drop::{self, Fall, SlackModel};
+use whipper::lead::{self, LeadFall};
+use whipper::Rope;
 use std::hint::black_box;
 use std::time::Instant;
 

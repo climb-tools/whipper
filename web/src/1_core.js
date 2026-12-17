@@ -247,9 +247,9 @@ function leadResult(set, kind, D, above, r) {
    Results are kept per wall, set and catch, so a change only runs what is new. */
 let RUNS = [], ALL = [], pumpT = 0, lastPaint = 0;
 const MEMO = new Map();
-// STAT and window.ropefall are there for the test (tests/web/uitest.mjs) only: nothing on the page reads them
+// STAT and window.whipper are there for the test (tests/web/uitest.mjs) only: nothing on the page reads them
 const STAT = { t0: 0, busy: false, first_ms: 0, all_ms: 0, falls: 0 }; // how long the last falls took, for measuring
-window.ropefall = { stat: STAT, state: () => S, all: () => ALL, derived: () => derive(S.geo), cam: () => cam, falls: () => ALL.map((r) => ({ id: r.id, name: r.full, set: r.si, catch: r.kind, pending: r.pending, error: r.error })) };
+window.whipper = { stat: STAT, state: () => S, all: () => ALL, derived: () => derive(S.geo), cam: () => cam, falls: () => ALL.map((r) => ({ id: r.id, name: r.full, set: r.si, catch: r.kind, pending: r.pending, error: r.error })) };
 /* what only one catch uses does not count for the others, so moving the soft catch's jump leaves the other falls as they are */
 const fallKey = (set, kind) => FIELDS.filter((f) => !f.only || f.only === kind).map((f) => set[f.k]).join('|') + '|' + kind;
 function keep(key, res) {

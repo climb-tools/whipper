@@ -2,8 +2,8 @@
 //!
 //!     cargo run --release --example stress [cases] [realistic|extreme]
 
-use ropefall::lead::{simulate, LeadFall, Point};
-use ropefall::Rope;
+use whipper::lead::{simulate, LeadFall, Point};
+use whipper::Rope;
 use std::time::Instant;
 
 /// Small deterministic random number generator, so runs are repeatable.
@@ -71,11 +71,11 @@ fn main() {
             belayer_drop: 0.0,
             belayer_fall_speed: 0.0,
             ledge_height: 0.0,
-            ground_friction: ropefall::lead::DEFAULT_GROUND_FRICTION,
+            ground_friction: whipper::lead::DEFAULT_GROUND_FRICTION,
             draw_length: 0.0,
             draw_lengths: Vec::new(),
             rock: Vec::new(),
-            friction_load_exponent: ropefall::lead::DEFAULT_FRICTION_LOAD_EXPONENT,
+            friction_load_exponent: whipper::lead::DEFAULT_FRICTION_LOAD_EXPONENT,
             device_slip_force: (case % 3 == 0)
                 .then(|| pick(&mut random, (1500.0, 3500.0), (300.0, 4000.0))),
             draws: points,

@@ -1,18 +1,18 @@
-use ropefall::drop::{self, Fall, Phase, SlackModel};
-use ropefall::lead::{self, Catch, LeadFall, Point};
-use ropefall::Rope;
+use whipper::drop::{self, Fall, Phase, SlackModel};
+use whipper::lead::{self, Catch, LeadFall, Point};
+use whipper::Rope;
 use std::fs::{self, File};
 use std::io::{self, BufWriter, Write};
 use std::path::Path;
 use std::process::exit;
 
 const USAGE: &str = "\
-ropefall: climbing fall simulation built on Leuthäusser's rope model
+whipper: climbing fall simulation built on Leuthäusser's rope model
 
 USAGE
-  ropefall paper           reproduce the paper's two drop tests and compare
-  ropefall drop [OPTIONS]  one mass falling onto a rope tied to a fixed anchor
-  ropefall lead [OPTIONS]  a lead fall with quickdraws, belayer and belay device
+  whipper paper            reproduce the paper's two drop tests and compare
+  whipper drop [OPTIONS]   one mass falling onto a rope tied to a fixed anchor
+  whipper lead [OPTIONS]   a lead fall with quickdraws, belayer and belay device
 
 OPTIONS FOR BOTH
   --rope <cobra|joker>     rope to use                        [default: cobra]
@@ -68,7 +68,7 @@ OPTIONS FOR lead           (with no --draw, a six-bolt example route is used)
 ";
 
 fn fail(msg: &str) -> ! {
-    eprintln!("error: {msg}\n\nRun 'ropefall --help' for the options.");
+    eprintln!("error: {msg}\n\nRun 'whipper --help' for the options.");
     exit(2)
 }
 

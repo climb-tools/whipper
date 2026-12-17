@@ -2,7 +2,7 @@
 """Put the page together: one self-contained out/whipper.html that opens from disk.
 
 Fonts and the WebAssembly model are embedded, so the file needs no server and
-no network. Run tools/build-wasm.sh first to produce out/ropefall.wasm."""
+no network. Run tools/build-wasm.sh first to produce out/whipper.wasm."""
 import base64, glob, os, re, sys, urllib.parse
 R = os.path.dirname(os.path.abspath(__file__))
 OUTDIR = os.path.join(os.path.dirname(R), 'out')
@@ -10,7 +10,7 @@ OUTDIR = os.path.join(os.path.dirname(R), 'out')
 SRC = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else R + '/src'
 OUT = sys.argv[2] if len(sys.argv) > 2 else 'whipper.html'
 def b64(p): return base64.b64encode(open(os.path.join(R, p), 'rb').read()).decode()
-js = '\n'.join(open(p).read() for p in sorted(glob.glob(SRC + '/*.js'))).replace('/*__WASM__*/', b64(os.path.join(OUTDIR, 'ropefall.wasm')))
+js = '\n'.join(open(p).read() for p in sorted(glob.glob(SRC + '/*.js'))).replace('/*__WASM__*/', b64(os.path.join(OUTDIR, 'whipper.wasm')))
 css = open(SRC + '/app.css').read()
 fonts = ("@font-face{font-family:Gabarito;src:url(data:font/woff2;base64,%s) format('woff2');font-weight:400 900;font-display:block}"
          "@font-face{font-family:Figtree;src:url(data:font/woff2;base64,%s) format('woff2');font-weight:300 900;font-display:block}"

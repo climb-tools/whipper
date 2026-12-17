@@ -25,8 +25,8 @@
 //! redirect is 1.26 to 1.51, which is a friction coefficient of 0.08 to
 //! 0.14 there; the model's 0.17 gives 1.63. Both are run.
 
-use ropefall::lead::{simulate, LeadFall, Point, Rock, DEFAULT_FRICTION};
-use ropefall::Rope;
+use whipper::lead::{simulate, LeadFall, Point, Rock, DEFAULT_FRICTION};
+use whipper::Rope;
 
 /// Device, brake factor, then measured: lift in m, pull on the belay
 /// weight, force on the falling weight and load on the redirect in kN.

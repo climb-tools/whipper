@@ -5,9 +5,9 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 const out = process.argv[2] || fileURLToPath(new URL('../../out/uitest', import.meta.url)); mkdirSync(out, { recursive: true });
-const URL_ = process.env.ROPEFALL_URL || 'http://localhost:8081/whipper.html';
-const PORT = +process.env.ROPEFALL_PORT || 9333; // another port for a second run at the same time
-const chrome = spawn(process.env.CHROME || 'chromium', ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', `--remote-debugging-port=${PORT}`, `--user-data-dir=/tmp/ropefall-chrome${PORT === 9333 ? '' : '-' + PORT}`, 'about:blank'], { stdio: 'ignore' });
+const URL_ = process.env.WHIPPER_URL || 'http://localhost:8081/whipper.html';
+const PORT = +process.env.WHIPPER_PORT || 9333; // another port for a second run at the same time
+const chrome = spawn(process.env.CHROME || 'chromium', ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', `--remote-debugging-port=${PORT}`, `--user-data-dir=/tmp/whipper-chrome${PORT === 9333 ? '' : '-' + PORT}`, 'about:blank'], { stdio: 'ignore' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
 const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (!ok) fails++; };
@@ -59,9 +59,9 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   // open a set, select another catch, close by pressing elsewhere
   await press('#fbar .sset[data-v="0"]');
   check(await js(`!document.getElementById('fpanel').hidden`), 'pressing a set unfolds its settings');
-  const before = await js(`window.ropefall.falls().length`);
+  const before = await js(`window.whipper.falls().length`);
   await press('#fpanel [data-act="catch"][data-v="rescue"]');
-  const after = await js(`window.ropefall.falls().length`);
+  const after = await js(`window.whipper.falls().length`);
   check(after === before + 1 && await js(`document.querySelector('#barRun').textContent.trim()`) === 'Simulate', `selecting a catch adds a fall (${before} -> ${after}), and the button says Simulate`);
   check(await js(`!document.getElementById('fpanel').hidden`), 'the settings stay open after it');
   await shot(`${name}-1-open`);
@@ -108,18 +108,18 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   await press('#stagetop [data-act="tool"][data-v="qd"]'); await sleep(200);
   const dh = (await handleList()).filter((h) => h[0].startsWith('draw'));
   check(dh.length === 10 && !(await handleList()).some((h) => h[0].startsWith('kink')), `in Quickdraws each quickdraw has a grip (${dh.length}) and the wall none`);
-  const along0 = await js(`window.ropefall.state().geo.draws.join()`);
+  const along0 = await js(`window.whipper.state().geo.draws.join()`);
   await drag([dh[3][1], dh[3][2]], [dh[3][1] + 4, dh[3][2] - 30]);
-  check(along0 !== await js(`window.ropefall.state().geo.draws.join()`), 'dragging a quickdraw moves it along the wall');
-  const nq = await js(`window.ropefall.state().geo.draws.length`), d5 = await centre('#lHandles .hd[data-h="draw"][data-i="5"] .ring');
+  check(along0 !== await js(`window.whipper.state().geo.draws.join()`), 'dragging a quickdraw moves it along the wall');
+  const nq = await js(`window.whipper.state().geo.draws.length`), d5 = await centre('#lHandles .hd[data-h="draw"][data-i="5"] .ring');
   await drag([d5[0], d5[1]], [d5[0] + (mobile ? 150 : 220), d5[1] + 10]);
-  check(await js(`window.ropefall.state().geo.draws.length`) === nq - 1, 'pulled off the wall, a quickdraw comes off');
+  check(await js(`window.whipper.state().geo.draws.length`) === nq - 1, 'pulled off the wall, a quickdraw comes off');
   await press('#stagetop [data-act="tool"][data-v="wall"]'); await sleep(200);
   await shot(`${name}-3-dragged`);
   // the rope on the rock: a roof, where the loaded rope lies on its corners; the table names the rock
   await send('Page.navigate', { url: URL_ + '?' + name + 'k#shape=roof&bar=1' }); await sleep(2500);
   const rubs = await js(`document.querySelectorAll('#lLive .rub').length`), rockRows = await js(`document.querySelectorAll('#qd tr.rk').length`);
-  const derivedRock = await js(`[window.ropefall.derived().rocks.length, window.ropefall.derived().contacts.length]`);
+  const derivedRock = await js(`[window.whipper.derived().rocks.length, window.whipper.derived().contacts.length]`);
   check(rubs >= 1 && rubs === derivedRock[0] && rockRows === derivedRock[1], `on a roof the loaded rope lies on the rock at its corners (${rubs} corner(s), ${rockRows} contact(s) in the table)`);
   check(/^Rope on rock · 0\.06 m$/.test(await js(`document.querySelector('#qd tr.rk td').textContent`)) && await js(`[...document.querySelectorAll('#lLive text')].some((t) => /^rope on rock 0\.06 m, turns 69°$/.test(t.textContent))`),
     `the table and the picture give the contact's length: a sharp lip, 5 cm rounding times its turn (${await js(`document.querySelector('#qd tr.rk td').textContent`)})`);
@@ -161,7 +161,7 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   check(await lenOf(0) === '25 cm' && Math.abs(await fallNow() - ff0) < 0.051, 'and back to 25 cm gives the first free fall again');
   await js(`window.scrollTo(0, 0)`); await sleep(100);
   { // a quickdraw that goes or comes leaves the climber where they are: the height above the last quickdraw follows
-    const who = () => js(`(() => { const D = window.ropefall.derived(), g = window.ropefall.state().geo; return [g.draws.length, g.above, +(D.P[D.P.length - 1][1] + g.above).toFixed(2)]; })()`);
+    const who = () => js(`(() => { const D = window.whipper.derived(), g = window.whipper.state().geo; return [g.draws.length, g.above, +(D.P[D.P.length - 1][1] + g.above).toFixed(2)]; })()`);
     const a = await who();
     await press('[data-act="qd"][data-d="-1"]'); await sleep(250); const b = await who();
     await press('[data-act="qd"][data-d="1"]'); await sleep(250); const c = await who();
@@ -177,10 +177,10 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   check(fh.length > 0, 'front view has quickdraw handles');
   if (fh.length) { const q0 = await js(`document.getElementById('qd').textContent`); await drag(fh[1], [fh[1][0] + 40, fh[1][1]]); check(q0 !== await js(`document.getElementById('qd').textContent`), 'front view: dragging a quickdraw sideways changes the table'); }
   // the wall seen from the front is 20 m wide; a quickdraw pulled off its side comes off
-  check(await js(`Math.abs(document.getElementById('facehit').getAttribute('width') / window.ropefall.cam().k - 20) < 0.01`), 'front view: the wall is 20 m wide');
+  check(await js(`Math.abs(document.getElementById('facehit').getAttribute('width') / window.whipper.cam().k - 20) < 0.01`), 'front view: the wall is 20 m wide');
   const nf = fh.length, ff = await centre('#lHandles .hd[data-h="draw"][data-i="0"] .ring');
   await drag([ff[0], ff[1]], [2, ff[1]]);
-  check(await js(`window.ropefall.state().geo.draws.length`) === nf - 1, 'front view: pulled off the side of the wall, a quickdraw comes off');
+  check(await js(`window.whipper.state().geo.draws.length`) === nf - 1, 'front view: pulled off the side of the wall, a quickdraw comes off');
   await shot(`${name}-4-front`);
   await press('[data-act="view"][data-v="side"]'); await sleep(600);
 
@@ -211,16 +211,16 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   await group('people');
   const a0 = await js(`document.querySelector('.fcs').textContent`);
   // a fall is simulated only when Simulate is pressed: a setting changed on the results goes back to the wall and waits there
-  const atWall = () => js(`[document.getElementById('results').hidden, document.querySelector('#barRun button').textContent.trim(), document.getElementById('stage').dataset.mode, window.ropefall.state().playing].join(' | ')`);
+  const atWall = () => js(`[document.getElementById('results').hidden, document.querySelector('#barRun button').textContent.trim(), document.getElementById('stage').dataset.mode, window.whipper.state().playing].join(' | ')`);
   const people = async () => { if (await js(`document.getElementById('bar').classList.contains('folded')`)) { await press('#setbtn'); await sleep(250); } await group('people'); };
   // Simulate, then take the time line to its end, which is where the results get their numbers
   const resim = async () => { await press('#barRun button'); await sleep(400); const r = await js(`(() => { const t = document.getElementById('trk'); t.scrollIntoView({ block: 'center' }); const b = t.getBoundingClientRect(); return [b.right - 2, b.top + b.height / 2]; })()`); await click(r[0], r[1]); await ended(); await sleep(150); };
-  const solved = await js(`window.ropefall.stat.falls`);
+  const solved = await js(`window.whipper.stat.falls`);
   await slide('climber_kg', 78); await sleep(300);
   const waits = await atWall();
   check(waits === 'true | Simulate | build | false', `changing a weight on the results shows no new result and no fall: the page is back on the wall, waiting for Simulate (${waits})`);
   await sleep(700);
-  check(await atWall() === waits && await js(`window.ropefall.stat.falls`) === solved, 'and it stays that way, with no fall simulated meanwhile');
+  check(await atWall() === waits && await js(`window.whipper.stat.falls`) === solved, 'and it stays that way, with no fall simulated meanwhile');
   await resim();
   check(a0 !== await js(`document.querySelector('.fcs').textContent`), 'Simulate then gives the fall with the new weight');
   // people or rigid weights: the third number on the selected card is the pull on the climber
@@ -291,7 +291,7 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   const tmax = await js(`(async () => { const l = (await window.__blobs[0].text()).trim().split('\\r\\n').slice(1).map((x) => x.split(',').slice(1).map(Number)); return l[0].map((_, i) => Math.max(...l.map((r) => r[i] || 0))); })()`);
   check(tb.name === 'whipper-climber-kN.csv' && tb.even && tb.cols === falls.lines && tb.lines >= 352 && Math.abs(tmax[0] - pk) < 0.03, `the climber's is whipper-climber-kN.csv: ${tb.cols - 1} falls side by side, ${tb.lines - 1} moments (a fall is followed to its end), and its largest value is the peak (${tmax[0]} against ${pk} kN)`);
   const qd = await file('.card h4 [data-v="draws"]');
-  check(qd.name === 'whipper-quickdraw-peaks-kN.csv' && qd.even && qd.lines === await js(`window.ropefall.state().geo.draws.length`) + 1 && qd.cols === falls.lines, 'the quickdraws\' is one line per quickdraw');
+  check(qd.name === 'whipper-quickdraw-peaks-kN.csv' && qd.even && qd.lines === await js(`window.whipper.state().geo.draws.length`) + 1 && qd.cols === falls.lines, 'the quickdraws\' is one line per quickdraw');
   check(await js(`document.documentElement.scrollWidth <= innerWidth`), 'still no sideways scroll');
   await shot(`${name}-6-detailed`);
   // a 16 m wall with a heavier belayer, where only the soft catch pulls the belayer into the first quickdraw
@@ -350,13 +350,13 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   check(await js(`!document.getElementById('bar').classList.contains('folded')`), 'the Settings button shows the row of sets');
   await send('Page.navigate', { url: URL_ + '?' + name + 's#bar=1' }); await sleep(2500);
   const sets = () => js(`[...document.querySelectorAll('#fbar .sset')].map((b) => b.getAttribute('aria-label'))`);
-  const runN = () => js(`window.ropefall.falls().length`);
+  const runN = () => js(`window.whipper.falls().length`);
   const catches = () => js(`[...document.querySelectorAll('#fpanel [data-act="catch"][aria-pressed="true"]')].map((b) => b.dataset.v).join(' ')`);
   const toggle = async (v) => { await mid(`#fpanel [data-act="catch"][data-v="${v}"]`); await press(`#fpanel [data-act="catch"][data-v="${v}"]`); };
   let ss = await sets();
   check(ss.length === 1 && ss[0] === 'Set A: Cobra · 70 kg belayer' && await runN() === 2, `the page starts with one set, run with two catches (${ss[0]})`);
   await press('#fbar .sset[data-v="0"]');
-  check(await catches() === 'braced soft' && !(await js(`!!document.querySelector('#fpanel .sdrop')`)) && await js(`window.ropefall.state().sets[0].climber_kg === 70 && window.ropefall.state().sets[0].belayer_kg === 70`), 'it has the static belayer and the soft catch, and as the only set it cannot be removed');
+  check(await catches() === 'braced soft' && !(await js(`!!document.querySelector('#fpanel .sdrop')`)) && await js(`window.whipper.state().sets[0].climber_kg === 70 && window.whipper.state().sets[0].belayer_kg === 70`), 'it has the static belayer and the soft catch, and as the only set it cannot be removed');
   await toggle('hard'); // the checks below are about three catches in A
   await press('#fbar .sadd'); ss = await sets();
   check(ss.length === 2 && ss[1] === 'Set B: Same as A' && await js(`!document.getElementById('fpanel').hidden && document.querySelector('#fbar .sset.on').dataset.v === '1'`) && await runN() === 6, `copying it makes set B, shown with its settings open (${ss[1]}): six falls`);
@@ -408,7 +408,7 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   check(await js(`document.documentElement.scrollWidth <= innerWidth`), 'no sideways scroll in any of them');
   // the pull on the climber is also given in body weights, in every view
   await press('#results [data-act="look"][data-v="cards"]'); await sleep(300);
-  const loadOf = await js(`(() => { const c = document.querySelector('#results .fc.on'); const kn = parseFloat(c.querySelector('dl div[title="Peak force on the climber"] dd b').textContent), x = parseFloat(c.querySelector('dl div[title^="Peak g-force on the climber"] dd b').textContent); const set = window.ropefall.state().sets[window.ropefall.falls().find((f) => f.id === c.dataset.v).set]; return [kn, x, set.climber_kg]; })()`);
+  const loadOf = await js(`(() => { const c = document.querySelector('#results .fc.on'); const kn = parseFloat(c.querySelector('dl div[title="Peak force on the climber"] dd b').textContent), x = parseFloat(c.querySelector('dl div[title^="Peak g-force on the climber"] dd b').textContent); const set = window.whipper.state().sets[window.whipper.falls().find((f) => f.id === c.dataset.v).set]; return [kn, x, set.climber_kg]; })()`);
   check(Math.abs(loadOf[1] - loadOf[0] * 1000 / (loadOf[2] * 9.81)) < 0.12, `a card gives the pull on the climber in body weights too (${loadOf[0]} kN on ${loadOf[2]} kg is ${loadOf[1]} ×)`);
   await press('#results [data-act="look"][data-v="cards"]'); await press('#results [data-act="by"][data-v="set"]'); await sleep(300);
   await mid('#results .fc[data-v$="_rescue"]'); await press('#results .fc[data-v$="_rescue"]'); await sleep(400);
@@ -429,12 +429,12 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   await shot(`${name}-7b-grid`);
   // removing sets: "Remove sets" after Copy puts a cross in the place of each caret; a press removes; an Undo chip after Copy takes all of it back
   await send('Page.navigate', { url: URL_ + '?' + name + 'r#sets=5&open=catch&bar=1' }); await sleep(2500);
-  const rs = () => js(`(() => { const S = window.ropefall.state(); return { n: S.sets.length, cur: S.cur, ok: S.cur >= 0 && S.cur < S.sets.length && (S.focus == null || S.focus.startsWith('r' + S.sets[S.cur].uid + '_')) && (S.facet == null || !document.getElementById('fpanel').hidden), tab: S.tab }; })()`);
+  const rs = () => js(`(() => { const S = window.whipper.state(); return { n: S.sets.length, cur: S.cur, ok: S.cur >= 0 && S.cur < S.sets.length && (S.focus == null || S.focus.startsWith('r' + S.sets[S.cur].uid + '_')) && (S.facet == null || !document.getElementById('fpanel').hidden), tab: S.tab }; })()`);
   const rowCarets = () => js(`[...document.querySelectorAll('#fbar .sset')].every((b) => b.querySelector('.chev') && !b.querySelector('.sx'))`);
   const rowCrosses = () => js(`[...document.querySelectorAll('#fbar .sset')].every((b) => b.querySelector('.sx') && !b.querySelector('.chev'))`);
   const tail = () => js(`[...document.querySelectorAll('#fbar > :not(.sset)')].map((b) => b.classList.contains('sadd') ? 'copy' : b.classList.contains('sundo') ? 'undo' : b.classList.contains('done') ? 'done' : 'remove').join(' ')`);
   const undoLabel = () => js(`document.querySelector('#fbar .sundo')?.getAttribute('aria-label') || ''`);
-  const order = () => js(`window.ropefall.state().sets.map((s) => s.belayer_kg + s.rope).join()`);
+  const order = () => js(`window.whipper.state().sets.map((s) => s.belayer_kg + s.rope).join()`);
   const ORDER5 = '70cobra,70joker,60cobra,70cobra,60joker';
   const fbarH = await js(`document.getElementById('fbar').offsetHeight`);
   const fbarH0 = await js(`(() => { const b = document.querySelector('#fbar .srm'); b.style.display = 'none'; const h = document.getElementById('fbar').offsetHeight; b.style.display = ''; return h; })()`);
@@ -442,7 +442,7 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   check(await rowCarets() && await tail() === 'copy remove' && !(await js(`document.getElementById('fpanel').hidden`)), 'with two or more sets "Remove sets" is there after Copy, and every set has its caret');
   await shot(`${name}-9a-row`);
   // one removal by "Remove set C" in the panel
-  const c0 = await js(`JSON.stringify(window.ropefall.state().sets[2])`);
+  const c0 = await js(`JSON.stringify(window.whipper.state().sets[2])`);
   await press('#fbar .sset[data-v="2"]'); if (await js(`document.getElementById('fpanel').hidden`)) await press('#fbar .sset[data-v="2"]');
   await mid('#fpanel .sdrop'); await press('#fpanel .sdrop'); await js(`window.scrollTo(0, 0)`); await sleep(200);
   const fbar4 = await js(`document.getElementById('fbar').offsetHeight`);
@@ -450,7 +450,7 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   check(fbar4 <= fbarH && await js(`document.documentElement.scrollWidth <= innerWidth`), `four sets with Undo are no taller than five sets were (${fbarH} -> ${fbar4}px)`);
   await shot(`${name}-9b-undo-one`);
   await press('#fbar .sundo');
-  check((await rs()).n === 5 && (await rs()).ok && await js(`JSON.stringify(window.ropefall.state().sets[2])`) === c0 && await tail() === 'copy remove' && await js(`document.activeElement.matches('#fbar .sset[data-v="2"]')`), 'Undo brings set C back in its place with all it held, the keyboard on it, and goes');
+  check((await rs()).n === 5 && (await rs()).ok && await js(`JSON.stringify(window.whipper.state().sets[2])`) === c0 && await tail() === 'copy remove' && await js(`document.activeElement.matches('#fbar .sset[data-v="2"]')`), 'Undo brings set C back in its place with all it held, the keyboard on it, and goes');
   // while removing
   await press('#fbar .srm');
   check(await rowCrosses() && await js(`document.getElementById('bar').classList.contains('removing') && document.querySelector('#fbar .done').textContent === 'Done' && document.getElementById('fpanel').hidden && !document.querySelector('#fbar .sadd')`), 'removing: a cross in the place of each caret, the button reads Done, the open settings close');
@@ -494,10 +494,10 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   const dock = () => js(`[...document.querySelectorAll('#dockBuild .dk')].map((d) => d.querySelector('.lab').textContent + ' ' + d.querySelector('output').textContent).join(' | ')`);
   const dock0 = await dock();
   const ztog = () => js(`document.querySelector('[data-act="zoomtog"]').getAttribute('aria-pressed')`);
-  check(dock0 === 'Wall angle 10° | Wall height 25m | Quickdraws 10' && await js(`window.ropefall.state().geo.draws[0]`) === 3.3 && await ztog() === 'false', `the wall starts 25 m high and 10° out with ten quickdraws, the first 3.3 m along it, and Scroll to zoom off (${dock0})`);
+  check(dock0 === 'Wall angle 10° | Wall height 25m | Quickdraws 10' && await js(`window.whipper.state().geo.draws[0]`) === 3.3 && await ztog() === 'false', `the wall starts 25 m high and 10° out with ten quickdraws, the first 3.3 m along it, and Scroll to zoom off (${dock0})`);
   await press('#dockBuild [data-act="wall"][data-d="1"]'); await sleep(300);
   const dock20 = await dock();
-  check(/Wall height 30m/.test(dock20) && /Quickdraws 10/.test(dock20) && Math.abs(await js(`(() => { const c = window.ropefall.state().geo.ctrl; return c[c.length - 1][1]; })()`) - 30) < 1e-6, `one step up is 30 m high, the quickdraws spread over it (${dock20})`);
+  check(/Wall height 30m/.test(dock20) && /Quickdraws 10/.test(dock20) && Math.abs(await js(`(() => { const c = window.whipper.state().geo.ctrl; return c[c.length - 1][1]; })()`) - 30) < 1e-6, `one step up is 30 m high, the quickdraws spread over it (${dock20})`);
   for (let i = 0; i < 16; i++) { await press('#dockBuild [data-act="wall"][data-d="1"]'); await sleep(100); }
   for (let i = 0; i < 22; i++) { await press('#dockBuild [data-act="qd"][data-d="1"]'); await sleep(100); }
   await sleep(400);
@@ -523,18 +523,18 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   check(+up > 75 && +up < 98 && +kn > 1.0 && +kn < 3 && !/NaN/.test(tall), `a fall from the top of it stops ${up} m above the ground with ${kn} kN on the climber`);
   const ruler = async () => (await js(`[...document.querySelectorAll('#scene .hscale text')].map((t) => t.textContent).filter((t) => /^\\d+( m)?$/.test(t)).map((t) => parseInt(t)).join(',')`)).split(',').map(Number);
   const whole0 = await ruler();
-  check(Math.min(...whole0) <= 10 && Math.max(...whole0) >= 90 && await js(`window.ropefall.cam().view`) === null, `the picture still shows the whole wall: it never closes in by itself (scale ${Math.min(...whole0)} to ${Math.max(...whole0)} m)`);
+  check(Math.min(...whole0) <= 10 && Math.max(...whole0) >= 90 && await js(`window.whipper.cam().view`) === null, `the picture still shows the whole wall: it never closes in by itself (scale ${Math.min(...whole0)} to ${Math.max(...whole0)} m)`);
   await ended(); await sleep(800); await js(`window.scrollTo(0, 0)`); await sleep(300); // on a phone the page has moved down to the results by now: back up to the picture
-  const sc0 = await centre('#stage'), k0 = await js(`window.ropefall.cam().k`);
+  const sc0 = await centre('#stage'), k0 = await js(`window.whipper.cam().k`);
   await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: sc0[0], y: sc0[1], deltaX: 0, deltaY: -300 }); await sleep(300);
-  check(await js(`window.ropefall.cam().k`) === k0, 'with Scroll to zoom off the wheel leaves the picture alone');
+  check(await js(`window.whipper.cam().k`) === k0, 'with Scroll to zoom off the wheel leaves the picture alone');
   await press('[data-act="zoomtog"]'); await sleep(200);
   for (let i = 0; i < 4; i++) { await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: sc0[0], y: sc0[1], deltaX: 0, deltaY: -300 }); await sleep(150); }
   const near = await ruler();
-  check(await ztog() === 'true' && await js(`window.ropefall.cam().k`) > k0 * 2 && Math.max(...near) - Math.min(...near) < 60, `turned on, the wheel closes in: ${Math.min(...near)} to ${Math.max(...near)} m`);
+  check(await ztog() === 'true' && await js(`window.whipper.cam().k`) > k0 * 2 && Math.max(...near) - Math.min(...near) < 60, `turned on, the wheel closes in: ${Math.min(...near)} to ${Math.max(...near)} m`);
   await press('[data-act="zoomtog"]'); await sleep(300);
   const whole = await ruler();
-  check(Math.min(...whole) <= 10 && Math.max(...whole) >= 90 && await js(`window.ropefall.cam().k`) === k0, `turned off, the whole wall is back (${Math.min(...whole)} to ${Math.max(...whole)} m)`);
+  check(Math.min(...whole) <= 10 && Math.max(...whole) >= 90 && await js(`window.whipper.cam().k`) === k0, `turned off, the whole wall is back (${Math.min(...whole)} to ${Math.max(...whole)} m)`);
   await shot(`${name}-8-tall`);
   await press('#barRun button'); await sleep(400);
   for (let i = 0; i < 18; i++) { await press('#dockBuild [data-act="wall"][data-d="-1"]'); await sleep(100); }
@@ -544,9 +544,9 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   await press('[data-act="reset"]'); await sleep(500);
   check(await dock() === dock0, 'Reset brings back the wall it started with');
   // the wall's shape: a press on its edge pulled aside makes a kink; a section's name picks it, and the dock steps its angle
-  const fx = await js(`(() => { const r = document.getElementById('scene').getBoundingClientRect(), c = window.ropefall.state().geo.ctrl, k = window.ropefall.cam(); const p = [c[1][0] * 0.4, c[1][1] * 0.4]; return [r.left + k.ox + p[0] * k.k, r.top + k.gy - p[1] * k.k]; })()`);
+  const fx = await js(`(() => { const r = document.getElementById('scene').getBoundingClientRect(), c = window.whipper.state().geo.ctrl, k = window.whipper.cam(); const p = [c[1][0] * 0.4, c[1][1] * 0.4]; return [r.left + k.ox + p[0] * k.k, r.top + k.gy - p[1] * k.k]; })()`);
   await drag(fx, [fx[0] - 60, fx[1]]);
-  check(await js(`window.ropefall.state().geo.ctrl.length`) === 3 && /^Wall angle/.test(await dock()), `pulling the wall's edge aside makes a kink: two sections (${await dock()})`);
+  check(await js(`window.whipper.state().geo.ctrl.length`) === 3 && /^Wall angle/.test(await dock()), `pulling the wall's edge aside makes a kink: two sections (${await dock()})`);
   const sec = await js(`document.querySelectorAll('#lStatic .hd.lbl').length`);
   await press('#lStatic .hd.lbl[data-i="0"]'); await sleep(200);
   const dsec = await dock();
@@ -559,11 +559,11 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   await press('[data-act="reset"]'); await sleep(500);
   // the default fall gives the numbers it always gave
   await send('Page.navigate', { url: URL_ + '?' + name + 'n#tab=results&catches=braced,soft,hard,rescue&bar=1' }); await sleep(3000);
-  const nums = await js(`window.ropefall.all().map((f) => { const s = f.sc.summary; return [f.kind, s.peak_climber_kN, s.peak_belayer_kN, s.total_fall_m, s.lowest_height_m, s.rope_out_m, s.climber_wall_km_h].map((v, i) => (i ? v.toFixed(1) : v)).join(' '); }).join(' | ')`);
+  const nums = await js(`window.whipper.all().map((f) => { const s = f.sc.summary; return [f.kind, s.peak_climber_kN, s.peak_belayer_kN, s.total_fall_m, s.lowest_height_m, s.rope_out_m, s.climber_wall_km_h].map((v, i) => (i ? v.toFixed(1) : v)).join(' '); }).join(' | ')`);
   check(nums === 'braced 2.5 1.5 7.3 15.1 22.4 9.8 | soft 2.1 1.1 8.0 14.5 22.4 8.4 | hard 2.8 1.6 6.9 15.5 22.4 10.7 | rescue 3.0 2.0 5.9 16.5 22.4 12.4', `the example gives the numbers it gave before the wall had kinks (${nums})`);
   // a roof: every catch is simulated, and the rope lies on its corners
   await send('Page.navigate', { url: URL_ + '?' + name + 'o#tab=results&shape=roof&catches=braced,soft,hard,rescue&s=0&bar=1' }); await sleep(3000);
-  const roof = await js(`[window.ropefall.all().filter((f) => f.sc && !f.error).length, window.ropefall.derived().rocks.length, document.querySelectorAll('#lLive .rub').length]`);
+  const roof = await js(`[window.whipper.all().filter((f) => f.sc && !f.error).length, window.whipper.derived().rocks.length, document.querySelectorAll('#lLive .rub').length]`);
   check(roof[0] === 4 && roof[1] >= 1 && roof[2] === roof[1], `on a roof every catch is simulated, and the rope is drawn on the rock where it lies on it (${roof.join(', ')})`);
   // a ledge under the climber counts as ground
   await send('Page.navigate', { url: URL_ + '?' + name + 'l#tab=results&kinks=0,8;-2,8;-2,25&draws=3.3,5.3,7.3&above=4&bar=1' }); await sleep(3000);
@@ -572,34 +572,34 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   // a belayer far out: the fall is simulated on until they stop sliding, and the film plays it all
   await send('Page.navigate', { url: URL_ + '?' + name + 'f#belayx=20&bar=1' }); await sleep(2500);
   await press('#barRun button'); await sleep(400); await js(`window.scrollTo(0, 0)`);
-  const far = await js(`window.ropefall.all().map((f) => [f.sc.summary.followed_s, f.sc.summary.free_fall_time_s + (f.sc.series.climber_height_m.length - 1) * 0.01])`);
-  check(await js(`window.ropefall.state().geo.belayX`) === 20 && far.every((f) => f[1] > 3), `a belayer 20 m out is simulated to the end of the slide (${far.map((f) => f[1].toFixed(1)).join(', ')} s)`);
-  check(await ended() && await js(`(() => { const S = window.ropefall.state(); return S.s; })()`) >= Math.max(...far.map((f) => f[1])) - 0.02, 'and the fall plays to that end');
+  const far = await js(`window.whipper.all().map((f) => [f.sc.summary.followed_s, f.sc.summary.free_fall_time_s + (f.sc.series.climber_height_m.length - 1) * 0.01])`);
+  check(await js(`window.whipper.state().geo.belayX`) === 20 && far.every((f) => f[1] > 3), `a belayer 20 m out is simulated to the end of the slide (${far.map((f) => f[1].toFixed(1)).join(', ')} s)`);
+  check(await ended() && await js(`(() => { const S = window.whipper.state(); return S.s; })()`) >= Math.max(...far.map((f) => f[1])) - 0.02, 'and the fall plays to that end');
   if (mobile) continue;
   // the fixes after the review of 17 December, at the desk only
   const key = async (k) => { const vk = { Enter: 13, ' ': 32, ArrowUp: 38, Escape: 27 }[k] || 0; await send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: k === ' ' ? 'Space' : k, windowsVirtualKeyCode: vk, text: k === 'Enter' ? '\r' : k === ' ' ? ' ' : undefined }); await send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k === ' ' ? 'Space' : k, windowsVirtualKeyCode: vk }); await sleep(60); };
   // a press on the wall's edge just beside a kink takes that kink, from where it is
   await send('Page.navigate', { url: URL_ + '?' + name + 'k2#shape=lip' }); await sleep(2500);
-  const kp = await js(`(() => { const c = window.ropefall.state().geo.ctrl, k = window.ropefall.cam(), r = document.getElementById('scene').getBoundingClientRect(), a = c[2], near = Math.max(0.4, 16 / k.k);
+  const kp = await js(`(() => { const c = window.whipper.state().geo.ctrl, k = window.whipper.cam(), r = document.getElementById('scene').getBoundingClientRect(), a = c[2], near = Math.max(0.4, 16 / k.k);
     for (let t = 0.02; t < near * 0.9; t += 0.02) for (const b of [c[1], c[3]]) { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), x = r.left + k.ox + (a[0] + (b[0] - a[0]) * t / L) * k.k, y = r.top + k.gy - (a[1] + (b[1] - a[1]) * t / L) * k.k; if (document.elementFromPoint(x, y)?.id === 'facehit') return [x, y, t.toFixed(2), c.length, a[0], a[1]]; } // the edge just past the kink's grip
     return [0, 0, 'none', c.length, a[0], a[1]]; })()`);
   await mouse('mousePressed', kp[0], kp[1]); for (let i = 1; i <= 6; i++) await mouse('mouseMoved', kp[0] + i, kp[1]);
-  const kq = await js(`(() => { const c = window.ropefall.state().geo.ctrl; return [c.length, c[2][0], c[2][1]]; })()`);
+  const kq = await js(`(() => { const c = window.whipper.state().geo.ctrl; return [c.length, c[2][0], c[2][1]]; })()`);
   await mouse('mouseReleased', kp[0] + 6, kp[1]); await sleep(150);
   const kmove = Math.hypot(kq[1] - kp[4], kq[2] - kp[5]);
   check(kp[2] !== 'none' && kq[0] === kp[3] && kmove < 0.5, `pressed on the edge ${kp[2]} m from kink 2 and moved 6 px, the kink moves ${kmove.toFixed(2)} m with the hand`);
   // the arrow keys keep the keyboard on the quickdraw they move, also when it hops over its neighbour
   await send('Page.navigate', { url: URL_ + '?' + name + 'k3' }); await sleep(2500);
   await press('#stagetop [data-act="tool"][data-v="qd"]'); await sleep(200);
-  const q1 = await js(`window.ropefall.state().geo.ids[0]`), q2s = await js(`window.ropefall.state().geo.draws[1]`);
+  const q1 = await js(`window.whipper.state().geo.ids[0]`), q2s = await js(`window.whipper.state().geo.draws[1]`);
   await js(`document.querySelector('#lHandles .hd[data-h="draw"][data-i="0"]').focus()`);
   const held = new Set();
-  for (let i = 0; i < 22; i++) { await key('ArrowUp'); held.add(await js(`window.ropefall.state().geo.ids[+document.activeElement.dataset.i]`)); }
-  const hop = [[...held].join(), await js(`window.ropefall.state().geo.draws[window.ropefall.state().geo.ids.indexOf(${q1})]`)];
+  for (let i = 0; i < 22; i++) { await key('ArrowUp'); held.add(await js(`window.whipper.state().geo.ids[+document.activeElement.dataset.i]`)); }
+  const hop = [[...held].join(), await js(`window.whipper.state().geo.draws[window.whipper.state().geo.ids.indexOf(${q1})]`)];
   check(hop[0] === String(q1) && hop[1] > q2s, `22 times up moves quickdraw 1 past quickdraw 2 to ${hop[1]} m, the keyboard on it all the way`);
   // an option in the address is read by its whole name: drawlen= is not len=
   await send('Page.navigate', { url: URL_ + '?' + name + 'k4#drawlen=0.75' }); await sleep(2500);
-  check(await js(`(() => { const S = window.ropefall.state(); return Object.keys(S.geo.ls).length === 0 && S.sets[0].draw_m === 0.75; })()`), 'drawlen=0.75 makes all quickdraws 75 cm and gives none a length of its own');
+  check(await js(`(() => { const S = window.whipper.state(); return Object.keys(S.geo.ls).length === 0 && S.sets[0].draw_m === 0.75; })()`), 'drawlen=0.75 makes all quickdraws 75 cm and gives none a length of its own');
   // the time line dragged to the end and back, in one drag: the numbers come in and the hand keeps the time line
   await send('Page.navigate', { url: URL_ + '?' + name + 'k5' }); await sleep(2500);
   check(await js(`(async () => /id="setbtn"[^>]*aria-expanded="false"/.test(await (await fetch(location.href)).text()))()`), 'the page as sent says its settings row is closed, as it is');
@@ -607,9 +607,9 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   const tk = await js(`(() => { const b = document.getElementById('trk').getBoundingClientRect(); return [b.left, b.right, b.top + b.height / 2]; })()`);
   await mouse('mousePressed', tk[0] + 10, tk[2]);
   for (let i = 1; i <= 10; i++) await mouse('mouseMoved', tk[0] + 10 + (tk[1] - tk[0]) * i / 10, tk[2]);
-  const atEnd = await js(`[window.ropefall.state().shown, document.getElementById('trk').getAttribute('aria-valuetext')]`);
+  const atEnd = await js(`[window.whipper.state().shown, document.getElementById('trk').getAttribute('aria-valuetext')]`);
   for (let i = 1; i <= 5; i++) await mouse('mouseMoved', tk[1] - (tk[1] - tk[0]) * i / 10, tk[2]);
-  const back = await js(`(() => { const S = window.ropefall.state(), t = document.getElementById('trk'); return [S.s, +t.getAttribute('aria-valuemax'), +t.getAttribute('aria-valuenow')]; })()`);
+  const back = await js(`(() => { const S = window.whipper.state(), t = document.getElementById('trk'); return [S.s, +t.getAttribute('aria-valuemax'), +t.getAttribute('aria-valuenow')]; })()`);
   await mouse('mouseReleased', tk[0] + (tk[1] - tk[0]) / 2, tk[2]); await sleep(200);
   check(atEnd[0] === true && back[0] < back[1] - 0.5 && Math.abs(back[2] - back[0]) < 0.01, `dragged to the end the results come in, and dragged back the fall follows (${back[0].toFixed(2)} of ${back[1]} s)`);
   check(/^\d\.\d\d s after the rope comes tight$/.test(atEnd[1]), `the time line says its time to a screen reader (${atEnd[1]})`);
@@ -628,7 +628,7 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   check(await js(`[...document.querySelectorAll('#results table.t td')].every((t) => !/-/.test(t.textContent))`), 'the side-by-side table writes its numbers as the rest of the page does');
   // the ground hit after the rope came tight is timed to a tenth of a second, as the wall hit is
   await send('Page.navigate', { url: URL_ + '?' + name + 'k7#tab=results&draws=3.3&above=1&catches=braced,soft,hard,rescue' }); await sleep(2500);
-  const gt = await js(`window.ropefall.all().flatMap((f) => f.sc ? f.sc.summary.alerts.map((a) => (a.text.match(/[\\d.]+ s after/) || [''])[0]) : []).filter(Boolean)`);
+  const gt = await js(`window.whipper.all().flatMap((f) => f.sc ? f.sc.summary.alerts.map((a) => (a.text.match(/[\\d.]+ s after/) || [''])[0]) : []).filter(Boolean)`);
   check(gt.length > 0 && gt.every((t) => /^\d+\.\d s after$/.test(t)), `times in the warnings have one decimal (${gt.join(', ')})`);
   // an error while the page sets itself up is said on the page
   const inj = await send('Page.addScriptToEvaluateOnNewDocument', { source: `{ const m = String.prototype.match; String.prototype.match = function (r) { if (String(this).includes('bootfails')) throw new Error('test: set-up fails'); return m.call(this, r); }; }` });

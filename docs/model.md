@@ -1,4 +1,4 @@
-# ropefall
+# Whipper: the model
 
 Climbing fall simulation built on the rope model of U. Leuthäusser, "The physics of a
 climbing rope under a heavy dynamic load", Proc. IMechE Part P 231(2), 2017
@@ -340,7 +340,7 @@ equation as written.
 
 ## In the browser
 
-`tools/build-wasm.sh` compiles the crate to `out/ropefall.wasm` and
+`tools/build-wasm.sh` compiles the crate to `out/whipper.wasm` and
 `python3 web/build.py` puts the page together as `out/whipper.html`, one file with
 the model and fonts inside that opens straight from disk (`make build` does both).
 `node tests/web/test-model.js` runs the WebAssembly build and prints it next to the

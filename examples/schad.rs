@@ -20,8 +20,8 @@
 //! of line here, and moving it changes little, because the rope turns
 //! through half a circle in all whatever the split.
 
-use ropefall::lead::{simulate, Body, LeadFall, Point, DEFAULT_FRICTION};
-use ropefall::Rope;
+use whipper::lead::{simulate, Body, LeadFall, Point, DEFAULT_FRICTION};
+use whipper::Rope;
 
 /// Belayer's mass in kg, the fall's nominal length in m (twice the height
 /// above the carabiner), then measured: force on the climber and on the

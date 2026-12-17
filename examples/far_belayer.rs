@@ -33,8 +33,8 @@
 //! 10 m it outlasts the page's 2.5 s, and from 20 m the climber reaches the
 //! ground. A fixed belay stays smooth at every distance.
 
-use ropefall::lead::{simulate, survey, Body, Catch, LeadFall, Outcome, Point, Swing};
-use ropefall::Rope;
+use whipper::lead::{simulate, survey, Body, Catch, LeadFall, Outcome, Point, Swing};
+use whipper::Rope;
 use std::time::Instant;
 
 const DISTANCES: [f64; 9] = [1.0, 2.0, 3.0, 5.0, 7.5, 10.0, 15.0, 20.0, 30.0];
@@ -271,7 +271,7 @@ fn run(case: &Case) -> Result<Row, String> {
 
 /// Peaks through the page's own entry point: climber, belayer, unsettled.
 fn through_wasm(case: &Case) -> Result<[f64; 3], String> {
-    use ropefall::wasm::{rf_input, rf_lead, rf_message, rf_message_len, rf_output, rf_output_len};
+    use whipper::wasm::{rf_input, rf_lead, rf_message, rf_message_len, rf_output, rf_output_len};
     let input = case.page_input();
     let at = rf_input(input.len());
     // SAFETY: `rf_input` has just made room for exactly this many numbers.

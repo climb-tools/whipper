@@ -1,5 +1,5 @@
 [package]
-name = "ropefall"
+name = "whipper"
 version = "0.1.0"
 edition = "2021"
 description = "Climbing fall simulation built on Leuthäusser's rope model"

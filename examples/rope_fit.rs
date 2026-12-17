@@ -9,8 +9,8 @@
 //!
 //! cargo run --release --example rope_fit
 
-use ropefall::drop::{simulate, Fall, SlackModel};
-use ropefall::rope::{Rope, G};
+use whipper::drop::{simulate, Fall, SlackModel};
+use whipper::rope::{Rope, G};
 
 const DT: f64 = 1e-4;
 
