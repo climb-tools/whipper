@@ -1604,6 +1604,28 @@ literals; `sweep.js` copies `BASE`/`BODY`/`EXPONENT`.
   `node web/sweep.js` ends with 20 rope-on-rock checks; the UI test checks the lip, the length
   shown and a rounded lip. `shape=tall`'s soft catch has 497 unsettled steps, as on the base page.
 
+## Carabiners stop at the rock (branch `carabiner-rock`, from `rock-contact-friction`, 17 December 2026)
+
+- **The fault** (the user: "the rope snaps into the corner of a wall when I move the QD below or above the corner
+  back and forth"): a quickdraw swings to the bisector of its two ropes (`Route::settle` in `lead.rs`) and nothing
+  stopped it at the rock, so near a roof's lip its carabiner ended above the roof or behind the headwall, and
+  `ropeOver()` then found no contact; a centimetre further the carabiner came out and the rope lay on the lip.
+- **The fix, as approved** ("the carabiner stops at the rock surface instead of swinging into it"): past an outline the
+  quickdraw, taken as straight from its bolt, may not enter the rock (`Face::mount`, `Face::holds_back`,
+  `Face::swing_limits` in `wall.rs`; `stop_at_rock`, `Route::settle`, `Route::follow` in `lead.rs`). Where its swing
+  would take it in, it stops at the first angle where it meets the rock. The same stop holds during the fall, where
+  the quickdraws follow the belayer (`follow`; before, the fall dropped the outline and they swung back in). A bolt
+  off the outline is not stopped. Free swinging is tried first, so routes whose quickdraws stay clear are bit-for-bit
+  as before (all six ready-made walls, `friction-study.js`, `sweep.js` but one raw roof line).
+- **Contact search**: `ropeOver()` and `contactRuns()` no longer leave out corners within 5 cm of a bolt; that margin
+  let the rope cut the lip without a contact once the carabiner lay on the roof.
+- **What still jumps** (`node web/sweep.js` prints it as `note` lines): a rigid quickdraw cannot bend over a corner, so
+  (1) where the bolt rounds the corner the carabiner moves about 25-40 cm at once, from along the rope under the roof
+  to hanging below the lip, and (2) where the carabiner passes the corner's height (bolt one quickdraw length above
+  it) the bend (60-100°) moves at once from the carabiner to the rock. The rope's line stays put at (2). A quickdraw
+  that drapes over the corner (pivoting about it with what is left of its length) would remove both; that is a new
+  mechanism and needs the user's yes.
+
 ## Suggested next steps
 
 1. Try the page by hand on a phone and a tablet (touch drags, the settings row).
