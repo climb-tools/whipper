@@ -29,9 +29,9 @@ function qdHTML(D) {
   const place = (i) => [Math.abs(S.geo.side[i]) < 0.05 ? '' : sideText(S.geo.side[i]), Math.abs(S.geo.out[i]) < 0.025 ? '' : outText(S.geo.out[i])].filter(Boolean).join(', ') || 'in line';
   const rockRow = (r) => `<tr class="rk"><td><span class="dotr"></span>Rope on rock</td><td colspan="3">${esc(rock.name.toLowerCase())}, friction ${f2(rock.mu)}</td><td>${Math.round(r.turn)}°</td><td title="tension ratio ${r.hold.toFixed(3)}">${Math.round((1 - 1 / r.hold) * 100)} %</td></tr>`;
   let h = `${own ? `<div class="qall"><button class="lnk" data-act="qsame">Make all ${cm(D.L)} again</button></div>` : ''}` +
-    '<div class="qdw"><table class="qd"><thead><tr><th>Quickdraw</th><th>Along the wall</th><th>Off the line</th><th>Length</th><th>Rope turns</th><th>Can hold back</th></tr></thead><tbody>';
+    '<div class="qdw"><table class="qd"><thead><tr><th>Quickdraw</th><th>Along the wall</th><th>Off the line</th><th>Length</th><th>Rope turns</th><th>Friction loss</th></tr></thead><tbody>';
   for (let i = n - 1; i >= 0; i--) h += D.rocks.filter((r) => r.after === i).reverse().map(rockRow).join('') + `<tr><td><span class="dotq"></span>${i === n - 1 ? 'Last' : i === 0 ? 'First' : 'No. ' + (i + 1)}</td><td>${f1(S.geo.draws[i])} m</td><td>${place(i)}</td><td class="${S.geo.len[i] != null ? 'own' : ''}">${stepper('qlen', i, D.lens[i], 'quickdraw ' + (i + 1))}</td><td>${Math.round(D.turns[i])}°${i === n - 1 ? ' <span class="note">in the fall</span>' : ''}</td><td>${Math.round((1 - 1 / D.holds[i]) * 100)} %</td></tr>`;
-  return h + `</tbody></table></div><p class="qdnote">Rope turns is the bend of the loaded rope at each quickdraw. Can hold back is the share of a 2 kN pull that friction takes there. <b>Rope drag:</b> the leader pulls ${f1(D.drag)} times as hard as on a straight rope.</p>`;
+  return h + `</tbody></table></div><p class="qdnote">Rope turns is the bend of the loaded rope at each quickdraw. Friction loss is the share of a 2 kN pull that friction takes there. <b>Rope drag:</b> the leader pulls ${f1(D.drag)} times as hard as on a straight rope.</p>`;
 }
 /* ---------- the sets: one row of them under the top bar, the same on every screen ----------
    Each set is a chip with its letter and what makes it different. Pressing one puts that set on the wall and unfolds its

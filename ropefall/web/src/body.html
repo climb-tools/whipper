@@ -58,7 +58,8 @@
         <dt>kN</dt><dd>Force. 1 kN is about the weight of 100 kg.</dd>
         <dt>Peak force</dt><dd>The hardest the rope pulls on the climber, the belayer or the last quickdraw during the fall.</dd>
         <dt>Peak g-force</dt><dd>The peak force on the climber divided by their own weight. At 3 g the rope pulls with three times the climber’s weight; hanging still is 1 g.</dd>
-        <dt>Rope turns, can hold back</dt><dd>How far the loaded rope bends at a quickdraw, and the share of the pull that friction can take there.</dd>
+        <dt>Rope turns</dt><dd>How far the loaded rope bends at a quickdraw. A rope that runs straight through turns 0°.</dd>
+        <dt>Friction loss</dt><dd>The share of the rope’s pull that friction takes at a quickdraw. It is a share, in percent, because friction on a bent rope grows with the pull. The more the rope turns, the larger the share. The table shows it for a pull of 2&nbsp;kN; on a lightly loaded rope it is a little larger.</dd>
         <dt>Impact speed into the wall</dt><dd>How fast the climber is moving when they swing back into the wall.</dd>
         <dt>Slack</dt><dd>Rope paid out beyond a tight line from belayer to climber.</dd>
       </dl>
@@ -69,8 +70,8 @@
         <thead><tr><th>What</th><th>Assumed</th><th>Based on</th></tr></thead>
         <tbody>
           <tr><td>Rope</td><td>Stretch and inner friction follow Leuthäusser’s rope model, fitted to each of the two ropes</td><td>One drop test per rope</td></tr>
-          <tr><td>Carabiner friction</td><td>0.17 at 2&nbsp;kN of pull, more on a lightly loaded rope</td><td>Measured fall tests</td></tr>
-          <tr><td>Rope on rock</td><td>Limestone 0.30, gneiss 0.38, granite 0.45</td><td>Rough values; gneiss not measured</td></tr>
+          <tr><td>Carabiner friction</td><td>Friction coefficient 0.17 at 2&nbsp;kN of pull, more on a lightly loaded rope. The friction loss follows from it and the turn of the rope: 7&nbsp;% at 26°, 23&nbsp;% at 90°</td><td>Measured fall tests</td></tr>
+          <tr><td>Rope on rock</td><td>Friction coefficient: limestone 0.30, gneiss 0.38, granite 0.45</td><td>Rough values; gneiss not measured</td></tr>
           <tr><td>Bodies</td><td>Climber and belayer give in the harness, the same for everyone. As rigid weights the forces come out a quarter to a half higher</td><td>Three measured falls</td></tr>
           <tr><td>Belay device</td><td>An assisted-braking device holds. A tube lets the rope slip above 1.5&nbsp;kN</td><td>Guess</td></tr>
           <tr><td>Belayer</td><td>Device 1.0&nbsp;m above the ground, not anchored; stops 0.3&nbsp;m short of the first quickdraw</td><td>Guess</td></tr>
