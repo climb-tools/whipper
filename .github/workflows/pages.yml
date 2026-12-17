@@ -27,26 +27,21 @@ jobs:
         with:
           node-version: 24
 
-      - name: Rust with the WebAssembly target
+      - name: Rust with the WebAssembly target, rustfmt and clippy
         run: |
           command -v rustup >/dev/null || [ -x "$HOME/.cargo/bin/rustup" ] ||
             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
           export PATH="$HOME/.cargo/bin:$PATH"
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           rustup target add wasm32-unknown-unknown
+          rustup component add rustfmt clippy
           rustc --version
 
-      - name: Model tests
-        run: cargo test --release
+      - name: Format and lints
+        run: make lint
 
-      - name: Build the model and the page
-        run: |
-          cargo build --release
-          tools/build-wasm.sh
-          python3 web/build.py
-
-      - name: The model in the page simulates a fall
-        run: node tests/web/test-model.js
+      - name: Build the model and the page; model tests, the wasm against the native program, corner cases
+        run: make test
 
       - name: A browser for the page tests
         run: |
@@ -59,10 +54,10 @@ jobs:
         run: |
           web/serve.sh > /dev/null 2>&1 &
           for i in $(seq 1 50); do curl -sf -o /dev/null http://localhost:8081/whipper.html && break; sleep 0.2; done
-          node tests/web/uitest.mjs
+          make uitest
 
       - name: Put the site together, with its icons
-        run: node tools/site.mjs
+        run: make site
 
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name != 'pull_request'

@@ -453,7 +453,7 @@ function measure(geo, set) {
   // where the climber starts: as the model has them (out from the rock at their height), or on a slab beside it
   const sc = frontS(prof, yh, geo.draws[n - 1]), startX = m.error || !m.swings ? faceAt(prof, yh) + HX : m.startX;
   // The rope is laid over the rock: where the straight line between two loaded carabiners would cut through a corner, a
-  // point on the rock goes into the route, and the quickdraws settle again around it. Twice is enough.
+  // point on the rock goes into the route, and the quickdraws settle again around it. At most three passes; it stops once the contacts stay within 2 cm.
   const mu = rockById(set.rock).mu;
   for (let pass = 0; pass < 3 && !m.error; pass++) {
     const C = m.carabiners.filter((_, i) => !pts[i].rock), found = rockContacts(prof, C, geo.draws);
