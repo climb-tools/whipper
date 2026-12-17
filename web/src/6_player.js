@@ -120,7 +120,7 @@ function boot() {
   if (SPEEDS.includes(num('speed'))) S.speed = num('speed');
   cam.recenter = true; refreshAll();
   startWorker();
-  booted = true;
+  booted = true; window.whipper.booted = true; // for the UI test: the page has set itself up
 }
 let seen = ''; // the picture's size when it was last laid out for it: a resize redraws once, not again for the observer below
 const stageSize = () => { const r = stageEl.getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height); };
