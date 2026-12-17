@@ -1,15 +1,15 @@
 // Puts together what is published: the page as index.html, and its icons as files beside it.
 // The icons are the mark of the top bar, which build.py has already put into the page for the browser tab.
-//   node web/site.mjs [out-dir]     needs web/whipper.html (web/build.py) and a Chromium (CHROME, or chromium)
+//   node tools/site.mjs [out-dir]     needs out/whipper.html (web/build.py) and a Chromium (CHROME, or chromium)
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
-const out = path.resolve(process.argv[2] || path.join(here, '../site'));
+const out = path.resolve(process.argv[2] || path.join(here, '../out/site'));
 mkdirSync(out, { recursive: true });
-const html = readFileSync(path.join(here, 'whipper.html'), 'utf8');
+const html = readFileSync(path.join(here, '../out/whipper.html'), 'utf8');
 const link = html.match(/<link rel="icon" type="image\/svg\+xml" href="data:image\/svg\+xml,([^"]+)">/);
 if (!link) throw new Error('the page has no icon: build it with web/build.py first');
 const svg = decodeURIComponent(link[1]);

@@ -1,18 +1,7 @@
-# Build output: the model, the page built from web/src/, the site made for publishing
-/ropefall/target/
-/ropefall/web/ropefall.wasm
-/ropefall/web/whipper.html
-/ropefall/site/
-
-# Written by the command-line tool when it is run
-/ropefall/*_uiaa.csv
-
-# Old exports of the project that lie beside it
-/Ropefall.html
-/ropefall.zip
-
-# Node, in case a tool is ever installed here
-node_modules/
+# Everything the scripts make: the wasm, the page, the site, test output, CSVs
+/out/
+# Cargo's build output
+/target/
 
 # Operating systems and editors
 .DS_Store

@@ -1,10 +1,10 @@
 // Fuzz test of the whole fall through the page's own code: random but valid walls, quickdraws, people and settings,
 // seeded and reproducible, each checked for faults (exceptions, NaN, unsettled steps, physics wrong on its face, rope
 // through rock, contacts where the rope does not touch, jumps under tiny changes, slow falls). Finds, does not fix.
-//   node web/fuzz.js [--seed 1] [--cases 500] [--minutes 0] [--out file.jsonl] [--src DIR]
-//        --src DIR: load src/0_model.js, 0_wall.js, 1_core.js and ropefall.wasm from DIR instead (another branch's page)
-//   node web/fuzz.js replay '<case>'      one case, every check, the falls' numbers
-//   node web/fuzz.js shrink '<case>' CLASS   the smallest input that still shows CLASS
+//   node tests/web/fuzz.js [--seed 1] [--cases 500] [--minutes 0] [--out file.jsonl] [--src DIR]
+//        --src DIR: load web/src/0_model.js, 0_wall.js, 1_core.js and out/ropefall.wasm from DIR instead (another checkout's page)
+//   node tests/web/fuzz.js replay '<case>'      one case, every check, the falls' numbers
+//   node tests/web/fuzz.js shrink '<case>' CLASS   the smallest input that still shows CLASS
 // A case is written as the page's address options where it has them (kinks= draws= side= len= above= belayx= belayz=
 // climber= belayer= catches= rock= push= drawlen= ledge= reaction=) and fuzz-only ones for the rest (rope= device=
 // slack= cfric= grip= jump= delay= rigid= rc=rMin,rMax,near mus= the rocks' coefficients scaled).
@@ -16,9 +16,9 @@ const NAMES = ['loadModel', 'runLead', 'runRoute', 'W', 'S', 'SHAPES', 'loadShap
   'rockContacts', 'ropeOver', 'contactRuns', 'ROCK_CONTACT', 'ROCKS', 'rockById', 'BASE', 'newSet', 'EXPONENT', 'DERIVED', 'fitDraws',
   'setDraws', 'validate', 'fixGeo', 'inRock', 'faceAt', 'maxTop', 'MIN_GAP', 'SIDE_MAX', 'BELAY_Y', 'HARNESS_M', 'HX', 'FIELDS', 'segX', 'belayAt'];
 function loadPage(dir) {
-  dir = dir || __dirname;
-  const src = (f) => fs.readFileSync(path.join(dir, 'src', f), 'utf8');
-  const wasm = fs.readFileSync(path.join(dir, 'ropefall.wasm')).toString('base64');
+  dir = dir || path.join(__dirname, '../..');
+  const src = (f) => fs.readFileSync(path.join(dir, 'web/src', f), 'utf8');
+  const wasm = fs.readFileSync(path.join(dir, 'out/ropefall.wasm')).toString('base64');
   const code = [src('0_model.js').replace('/*__WASM__*/', wasm), src('0_wall.js'), src('1_core.js')].join('\n');
   const window = { matchMedia: () => ({ matches: false }) };
   // the belayer's figure as the picture draws it (2_scene.js: SEG, ik, rig), which validate() and belayAt() measure against the rock

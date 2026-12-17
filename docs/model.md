@@ -340,19 +340,20 @@ equation as written.
 
 ## In the browser
 
-`./build-wasm.sh` compiles the crate to `web/ropefall.wasm` (about 50 KB) and
-`python3 web/build.py` puts the page together as `web/whipper.html`, one file with
-the model and fonts inside that opens straight from disk. `node web/test-model.js`
-runs the WebAssembly build and prints it next to the native program.
+`tools/build-wasm.sh` compiles the crate to `out/ropefall.wasm` and
+`python3 web/build.py` puts the page together as `out/whipper.html`, one file with
+the model and fonts inside that opens straight from disk (`make build` does both).
+`node tests/web/test-model.js` runs the WebAssembly build and prints it next to the
+native program.
 
-`node web/uitest.mjs` drives the built page in a headless Chromium (serve `web/` first
-with `web/serve.sh`; `CHROME` names the browser if it is not `chromium`).
+`node tests/web/uitest.mjs` drives the built page in a headless Chromium (serve `out/`
+first with `web/serve.sh`; `CHROME` names the browser if it is not `chromium`).
 
 ### Publishing
 
 `.github/workflows/pages.yml` runs on every push and pull request: the model's tests,
 the build, the page tests. On `main`, when they pass, it publishes the page to GitHub
-Pages. `node web/site.mjs site` makes what is published: the page as `index.html`
+Pages. `node tools/site.mjs` makes what is published in `out/site`: the page as `index.html`
 and, beside it, its icons (`favicon.svg`, `favicon-32.png`, `apple-touch-icon.png`),
 drawn from the mark in the top bar. The repository needs Settings > Pages > Source
 set to "GitHub Actions". The build output is not in the repository.

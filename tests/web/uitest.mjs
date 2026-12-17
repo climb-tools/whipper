@@ -1,9 +1,10 @@
 // Drives the built page in headless Chromium over the DevTools protocol: real pointer
 // presses and drags, at a desk and a phone size. Needs only Node 22+ and chromium.
-//   node web/uitest.mjs [out-dir]        (serve web/ on port 8081 first: web/serve.sh)
+//   node tests/web/uitest.mjs [out-dir]        (serve out/ on port 8081 first: web/serve.sh)
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
-const out = process.argv[2] || '/tmp/ropefall-uitest'; mkdirSync(out, { recursive: true });
+import { fileURLToPath } from 'node:url';
+const out = process.argv[2] || fileURLToPath(new URL('../../out/uitest', import.meta.url)); mkdirSync(out, { recursive: true });
 const URL_ = process.env.ROPEFALL_URL || 'http://localhost:8081/whipper.html';
 const PORT = +process.env.ROPEFALL_PORT || 9333; // another port for a second run at the same time
 const chrome = spawn(process.env.CHROME || 'chromium', ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', `--remote-debugging-port=${PORT}`, `--user-data-dir=/tmp/ropefall-chrome${PORT === 9333 ? '' : '-' + PORT}`, 'about:blank'], { stdio: 'ignore' });
@@ -133,7 +134,7 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   await send('Page.navigate', { url: URL_ + '?' + name + 'p#shape=lip&bar=1' }); await sleep(2500);
   check(await js(`document.querySelectorAll('#qd tr.rk').length`) === 1 && await js(`document.querySelectorAll('#lLive .rub').length`) === 1, 'shape=lip: the rope lies on the tip of the lip');
   // a lip rounded by kinks: a longer contact that holds more than the sharp roof's
-  const roundLip = '4.287,16;6.035,16;6.138,16.018;6.228,16.07;6.295,16.15;6.331,16.248;7.874,25'; // shape=roof with its lip on a 0.3 m radius (web/friction-study.js, case 5)
+  const roundLip = '4.287,16;6.035,16;6.138,16.018;6.228,16.07;6.295,16.15;6.331,16.248;7.874,25'; // shape=roof with its lip on a 0.3 m radius (tests/web/friction-study.js, case 5)
   await send('Page.navigate', { url: URL_ + '?' + name + 'q#kinks=' + roundLip + '&bar=1' }); await sleep(2500);
   const roundRow = await js(`document.querySelector('#qd tr.rk') ? [document.querySelector('#qd tr.rk td').textContent, parseFloat(document.querySelector('#qd tr.rk td:last-child').title.replace(/^\\D+/, ''))] : null`);
   check(roundRow && parseFloat(roundRow[0].replace(/^\D+/, '')) > 0.2 && roundRow[1] > holdRock + 0.1, `a rounded lip: a longer contact that holds more than the sharp one (${roundRow && roundRow[0]}, tension ratio ${roundRow && roundRow[1]} against ${holdRock})`);

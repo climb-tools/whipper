@@ -2203,7 +2203,7 @@ pub struct Outcome {
     /// Unstretched rope in each piece, in m: when the rope came taut, at the
     /// moment of the climber's peak force, and at the end. Only reported:
     /// the rope that slid through each quickdraw or over each place on the
-    /// rock follows from them (see `web/friction-study.js`), and the stretch
+    /// rock follows from them (see `tests/web/friction-study.js`), and the stretch
     /// of a piece is its strain times its rope.
     pub span_materials_at_start: Vec<f64>,
     pub span_materials_at_peak: Vec<f64>,

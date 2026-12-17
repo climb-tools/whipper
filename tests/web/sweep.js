@@ -1,10 +1,10 @@
 // Corner cases through the WebAssembly build, one line each: peaks, distances, warnings and how many
 // steps the rope solver could not settle (uns). Read it for jumps between neighbours, NaN and large uns.
-//   node web/sweep.js
+//   node tests/web/sweep.js
 const fs = require('fs'), path = require('path');
-const here = __dirname;
-const wasm = fs.readFileSync(path.join(here, 'ropefall.wasm')).toString('base64');
-const src = fs.readFileSync(path.join(here, 'src/0_model.js'), 'utf8').replace('/*__WASM__*/', wasm);
+const root = path.join(__dirname, '../..');
+const wasm = fs.readFileSync(path.join(root, 'out/ropefall.wasm')).toString('base64');
+const src = fs.readFileSync(path.join(root, 'web/src/0_model.js'), 'utf8').replace('/*__WASM__*/', wasm);
 const api = new Function(src + '; return { loadModel, runLead, runRoute };')();
 const rad = (d) => d * Math.PI / 180;
 const base = { bodyK: 10000, bodyC: 800, rope: 0, climberKg: 75, belayerKg: 85, catch: 0, slipN: 0, above: 1.5, slack: 0.5, friction: 0.17, exponent: 0.22, groundFriction: 0.6, drawLength: 0.25, jumpHeight: 0.5, jumpDelay: 0, reaction: 0.5, ledge: 3 };
@@ -78,7 +78,7 @@ api.loadModel().then(() => {
   return require('./pagecore')().then(ropeOnRock);
 });
 /* Rope on rock through the page's own code: where it finds contacts and what they hold (ROCK_CONTACT in 1_core.js). The
-   walls are those of web/friction-study.js, which prints the whole comparison. One line per check, ok or FAIL. */
+   walls are those of tests/web/friction-study.js, which prints the whole comparison. One line per check, ok or FAIL. */
 function ropeOnRock(pg) {
   console.log('--- rope on rock: the page\'s contact search and friction, old (the rock\'s coefficient everywhere) against new');
   const T = require('./friction-study').setup(pg), q = pg.EXPONENT, fails = [];

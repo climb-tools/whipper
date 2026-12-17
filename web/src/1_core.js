@@ -247,7 +247,7 @@ function leadResult(set, kind, D, above, r) {
    Results are kept per wall, set and catch, so a change only runs what is new. */
 let RUNS = [], ALL = [], pumpT = 0, lastPaint = 0;
 const MEMO = new Map();
-// STAT and window.ropefall are there for the test (web/uitest.mjs) only: nothing on the page reads them
+// STAT and window.ropefall are there for the test (tests/web/uitest.mjs) only: nothing on the page reads them
 const STAT = { t0: 0, busy: false, first_ms: 0, all_ms: 0, falls: 0 }; // how long the last falls took, for measuring
 window.ropefall = { stat: STAT, state: () => S, all: () => ALL, derived: () => derive(S.geo), cam: () => cam, falls: () => ALL.map((r) => ({ id: r.id, name: r.full, set: r.si, catch: r.kind, pending: r.pending, error: r.error })) };
 /* what only one catch uses does not count for the others, so moving the soft catch's jump leaves the other falls as they are */
@@ -426,7 +426,7 @@ function hangOf(prof, s, p, len) {
 }
 /* A contact of several corners as one point for the model: where the rope coming in and the rope going out would meet,
    so that it turns there by the contact's whole turn, with the contact's coefficient. The rope is a little longer than
-   over the corners (under a centimetre on the walls of web/friction-study.js). ks: the contact's points;
+   over the corners (under a centimetre on the walls of tests/web/friction-study.js). ks: the contact's points;
    a, b: where the rope comes from and goes to. */
 function oneBend(ks, a, b, mu) {
   const f = ks[0].p, l = ks[ks.length - 1].p, u = [f[0] - a[0], f[1] - a[1]], v = [b[0] - l[0], b[1] - l[1]], den = cross(u, v);

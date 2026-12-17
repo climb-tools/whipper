@@ -1,8 +1,9 @@
 use ropefall::drop::{self, Fall, Phase, SlackModel};
 use ropefall::lead::{self, Catch, LeadFall, Point};
 use ropefall::Rope;
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::{self, BufWriter, Write};
+use std::path::Path;
 use std::process::exit;
 
 const USAGE: &str = "\
@@ -214,6 +215,11 @@ fn run_paper() {
         "{:<24}{:>12}{:>12}{:>12}{:>12}{:>10}",
         "rope", "Fmax sim", "Fmax paper", "ymax sim", "ymax paper", "t peak"
     );
+    // the tables go to the repository's ignored out/ folder, wherever the program is started
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("out");
+    if let Err(e) = fs::create_dir_all(&dir) {
+        eprintln!("could not make {}: {e}", dir.display());
+    }
     for (rope, f_paper, y_paper, csv) in cases {
         let o = drop::simulate(&rope, &fall, SlackModel::Unilateral, 1e-4, 1.5, 10);
         println!(
@@ -225,11 +231,15 @@ fn run_paper() {
             y_paper,
             o.t_peak * 1e3
         );
-        if let Err(e) = write_csv(csv, DROP_HEADER, drop_rows(&o)) {
-            eprintln!("could not write {csv}: {e}");
+        let file = dir.join(csv);
+        if let Err(e) = write_csv(&file.to_string_lossy(), DROP_HEADER, drop_rows(&o)) {
+            eprintln!("could not write {}: {e}", file.display());
         }
     }
-    println!("\nwrote cobra_uiaa.csv and joker_uiaa.csv");
+    println!(
+        "\nwrote cobra_uiaa.csv and joker_uiaa.csv in {}",
+        dir.display()
+    );
 }
 
 fn run_drop(args: &[String]) {

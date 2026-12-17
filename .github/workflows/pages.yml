@@ -20,9 +20,6 @@ jobs:
     name: Test and build
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: ropefall
     steps:
       - uses: actions/checkout@v7
 
@@ -45,11 +42,11 @@ jobs:
       - name: Build the model and the page
         run: |
           cargo build --release
-          ./build-wasm.sh
+          tools/build-wasm.sh
           python3 web/build.py
 
       - name: The model in the page simulates a fall
-        run: node web/test-model.js
+        run: node tests/web/test-model.js
 
       - name: A browser for the page tests
         run: |
@@ -62,15 +59,15 @@ jobs:
         run: |
           web/serve.sh > /dev/null 2>&1 &
           for i in $(seq 1 50); do curl -sf -o /dev/null http://localhost:8081/whipper.html && break; sleep 0.2; done
-          node web/uitest.mjs
+          node tests/web/uitest.mjs
 
       - name: Put the site together, with its icons
-        run: node web/site.mjs site
+        run: node tools/site.mjs
 
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name != 'pull_request'
         with:
-          path: ropefall/site
+          path: out/site
 
   publish:
     name: Publish to GitHub Pages

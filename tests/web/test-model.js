@@ -1,8 +1,8 @@
 // Runs the WebAssembly build under Node and compares it with the native program.
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
-const here = __dirname;
-const wasm = fs.readFileSync(path.join(here, 'ropefall.wasm')).toString('base64');
-const src = fs.readFileSync(path.join(here, 'src/0_model.js'), 'utf8').replace('/*__WASM__*/', wasm);
+const root = path.join(__dirname, '../..');
+const wasm = fs.readFileSync(path.join(root, 'out/ropefall.wasm')).toString('base64');
+const src = fs.readFileSync(path.join(root, 'web/src/0_model.js'), 'utf8').replace('/*__WASM__*/', wasm);
 const api = new Function(src + '; return { loadModel, runLead, runRoute, exportsOf: () => MODEL };')();
 api.loadModel().then(() => {
   const draws = [0, 0.2, -0.1, 0.25, 0, 0.15].map((x, i) => [x, 3 + 2 * i, i % 2 ? 0.4 : -0.3]);
@@ -12,7 +12,7 @@ api.loadModel().then(() => {
   const ms = Number(process.hrtime.bigint() - t0) / 1e6 / 20;
   const args = ['lead', '--climber', '80', '--belayer', '80', '--belay', '1,1,0.5', '--above', '1.5', '--slack', '0.5', '--duration', '2.5', '--wall', '0'];
   draws.forEach((d) => args.push('--draw', d.join(',')));
-  const native = execFileSync(path.join(here, '../target/release/ropefall'), args, { encoding: 'utf8' });
+  const native = execFileSync(path.join(root, 'target/release/ropefall'), args, { encoding: 'utf8' });
   console.log(native.trim());
   console.log('wasm: climber %s kN, belayer %s kN, top quickdraw %s kN, fall %s m, lowest %s m, %s ms per fall, imports: %s',
     r.peakClimber.toFixed(3), r.peakBelayer.toFixed(3), r.drawPeaks[5].toFixed(3), r.totalFall.toFixed(3), r.lowest.toFixed(3), ms.toFixed(1),
@@ -24,7 +24,7 @@ api.loadModel().then(() => {
   const t1 = process.hrtime.bigint(); let rs;
   for (let i = 0; i < 20; i++) rs = api.runLead(qs);
   const msSwing = Number(process.hrtime.bigint() - t1) / 1e6 / 20;
-  const nativeSwing = execFileSync(path.join(here, '../target/release/ropefall'), args.concat('--push-off', '1'), { encoding: 'utf8' });
+  const nativeSwing = execFileSync(path.join(root, 'target/release/ropefall'), args.concat('--push-off', '1'), { encoding: 'utf8' });
   console.log(nativeSwing.split('\n').filter((l) => /climber  |total fall|into the wall/.test(l)).join('\n'));
   console.log('wasm, swinging: climber %s kN, fall %s m, into the wall at %s m/s after %s s, climber ends %s m out, %s ms per fall',
     rs.peakClimber.toFixed(3), rs.totalFall.toFixed(3), rs.wallHit ? rs.wallHit.speed.toFixed(2) : '-', rs.wallHit ? rs.wallHit.t.toFixed(2) : '-', rs.climberOut[rs.climberOut.length - 1].toFixed(2), msSwing.toFixed(1));
