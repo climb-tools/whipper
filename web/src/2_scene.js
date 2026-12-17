@@ -117,13 +117,18 @@ const pitShown = () => (S.tab === 'results' && RUNS.some((r) => r.kind === 'resc
 /* ---------- text pills ---------- */
 const mctx = document.createElement('canvas').getContext('2d');
 const tw = (t, font) => { mctx.font = font || '600 12.5px Figtree'; return mctx.measureText(t).width; };
-function pill(x, y, text, o) {
-  o = o || {};
+/* Where a label goes: its left edge, width and height (the text set a little smaller if that keeps it inside the picture). */
+function pillBox(x, text, o) {
   let fs = o.fs || 12.5, pad = o.pad || 16, w = tw(text, '600 ' + fs + 'px Figtree') + pad; const h = o.h || 24;
   const left = (ww) => (o.anchor === 'start' ? x : o.anchor === 'end' ? x - ww : x - ww / 2);
   // a label stays inside the picture: set a little smaller if that is enough, pushed in from the edge if not
   if (left(w) + w > cam.W - 4 && !o.fs) { fs = 11.5; pad = 12; w = tw(text, '600 ' + fs + 'px Figtree') + pad; }
   const ax = cam.W > w + 8 ? clamp(left(w), o.minX || 4, cam.W - w - 4) : left(w);
+  return { ax, w, h, fs };
+}
+function pill(x, y, text, o) {
+  o = o || {};
+  const { ax, w, h, fs } = pillBox(x, text, o);
   return `<g><rect x="${n1(ax)}" y="${n1(y - h / 2)}" width="${n1(w)}" height="${h}" rx="${h / 2}" fill="${o.bg || '#fff'}"${o.stroke ? ` stroke="${o.stroke}" stroke-width="1.5"` : ''}/><text x="${n1(ax + w / 2)}" y="${n1(y + fs * 0.35)}" text-anchor="middle" font-size="${fs}" font-weight="600" fill="${o.fg || INK}">${esc(text)}</text></g>`;
 }
 const shade = (hex, f) => {
@@ -601,8 +606,21 @@ function buildLiveFront(D) {
 /* the label of something that happens in the fall has the colour of its warning: red, amber, or ink when there is none */
 const lvl = (level) => (level === 'red' ? { bg: CRIT, fg: '#fff' } : level === 'amber' ? { bg: '#fbb315', fg: INK } : { bg: INK, fg: '#fff' });
 /* a warning in the fall: a burst at p and its label, dx px to the right and dy px down */
-const warnAt = (p, dx, dy, text, level) => burst(P2(p), cam.k, lvl(level).bg) + pill(X(p[0]) + dx, Y(p[1]) + dy, text, { anchor: 'start', ...lvl(level) });
+const warnAt = (p, dx, dy, text, level, tags) => { tags.push([X(p[0]) + dx, Y(p[1]) + dy, text, { anchor: 'start', ...lvl(level) }]); return burst(P2(p), cam.k, lvl(level).bg); };
 const burst = (c, k, col = CRIT) => { let h = ''; for (let i = 0; i < 7; i++) { const an = Math.PI * (0.08 + i * 0.14), r1_ = k * 0.5, r2 = k * 0.85; h += `<path d="M${n1(c[0] + Math.cos(an) * r1_)} ${n1(c[1] - Math.sin(an) * r1_)}L${n1(c[0] + Math.cos(an) * r2)} ${n1(c[1] - Math.sin(an) * r2)}" stroke="${col}" stroke-width="4" stroke-linecap="round"/>`; } return h; };
+/* The film's labels, laid out together: each in the order given keeps its place if it is free, and otherwise moves down
+   (or up) by a label's height until it no longer covers one placed before it. */
+function placePills(list) {
+  const done = [];
+  const hits = (b) => done.some((d) => b.ax < d.ax + d.w + 4 && d.ax < b.ax + b.w + 4 && b.y - b.h / 2 < d.y + d.h / 2 + 3 && d.y - d.h / 2 < b.y + b.h / 2 + 3);
+  return list.map(([x, y, text, o]) => {
+    const bx = pillBox(x, text, o || {}), step = bx.h + 4;
+    let yy = y;
+    for (let i = 1; i <= 12 && hits({ ...bx, y: yy }); i++) yy = y + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * step;
+    done.push({ ...bx, y: yy });
+    return pill(x, yy, text, o);
+  }).join('');
+}
 /* ---------- the falls of the shown set, all at once ---------- */
 function watchLive() {
   const k = cam.k, fr = focusRun(), tl = timeline();
@@ -613,11 +631,12 @@ function watchLive() {
     if (a.st.phase === 'tight') ov += pill(X(a.st.H[0]) + 46, Y(a.st.H[1]), 'the rope comes tight here, ' + f1(D.tightY) + ' m up', { anchor: 'start', bg: INK, fg: '#fff' });
     lLive.innerHTML = h + ov; return;
   }
+  const tags = []; // the labels, laid out together at the end so that none covers another
   const rd = ready(), main = fr.sc ? fr : rd[0];
   if (cam.pit > 0) { // the drop the rescue belayer jumps off: the ground falls away on the far side of their stance
     const D1 = derive(S.geo, main.set), x0 = D1.front ? X(D1.belay[0] - 0.7) : X(D1.belay[0] + 0.02), x1 = D1.front ? X(D1.belay[0] + 0.7) : cam.W;
     h += `<rect x="${n1(x0)}" y="${cam.gy - 1}" width="${n1(x1 - x0)}" height="${n1(cam.pit * k + 1)}" fill="#e6ecff"/><path d="M${n1(x0)} ${cam.gy}V${n1(cam.gy + cam.pit * k)}H${n1(x1)}" fill="none" stroke="#8ea0ff" stroke-width="3"/>`;
-    ov += pill(x0 + 10, cam.gy + cam.pit * k - 14, f1(cam.pit) + ' m drop', { anchor: 'start', bg: INK, fg: '#fff' });
+    tags.push([x0 + 10, cam.gy + cam.pit * k - 14, f1(cam.pit) + ' m drop', { anchor: 'start', bg: INK, fg: '#fff' }]);
   }
   rd.filter((r) => r !== main).forEach((r) => { h += actorSVG(derive(S.geo, r.set), r, S.s, { color: r.color, ghost: true }).h; });
   const D = derive(S.geo, main.set), a = actorSVG(D, main, S.s, { color: main.color }), st = a.st, sm = main.sc.summary;
@@ -625,30 +644,31 @@ function watchLive() {
   const fallen = D.yh - (S.s <= 0 ? D.yh : st.phase === 'caught' ? Math.min(...main.sc.series.climber_height_m.slice(0, Math.max(1, Math.round(st.t / DT) + 1))) : st.H[1]);
   const xb = D.start[0] + 0.95;
   h += `<path d="M${n1(X(D.start[0]) - k * 0.2)} ${n1(Y(D.yh))}H${n1(X(xb) + 5)}" stroke="${INK}" stroke-width="1.5" stroke-dasharray="1 5" stroke-linecap="round" opacity=".55"/>`;
-  if (fallen > 0.15) { ov += dimV(xb, D.yh, D.yh - fallen, INK) + pill(X(xb) + 12, Y(D.yh - fallen / 2), 'fallen ' + f1(fallen) + ' m', { anchor: 'start', bg: INK, fg: '#fff' }); }
+  if (fallen > 0.15) { ov += dimV(xb, D.yh, D.yh - fallen, INK); tags.push([X(xb) + 12, Y(D.yh - fallen / 2), 'fallen ' + f1(fallen) + ' m', { anchor: 'start', bg: INK, fg: '#fff' }]); }
   // motion lines while dropping
   if (st.phase === 'fall' && st.vy < -2.5) { const L = clamp(-st.vy * 0.05, 0.1, 0.5); [-0.3, 0, 0.3].forEach((dx, i) => { ov += `<path d="M${pt([st.H[0] + dx, st.H[1] + 1.15 + (i === 1 ? 0.12 : 0)])}v${n1(-L * k)}" stroke="${INK}" stroke-width="3" stroke-linecap="round" opacity=".28"/>`; }); }
   if (st.phase === 'caught') {
     const fc = st.force, fb = sample(main.sc, 'belayer_force_kN', st.t), ft = sample(main.sc, 'top_draw_load_kN', st.t), n = st.C.length;
     const pk = clamp(1 - Math.abs(st.t - sm.time_of_peak_s) / 0.12, 0, 1);
     if (pk > 0) { const c = P2(st.C[n - 1]); for (let i = 0; i < 5; i++) { const an = -0.3 + i * 0.42, r1_ = k * 0.34, r2 = k * (0.48 + 0.16 * pk); ov += `<path d="M${n1(c[0] + Math.cos(an) * r1_)} ${n1(c[1] - Math.sin(an) * r1_)}L${n1(c[0] + Math.cos(an) * r2)} ${n1(c[1] - Math.sin(an) * r2)}" stroke="${INK}" stroke-width="3" stroke-linecap="round" opacity="${n1(pk)}"/>`; } }
-    ov += pill(X(st.C[n - 1][0]) + 30, Y(st.C[n - 1][1]) - 20, 'last quickdraw ' + f1(ft) + ' kN', { anchor: 'start' });
-    ov += pill(X(st.H[0]) + 42, Y(st.H[1]) + 26, 'climber ' + f1(fc) + ' kN', { anchor: 'start' });
-    ov += pill(X(st.B[0]) + 40, Y(st.B[1]) - 2, 'belayer ' + f1(fb) + ' kN', { anchor: 'start' });
+    tags.push([X(st.C[n - 1][0]) + 30, Y(st.C[n - 1][1]) - 20, 'last quickdraw ' + f1(ft) + ' kN', { anchor: 'start' }]);
+    tags.push([X(st.H[0]) + 42, Y(st.H[1]) + 26, 'climber ' + f1(fc) + ' kN', { anchor: 'start' }]);
+    tags.push([X(st.B[0]) + 40, Y(st.B[1]) - 2, 'belayer ' + f1(fb) + ' kN', { anchor: 'start' }]);
     const lift = (st.B[1] - D.belay[1]);
-    if (lift > 0.08) ov += pill(X(st.B[0]) + 40, Y(st.B[1]) + 26, 'lifted ' + f1(lift) + ' m', { anchor: 'start', bg: INK, fg: '#fff' });
-    else if (st.along > 0.15) ov += pill(X(st.B[0]) + 40, Y(st.B[1]) + 26, 'pulled ' + f1(st.along) + ' m towards the wall', { anchor: 'start', bg: INK, fg: '#fff' });
+    if (lift > 0.08) tags.push([X(st.B[0]) + 40, Y(st.B[1]) + 26, 'lifted ' + f1(lift) + ' m', { anchor: 'start', bg: INK, fg: '#fff' }]);
+    else if (st.along > 0.15) tags.push([X(st.B[0]) + 40, Y(st.B[1]) + 26, 'pulled ' + f1(st.along) + ' m towards the wall', { anchor: 'start', bg: INK, fg: '#fff' }]);
     const ri = sm.belayer_ran_in;
-    if (ri && st.t >= ri.t_s && st.t < ri.t_s + 0.6) ov += warnAt(st.B, 40, -30, 'under the first quickdraw at ' + kmh(ri.speed_m_s) + ' km/h', ri.level);
+    if (ri && st.t >= ri.t_s && st.t < ri.t_s + 0.6) ov += warnAt(st.B, 40, -30, 'under the first quickdraw at ' + kmh(ri.speed_m_s) + ' km/h', ri.level, tags);
     // the swing ends on the rock: a mark where the climber meets it, in red when it is a hard one
     const cw = sm.climber_wall_hit;
-    if (cw && st.t >= cw.t_s && st.t < cw.t_s + 0.8) ov += warnAt(st.H, 42, -6, 'into the wall at ' + kmh(cw.speed_m_s) + ' km/h', cw.level);
+    if (cw && st.t >= cw.t_s && st.t < cw.t_s + 0.8) ov += warnAt(st.H, 42, -6, 'into the wall at ' + kmh(cw.speed_m_s) + ' km/h', cw.level, tags);
     const bw = sm.belayer_hit_wall;
-    if (bw && st.t >= bw.t_s && st.t < bw.t_s + 0.6) ov += warnAt(st.B, 40, -30, 'hits the wall at ' + kmh(bw.speed_m_s) + ' km/h', bw.level);
+    if (bw && st.t >= bw.t_s && st.t < bw.t_s + 0.6) ov += warnAt(st.B, 40, -30, 'hits the wall at ' + kmh(bw.speed_m_s) + ' km/h', bw.level, tags);
     const bh = sm.belayer_hit;
-    if (bh && st.t >= bh.t_s) ov += warnAt(st.B, 40, -30, 'hits the first quickdraw at ' + kmh(bh.speed_m_s) + ' km/h', bh.level);
+    if (bh && st.t >= bh.t_s) ov += warnAt(st.B, 40, -30, 'hits the first quickdraw at ' + kmh(bh.speed_m_s) + ' km/h', bh.level, tags);
   }
   const gh = sm.ground_hit;
-  if (gh && S.s >= sm.free_fall_time_s + Math.max(0, gh.t_s) - 1e-6) { const gl = gh.ledge_m || 0; ov += burst([X(st.H[0]), Y(gl + 0.1)], k) + pill(X(st.H[0]) + 46, Y(gl + 1.9), (gh.ledge_m != null ? 'lands on a ledge at ' : 'hits the ground at ') + kmh(gh.speed_m_s) + ' km/h', { anchor: 'start', bg: CRIT, fg: '#fff' }); }
+  if (gh && S.s >= sm.free_fall_time_s + Math.max(0, gh.t_s) - 1e-6) { const gl = gh.ledge_m || 0; ov += burst([X(st.H[0]), Y(gl + 0.1)], k); tags.push([X(st.H[0]) + 46, Y(gl + 1.9), (gh.ledge_m != null ? 'lands on a ledge at ' : 'hits the ground at ') + kmh(gh.speed_m_s) + ' km/h', { anchor: 'start', bg: CRIT, fg: '#fff' }]); }
+  ov += placePills(tags);
   lLive.innerHTML = h + a.h + ov;
 }
