@@ -155,8 +155,8 @@ climber thinks normal.
    and a soft-catch spike 2.54 → 2.77 kN; the owner: "drop"). **Unsettled steps** are
    being diagnosed (tall wall soft catch ~497 per fall; share across the fuzzer): a
    sturdier solver only if not complicated and with `stress` unchanged.
-4. **Friction**: raise the default carabiner friction from 0.17 to 0.20? Build the slack
-   correction (the slack the climber pulls through the quickdraws, about −0.15 to −0.2 m)?
+4. **Friction**: raise the default carabiner friction from 0.17 to 0.20? The slack
+   correction is not built: the owner, "the influence is negligible".
 5. **Results the owner finds too small**: hard catch against static, the weights, zigzag
    quickdraws. Asked, not answered: what a normal catch looks like for them; whether the
    harm is the jolt or the wall; is the 0.3 m soft-catch jump the flight or the whole
