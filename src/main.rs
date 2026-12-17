@@ -1,10 +1,10 @@
-use whipper::drop::{self, Fall, Phase, SlackModel};
-use whipper::lead::{self, Catch, LeadFall, Point};
-use whipper::Rope;
 use std::fs::{self, File};
 use std::io::{self, BufWriter, Write};
 use std::path::Path;
 use std::process::exit;
+use whipper::drop::{self, Fall, Phase, SlackModel};
+use whipper::lead::{self, Catch, LeadFall, Point};
+use whipper::Rope;
 
 const USAGE: &str = "\
 whipper: climbing fall simulation built on Leuthäusser's rope model

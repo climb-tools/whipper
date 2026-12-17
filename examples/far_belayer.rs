@@ -33,9 +33,9 @@
 //! 10 m it outlasts the page's 2.5 s, and from 20 m the climber reaches the
 //! ground. A fixed belay stays smooth at every distance.
 
+use std::time::Instant;
 use whipper::lead::{simulate, survey, Body, Catch, LeadFall, Outcome, Point, Swing};
 use whipper::Rope;
-use std::time::Instant;
 
 const DISTANCES: [f64; 9] = [1.0, 2.0, 3.0, 5.0, 7.5, 10.0, 15.0, 20.0, 30.0];
 /// The page's belay height and the climber's distance from the rock.

@@ -2,11 +2,11 @@
 //!
 //!     cargo run --release --example bench
 
+use std::hint::black_box;
+use std::time::Instant;
 use whipper::drop::{self, Fall, SlackModel};
 use whipper::lead::{self, LeadFall};
 use whipper::Rope;
-use std::hint::black_box;
-use std::time::Instant;
 
 /// Run `f` often enough to take about half a second; return seconds per run.
 fn time<T>(mut f: impl FnMut() -> T) -> f64 {

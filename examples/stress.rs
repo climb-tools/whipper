@@ -2,9 +2,9 @@
 //!
 //!     cargo run --release --example stress [cases] [realistic|extreme]
 
+use std::time::Instant;
 use whipper::lead::{simulate, LeadFall, Point};
 use whipper::Rope;
-use std::time::Instant;
 
 /// Small deterministic random number generator, so runs are repeatable.
 struct Random(u64);
