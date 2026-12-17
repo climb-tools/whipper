@@ -1,7 +1,7 @@
 function resetAll() {
   resetGeo(); fixGeo(S.geo); cam.view = null; cam.recenter = true;
   UID = 0; S.sets = [newSet()]; S.cur = 0; S.focus = null; S.facet = null; removing = false; undoSteps = [];
-  S.s = -0.4; S.playing = false;
+  S.s = -0.4; S.playing = false; S.time = S.simTime = TIME_DEF;
   refreshAll();
 }
 
@@ -165,6 +165,9 @@ function patchRows(el, h) {
 
 /* ---------- stage chrome ---------- */
 const dockStepper = (lab, act, val, unit, lo, hi, aria) => `<div class="dk"><span class="lab">${esc(lab)}</span><button data-act="${act}" data-d="-1" aria-label="${esc(aria[0])}"${lo ? ' disabled' : ''}>${IC.minus}</button><output>${val}${unit ? `<small>${unit}</small>` : ''}</output><button data-act="${act}" data-d="1" aria-label="${esc(aria[1])}"${hi ? ' disabled' : ''}>${IC.plus}</button></div>`;
+/* the simulation's own controls, in both docks: how long a fall is simulated (part of its input) and how fast the film plays */
+const simControls = () => dockStepper('Simulation time', 'time', S.time, 's', S.time <= TIME_MIN, S.time >= TIME_MAX, ['Shorter simulation', 'Longer simulation']).replace('class="dk"', 'class="dk sim simt"') +
+  `<div class="dk sim spd"><span class="lab">Speed</span><div class="seg sm" role="radiogroup" aria-label="Playback speed">${SPEEDS.map((v) => `<button data-act="speed" data-v="${v}" role="radio" aria-checked="${v === S.speed}">${v}×</button>`).join('')}</div></div>`;
 /* the dock: the chosen section's angle (or the whole wall's), the height, the number of quickdraws; a step that would
    change nothing looks off */
 function renderDockBuild() {
@@ -173,9 +176,9 @@ function renderDockBuild() {
   if (j >= 0 && S.view === 'side') { const ang = Math.round(angOf(c[j], c[j + 1])); first = dockStepper('Section ' + (j + 1) + ' angle', 'ang', ang + '°', '', off(() => setSecAngle(j, -1)), off(() => setSecAngle(j, 1)), ['Towards slab', 'Towards overhang']); }
   else { const a = Math.round(leanOf(c)); first = dockStepper('Wall angle', 'lean', a + '°', '', off(() => leanBy(-1)), off(() => leanBy(1)), ['Lean the whole wall back', 'Lean the whole wall out']); }
   const html = first + dockStepper('Wall height', 'wall', Math.round(h), 'm', h <= H_MIN + 1e-6 || off(() => setHeight(-1)), h >= H_MAX - 1e-6 || off(() => setHeight(1)), ['Lower the wall', 'Raise the wall']) +
-    dockStepper('Quickdraws', 'qd', n, '', n <= 1, n >= MAX_DRAWS || !freeStretches(wprof(), W.draws).length, ['Remove a quickdraw', 'Add a quickdraw']);
+    dockStepper('Quickdraws', 'qd', n, '', n <= 1, n >= MAX_DRAWS || !freeStretches(wprof(), W.draws).length, ['Remove a quickdraw', 'Add a quickdraw']) + simControls();
   const el = $('#dockBuild'); if (el._html === html) return;
-  const a = document.activeElement, fk = a && el.contains(a) ? `[data-act="${a.dataset.act}"][data-d="${a.dataset.d}"]` : null;
+  const a = document.activeElement, fk = a && el.contains(a) ? `[data-act="${a.dataset.act}"]` + (a.dataset.v != null ? `[data-v="${a.dataset.v}"]` : `[data-d="${a.dataset.d}"]`) : null;
   el.innerHTML = html; el._html = html;
   if (fk) { const again = el.querySelector(fk); if (again) again.focus({ preventScroll: true }); }
 }
@@ -256,7 +259,7 @@ function toggleBar() { S.bar = !S.bar; S.facet = null; removing = false; barAuto
    wall brings them back. The page opens with them closed; nothing about them is remembered. */
 let barAuto = false, lastGroup = 'catch'; // lastGroup: the group of settings that opens with a set
 function doRun() {
-  removing = false;
+  removing = false; S.simTime = S.time;
   if (S.bar) { S.bar = false; S.facet = null; barAuto = true; }
   STAT.busy = false; // time this run from here
   S.tab = 'results'; S.s = -0.4; S.playing = false; S.shown = reduced; // the results wait until the fall has played
@@ -325,14 +328,52 @@ const ACTS = {
   focus: (b) => { showFall(b.dataset.v); refreshAll(); },
   depth: (b) => { S.depth = b.dataset.v; refreshAll(); },
   csv: (b) => downloadCSV(b.dataset.v),
-  play: () => { if (S.playing) pause(); else play(); },
+  play: () => { if (S.playing) pause(); else if (S.time !== S.simTime) { S.simTime = S.time; atEnd = false; STAT.busy = false; S.s = -0.4; refreshAll(); play(); } else play(); }, // a changed simulation time: simulated again first
+  // The one setting that does not go back to the wall (the owner's wish): on the results the shown falls are simulated
+  // again for the new time at once, in the worker as with Simulate, and the film keeps its place if it still fits.
+  // On the wall it is just the time of the next Simulate.
+  // only a setting, on either screen: the falls shown stay as they are; Simulate, or play when it differs, simulates with it
+  time: (b, d) => { const t = clamp(S.time + d, TIME_MIN, TIME_MAX); if (t === S.time) return; S.time = t; if (S.tab === 'results') renderDockWatch(); else refreshAll(); },
+  speed: (b) => { S.speed = +b.dataset.v; if (S.tab === 'setup') renderDockBuild(); else { renderDockWatch(); $(`#dockWatch [data-act="speed"][data-v="${S.speed}"]`).focus({ preventScroll: true }); } }, // only how fast the film plays: nothing is simulated again
   about: (b) => { // a link in the page's footer shows its section below the links, one at a time; again hides it
     const was = b.getAttribute('aria-expanded') === 'true';
     document.querySelectorAll('.plinks button').forEach((x) => { const on = x === b && !was; x.setAttribute('aria-expanded', on); $('#' + x.dataset.v).hidden = !on; });
     if (!was) $('#' + b.dataset.v).scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
   },
 };
+/* Press and hold a − or + of any stepper: one step at once, then after 400 ms a step every 80 ms, every 40 ms after a second
+   more; until it is let go, the pointer leaves it, or it greys at its limit. One handler for them all. A stepper is drawn
+   anew with every step, so its button is found again each time by what it does. The click that follows the pointer is not
+   a step of its own; Enter and Space come as clicks without one and step once (a held key repeats by itself). */
+const HOLD_ACTS = new Set(['lean', 'ang', 'wall', 'qd', 'time', 'qlen']);
+let hold = null, swallowClick = false;
+const holdSel = (b) => `button[data-act="${b.dataset.act}"][data-d="${b.dataset.d}"]` + (b.dataset.i != null ? `[data-i="${b.dataset.i}"]` : '');
+const holdButton = () => [...document.querySelectorAll(hold.sel)].find((x) => x.offsetParent !== null);
+function holdStep() {
+  const b = holdButton(); if (!b || b.disabled) { holdEnd(); return; }
+  ACTS[b.dataset.act](b, +b.dataset.d);
+  const again = holdButton(); if (!again || again.disabled) { holdEnd(); return; }
+  hold.n++; hold.t = setTimeout(holdStep, hold.n === 1 ? 400 : performance.now() - hold.t0 > 1400 ? 40 : 80);
+}
+function holdEnd() {
+  if (!hold) return;
+  clearTimeout(hold.t); hold = null;
+}
+document.addEventListener('pointerdown', (e) => {
+  swallowClick = false;
+  const b = e.button === 0 && e.target.closest && e.target.closest('button[data-act][data-d]');
+  if (!b || !HOLD_ACTS.has(b.dataset.act) || b.disabled) return;
+  e.preventDefault(); b.focus({ preventScroll: true }); // no text selection, and the focus stays on the stepper
+  holdEnd(); swallowClick = true;
+  hold = { sel: holdSel(b), n: 0, t: 0, t0: performance.now() };
+  holdStep();
+});
+['pointerup', 'pointercancel'].forEach((k) => document.addEventListener(k, () => { holdEnd(); setTimeout(() => { swallowClick = false; }, 0); }));
+document.addEventListener('pointermove', (e) => { if (!hold) return; const el = document.elementFromPoint(e.clientX, e.clientY), b = el && el.closest('button'); if (!b || !b.matches(hold.sel)) holdEnd(); });
+document.addEventListener('contextmenu', (e) => { if (e.target.closest && e.target.closest('button[data-act][data-d]')) e.preventDefault(); });
+window.addEventListener('blur', holdEnd);
 document.addEventListener('click', (e) => {
+  if (swallowClick && e.detail > 0) { swallowClick = false; if (e.target.closest && !e.target.closest('[data-warn]')) return; } // the pointer has stepped already
   const w = e.target.closest('[data-warn]');
   if (w || warnPinned) { const again = w && warnPinned === w.dataset.warn; warnPinned = w && !again ? w.dataset.warn : null; warnTip(warnPinned ? w : null); if (w) return; }
   const b = e.target.closest('[data-act]'); if (!b) return;

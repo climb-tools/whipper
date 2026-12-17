@@ -18,7 +18,12 @@ function layout(D) {
   const r = stageEl.getBoundingClientRect();
   cam.W = r.width; cam.H = r.height; cam.pit = pitShown();
   const tp = $('#stagetop'), head = tp && tp.lastElementChild ? Math.max(58, tp.getBoundingClientRect().bottom - r.top + 6) : 58;
-  const floor = cam.W < 560 ? 134 : 150, prof = D.prof; // what the controls at the bottom cover, the same on both views of the page
+  // what the controls at the bottom cover: a dock of one row leaves the usual room, one that wraps to a second row pushes the ground up by that row.
+  // Always the taller of the two docks at this width, measured now, so the scale is the same on the wall and on the results whatever came before.
+  const oneRow = cam.W < 560 ? 70 : 80;
+  const dockH = (el) => { if (!el || !el.firstElementChild) return 0; if (!el.hidden) return el.offsetHeight; el.style.visibility = 'hidden'; el.hidden = false; const h = el.offsetHeight; el.hidden = true; el.style.visibility = ''; return h; };
+  cam.dockH = Math.max(dockH($('#dockBuild')), dockH($('#dockWatch')));
+  const floor = (cam.W < 560 ? 134 : 150) + Math.max(0, cam.dockH - oneRow), prof = D.prof;
   const xs = prof.pts.map((p) => p[0]), minX = Math.min(...xs), maxX = Math.max(...xs), top = prof.top[1];
   const right = D.front ? WALL_HALF + 0.3 : Math.max(maxX + 1.0, W.belayX + 1.0, D.start[0] + 1.1, minX + 5.2), left = D.front ? -WALL_HALF - 0.3 : minX - 0.4;
   const Lp = SCALE_W + 26, Rp = cam.W - 16 - (D.front ? 0 : cam.W < 560 ? 92 : 130); // room for the labels right of the climber and the belayer
@@ -639,18 +644,6 @@ function watchLive() {
     if (cw && st.t >= cw.t_s && st.t < cw.t_s + 0.8) ov += warnAt(st.H, 42, -6, 'into the wall at ' + kmh(cw.speed_m_s) + ' km/h', cw.level);
     const bw = sm.belayer_hit_wall;
     if (bw && st.t >= bw.t_s && st.t < bw.t_s + 0.6) ov += warnAt(st.B, 40, -30, 'hits the wall at ' + kmh(bw.speed_m_s) + ' km/h', bw.level);
-    // the rope's colours: a scale, and with the fall stopped the tension written on every piece
-    const full = heatFull(), lw = Math.min(130, Math.max(74, cam.W * 0.3 - SCALE_W)), lx = SCALE_W + 21, ly = cam.gy - 38; // at the foot of the wall, where nothing else is written
-    ov += `<g><rect x="${lx - 9}" y="${n1(ly - 22)}" width="${n1(lw + 18)}" height="50" rx="10" fill="#fff" opacity=".94"/>` + Array.from({ length: 24 }, (_, i) => `<rect x="${n1(lx + i * lw / 24)}" y="${n1(ly)}" width="${n1(lw / 24 + 0.6)}" height="8" fill="${heat((i + 0.5) / 24 * full, full)}"/>`).join('') +
-      `<rect x="${lx}" y="${n1(ly)}" width="${n1(lw)}" height="8" rx="2" fill="none" stroke="${INK}" stroke-width="1.5"/><text x="${lx}" y="${n1(ly - 6)}" font-size="11.5" font-weight="700" fill="${INK}">Rope tension</text><text x="${lx}" y="${n1(ly + 21)}" font-size="11" font-weight="600" fill="${INK}">0</text><text x="${n1(lx + lw)}" y="${n1(ly + 21)}" text-anchor="end" font-size="11" font-weight="600" fill="${INK}">${full} kN</text></g>`;
-    if (!S.playing && st.pieces) {
-      const pts = [st.B].concat(st.path, [st.H]);
-      for (let i = 1; i < st.path.length; i++) { // the pieces between quickdraws; the two end pieces have their own labels
-        if (dist(pts[i], pts[i + 1]) * k < 34) continue;
-        const m = mixp(pts[i], pts[i + 1], 0.5);
-        ov += pill(X(m[0]) - 14, Y(m[1]), f1(st.pieces[i]) + ' kN', { anchor: 'end', h: 20, fs: 11.5, bg: heat(st.pieces[i], full), stroke: INK });
-      }
-    }
     const bh = sm.belayer_hit;
     if (bh && st.t >= bh.t_s) ov += warnAt(st.B, 40, -30, 'hits the first quickdraw at ' + kmh(bh.speed_m_s) + ' km/h', bh.level);
   }

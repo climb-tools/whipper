@@ -1,7 +1,5 @@
 /* ---------- player ---------- */
 let lastT = 0, atEnd = false; // atEnd: the fall stands at its end and stays there as the shown set's falls come in
-const SPEED_MIN = 0.1;
-const speedLabel = (v) => (v >= 0.995 ? 'Real time' : round(v, 0.01) + ' × speed');
 function frame(now) {
   if (!S.playing) return;
   const tl = timeline(), dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
@@ -62,9 +60,7 @@ function renderDockWatch() {
   }
   $('#dockWatch').innerHTML = `<button class="playb" data-act="play" aria-label="${S.playing ? 'Pause' : 'Start the fall'}">${S.playing ? IC.pause : S.s >= tl.max - 1e-3 ? IC.replay : IC.play}</button>
   <div class="scrub"><div class="trk" id="trk" role="slider" tabindex="0" aria-label="Time in the fall" aria-valuemin="${tl.min.toFixed(2)}" aria-valuemax="${tl.max.toFixed(2)}"><svg viewBox="0 0 100 40" preserveAspectRatio="none"><rect x="0" y="14" width="100" height="20" rx="3" fill="#f1f4fd"/><path d="${sil}" fill="${f.color}" opacity=".85"/>${marks}</svg><div class="th" id="thumb"></div></div><div class="cap" id="cap"></div></div>
-  <label class="spd"><span id="spdl">${speedLabel(S.speed)}</span><input type="range" id="spd" min="${SPEED_MIN}" max="1" step="0.05" value="${S.speed}" aria-label="Playback speed"></label>`;
-  // the slider only sets a number and its label; redrawing the dock would take it out of the hand
-  $('#spd').addEventListener('input', (e) => { S.speed = clamp(+e.target.value, SPEED_MIN, 1); $('#spdl').textContent = speedLabel(S.speed); });
+  ${simControls()}`;
   const trk = $('#trk');
   if (kept) trk.focus({ preventScroll: true });
   const at = (e) => { const r = trk.getBoundingClientRect(); seek(tl.min + clamp((e.clientX - r.left) / r.width, 0, 1) * span); };
@@ -119,6 +115,9 @@ function boot() {
   if (opt('bar', '1')) S.bar = true; // the page opens with the settings closed
   if (opt('bar', '0')) { S.bar = false; S.facet = null; }
   const m = opt('s', '[\\d.]+'); if (m) S.s = +m;
+  // time=10: the simulation time in s, for the whole page (4 to 60); speed=0.5: how fast the film plays (2, 1, 0.5 or 0.25)
+  if (num('time') != null) S.time = S.simTime = clamp(Math.round(num('time')), TIME_MIN, TIME_MAX);
+  if (SPEEDS.includes(num('speed'))) S.speed = num('speed');
   cam.recenter = true; refreshAll();
   startWorker();
   booted = true;

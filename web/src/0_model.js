@@ -5,10 +5,11 @@ const WASM_B64 = '/*__WASM__*/';
 const MODEL_DT = 1e-4, SAMPLE_EVERY = 100, T_END = 2.5; // 10 ms between recorded samples
 /* A long route costs more per step (more pieces of rope) and takes longer to play out (a long rope is a soft spring),
    so it gets a coarser step and more time: the step stays 30 times finer than where the peaks start to move, and the
-   samples stay 10 ms apart. Up to ten points and 20 m it is the step and the 2.5 s everything was checked with. */
+   samples stay 10 ms apart. Up to ten points and 20 m it is the step and the 2.5 s everything was checked with.
+   q.time, when given (the page's Simulation time), is the duration itself: the fall is simulated exactly that long. */
 function pace(q) {
   const top = q.draws.length ? q.draws[q.draws.length - 1][1] : 0, long = q.draws.length > 10;
-  return { dt: long ? 2.5e-4 : MODEL_DT, every: long ? 40 : SAMPLE_EVERY, end: top <= 20 ? T_END : Math.min(4, Math.round((T_END + (top - 20) * 0.02) * 10) / 10) };
+  return { dt: long ? 2.5e-4 : MODEL_DT, every: long ? 40 : SAMPLE_EVERY, end: q.time > 0 ? q.time : top <= 20 ? T_END : Math.min(4, Math.round((T_END + (top - 20) * 0.02) * 10) / 10) };
 }
 const OUT_HEADER = 27, OUT_SAMPLE = 10;
 let MODEL = null, MODEL_BYTES = null;
@@ -16,9 +17,9 @@ function loadModel() {
   const bin = atob(WASM_B64), bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   MODEL_BYTES = bytes; // a worker makes its own instance from them
-  return WebAssembly.instantiate(bytes, {}).then((m) => { MODEL = m.instance.exports; MODEL.rf_follow(1); }); // a fall goes on while the belayer still slides (up to 15 s)
+  return WebAssembly.instantiate(bytes, {}).then((m) => { MODEL = m.instance.exports; MODEL.rf_follow(0); }); // a fall ends at its duration, even while the belayer still slides
 }
-/* q: { rope: 0 | 1, climberKg, belayerKg, catch: 0 braced | 1 soft | 2 hard | 3 rescue, slipN (0 = locks), above (the last bolt),
+/* q: { time (s, the duration; leave out for the step's own), rope: 0 | 1, climberKg, belayerKg, catch: 0 braced | 1 soft | 2 hard | 3 rescue, slipN (0 = locks), above (the last bolt),
         slack, friction, exponent (how fast friction falls with load), groundFriction, drawLength,
         jumpHeight and jumpDelay (soft catch), reaction and ledge (rescue catch: seconds to react, height of the drop jumped off),
         wallDeg (the rock face for a belayer pulled into it: degrees past vertical, rising from x = 0; leave out for no wall),
@@ -96,7 +97,7 @@ const modelMessage = ${modelMessage}, modelOutput = ${modelOutput}, modelExtra =
 const typed = (v, moved) => (!Array.isArray(v) ? v : typeof v[0] === 'number' ? (moved.push((v = Float64Array.from(v)).buffer), v) : v.map((x) => typed(x, moved)));
 onmessage = (e) => {
   const d = e.data;
-  if (d.bytes) { WebAssembly.instantiate(d.bytes, {}).then((m) => { MODEL = m.instance.exports; MODEL.rf_follow(1); postMessage({ ready: true }); }); return; }
+  if (d.bytes) { WebAssembly.instantiate(d.bytes, {}).then((m) => { MODEL = m.instance.exports; MODEL.rf_follow(0); postMessage({ ready: true }); }); return; }
   let r; try { r = runLead(d.q); } catch (err) { postMessage({ id: d.id, failed: true }); return; }
   const moved = [], out = {};
   for (const k in r) out[k] = typed(r[k], moved);
