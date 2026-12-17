@@ -1603,6 +1603,41 @@ literals; `sweep.js` copies `BASE`/`BODY`/`EXPONENT`.
   the tidy-up leaves `fall-simulator`).
 - Wall page texts: ask later.
 
+## Physics and mathematics review of the friction branch (17 December, evening)
+
+Review only (Opus); scratch, instrumented crate and replays in
+`/tmp/claude-1000/s/106237115383/scratchpad/physics`. Sound: the rope law
+(Leuthäusser's parameters converted right), the capstan law, energy (climber
+0.6 J of 4,557 J; rope 0.2–0.4 %), the time step (0.25 ms costs nothing; 0.5 ms
+the safe limit). Findings, most important first, all to go to the user before
+anything in the physics changes:
+1. Coincident carabiners (< 1 cm apart) break `spans.rs` (stiffness ~1e13 N/m,
+   Newton steps rejected, 60 iterations run out); 1.41 kN reported against the
+   true 3.3 kN. Fix: merge points closer than ~1 cm into one contact (exact under
+   the capstan law: summed μθ). ~1 day.
+2. An unsettled step locks every contact (stiffer rope, ~5.9 kN), and unsettled
+   steps are left out of the peaks: a whole unsettled catch reports the second
+   rebound. Fix: robust solve (Newton plus bisection per contact flow), peaks
+   with a flag instead of dropped. 1–2 days.
+3. The start spike: `keep_off_rock` in `fly()` pushes the climber beyond the
+   rope's length after the taut test; the body dampers take it in one step (force
+   ∝ 1/dt). Fix: test taut again after the rock correction, start `below` from
+   the measured distance. ~1 hour.
+4. The contact-length model (rounded rock holds more) contradicts its premise:
+   rope between corners presses on nothing; a smaller edge radius should hold
+   more, not less, by measurements. Suggests rMax = rMin until measured. **The
+   user built this model on purpose: their call.**
+5. `oneBend`'s single point lies off the rock (extra rope 2R·tan(θ/2) − Rθ: 0.43 m
+   at R 1 m, 90°), its fallback undercounts, and it cannot exceed 180°. Fix: with
+   item 1, keep each corner as its own point.
+6. Climber through a slab (78 cm): always run the 2D swing with keep-off-rock
+   plus sliding along the face, 1–2 days. Belayer corrections (floor, keep-off,
+   stop-short) applied once in sequence: repeat until all hold, a few hours.
+7. The fall is cut off at the set duration (10.62 m at 2.6 s against 11.03 m at
+   15 s; peak unaffected): run until the climber has passed the lowest point and
+   the kinetic energy is small.
+8. The negative fall: `modelRun` does not clamp `free_fall_m`; minutes.
+
 ## After the pipeline: texts on the wall configuration page
 
 The user (17 December): "we'll also need to change some of the text on the wall
