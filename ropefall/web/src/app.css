@@ -55,6 +55,22 @@ h1,h2,h3,p{margin:0}
 .sadd{gap:7px;padding:0 13px 0 11px;font-weight:600}
 .sadd svg{width:13px;height:13px}
 .sadd:disabled{opacity:.45;cursor:default}
+/* removing sets: one button after Copy; while it is on, the row is tinted, a cross stands in the place of each caret, and the button reads Done */
+.srm{gap:7px;padding:0 13px 0 11px;font-weight:600}
+.srm svg{width:13px;height:13px}
+.srm.done{background:var(--ink);color:#fff;box-shadow:none;font:700 14.5px/1 var(--display);padding:0 16px}
+.srm.done:hover{background:var(--ink);filter:brightness(1.25)}
+.bar.removing .fbar{background:#fff1ee;padding-top:8px;margin-top:-8px}
+.bar.removing .sset{box-shadow:inset 0 0 0 2px #f6c9c1}
+.bar.removing .sset.on{box-shadow:inset 0 0 0 2px var(--ink)}
+.rmc{padding-right:8px}
+.rmc .sx{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:8px;background:var(--crit-bg);color:var(--crit)}
+.rmc .sx svg{width:10px;height:10px}
+.rmc:hover .sx{background:var(--crit);color:#fff}
+/* Undo: the row's white chip with an ink outline and the reset symbol; it fades before it goes */
+.sundo{gap:7px;padding:0 13px 0 11px;font-weight:700;color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink);transition:opacity .15s,background .15s}
+.sundo svg{width:13px;height:13px}
+.sundo.going{opacity:0;transition:opacity 1.5s ease-in}
 /* the open group hangs below the bar and floats over the page, so nothing underneath jumps */
 .fpanel{position:absolute;left:0;right:0;top:100%;background:#fff;box-shadow:0 1px 0 var(--line) inset,0 26px 40px -22px rgba(10,14,60,.5);border-radius:0 0 var(--r-l) var(--r-l);max-height:calc(100vh - var(--barh) - 16px);max-height:calc(100dvh - var(--barh) - 16px);overflow:auto;overscroll-behavior:contain}
 .fpanel[hidden]{display:none}
@@ -68,14 +84,11 @@ h1,h2,h3,p{margin:0}
 .sdrop{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 14px 0 11px;border-radius:12px;box-shadow:inset 0 0 0 2px var(--line);font:600 13.5px/1 var(--body);color:var(--ink2)}
 .sdrop:hover{background:var(--haze);color:var(--ink)}
 .sdrop svg{width:12px;height:12px}
-.shelp{margin-top:8px;font-size:13.5px;line-height:1.4;color:var(--ink2)}
 .fbody{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:18px 32px;align-items:start}
-.frow{min-width:0}
 .fbody .in{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;min-width:0}
 .fbody .in label{flex-basis:100%;font:700 16.5px/1.2 var(--display)}
 .fbody .in input{flex:1;min-width:0}
 .fbody .in output{font:700 17px var(--display);min-width:3.6em;text-align:right}
-.fbody .chip{max-width:100%}
 
 /* ---------- type ---------- */
 .h{font:800 30px/1.08 var(--display);letter-spacing:-.015em}
@@ -85,9 +98,6 @@ h1,h2,h3,p{margin:0}
 .sec>.hint{color:var(--ink2);font-size:14.5px;margin-bottom:14px;max-width:60ch}
 .pan{background:var(--haze);border-radius:var(--r-l);padding:20px 22px}
 .pan + .pan{margin-top:12px}
-.rowlab{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:10px}
-.rowlab b{font:700 16.5px/1.2 var(--display)}
-.rowlab span{font-size:13.5px;color:var(--ink2)}
 
 /* ---------- measurements ---------- */
 .meas{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
@@ -97,8 +107,6 @@ h1,h2,h3,p{margin:0}
 .m .l{font:600 13.5px/1.25 var(--body);margin-top:7px}
 .m .f{font-size:12.5px;line-height:1.3;color:var(--ink2);margin-top:3px}
 .m.bad{background:var(--crit-bg);box-shadow:inset 0 0 0 2px var(--crit)}
-.bump .v{animation:bump .28s cubic-bezier(.3,1.6,.5,1)}
-@keyframes bump{0%{transform:scale(.94)}60%{transform:scale(1.05)}100%{transform:scale(1)}}
 table.qd{width:100%;border-collapse:collapse;margin-top:14px;font-size:14px;font-variant-numeric:tabular-nums}
 table.qd th{font:600 12.5px/1.2 var(--body);color:var(--ink2);text-align:right;padding:4px 8px 8px}
 table.qd th:first-child,table.qd td:first-child{text-align:left;padding-left:2px}
@@ -114,25 +122,11 @@ table.qd td.own .step.in{background:#ffe9a8}
 table.qd tr.rk td{background:#fff3e6;color:var(--ink)}
 table.qd tr.rk td[colspan]{text-align:left;color:var(--ink2)}
 table.qd .dotr{display:inline-block;width:11px;height:11px;border-radius:50%;background:#ff8a1f;border:2px solid var(--ink);margin-right:8px;vertical-align:-1px}
-.qall{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:16px;font-size:14px}
-.qall .lnk{font:600 13px/1 var(--body);color:var(--ink);text-decoration:underline;text-underline-offset:3px;padding:8px 2px}
+.qreset{display:inline-grid;place-items:center;width:28px;height:28px;margin:-8px -6px -7px 2px;border-radius:9px;color:var(--ink);vertical-align:middle}
+.qreset svg{width:14px;height:14px}
+.qreset:hover{background:var(--line)}
+.qreset[disabled]{visibility:hidden}
 
-/* ---------- controls ---------- */
-.chips{display:flex;flex-wrap:wrap;gap:8px}
-.chip{position:relative;display:inline-flex;align-items:center;gap:9px;min-height:46px;padding:8px 16px 8px 12px;border-radius:16px;background:#fff;
-  box-shadow:inset 0 0 0 2px var(--line),0 3px 0 var(--line);font:600 15px/1.15 var(--body);text-align:left;transition:transform .08s,box-shadow .08s,background .15s}
-.chip:active{transform:translateY(2px);box-shadow:inset 0 0 0 2px var(--line),0 1px 0 var(--line)}
-.chip .box{flex:none;width:22px;height:22px;border-radius:8px;box-shadow:inset 0 0 0 2px #c3c9e6;display:grid;place-items:center;background:#fff;transition:background .15s}
-.chip .box svg{width:14px;height:14px;opacity:0;transform:scale(.4);transition:transform .2s cubic-bezier(.3,1.7,.5,1),opacity .1s}
-.chip[aria-pressed="true"]{box-shadow:inset 0 0 0 2px var(--ink),0 3px 0 var(--ink)}
-.chip[aria-pressed="true"]:active{box-shadow:inset 0 0 0 2px var(--ink),0 1px 0 var(--ink)}
-.chip[aria-pressed="true"] .box{background:var(--c,var(--ink));box-shadow:none}
-.chip[aria-pressed="true"] .box svg{opacity:1;transform:none}
-.chip[aria-checked="true"]{box-shadow:inset 0 0 0 2px var(--ink),0 3px 0 var(--ink)}
-.chip[aria-checked="true"]:active{box-shadow:inset 0 0 0 2px var(--ink),0 1px 0 var(--ink)}
-.chip.one .box{border-radius:50%}
-.chip.one[aria-checked="true"] .box{background:#fff;box-shadow:inset 0 0 0 6.5px var(--ink)}
-.chip small{display:block;font:400 12.5px/1.25 var(--body);color:var(--ink2);margin-top:2px}
 .tag{display:inline-block;font:600 11.5px/1 var(--body);padding:4px 7px;border-radius:7px;background:#fff3cf;color:#6b4e00;margin-left:6px;vertical-align:1px;white-space:nowrap}
 .step{display:inline-flex;align-items:center;background:#fff;border-radius:16px;box-shadow:inset 0 0 0 2px var(--line),0 3px 0 var(--line);height:46px}
 .step button{width:42px;height:46px;display:grid;place-items:center;border-radius:16px}
@@ -169,10 +163,6 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
 .notice b{font:700 17px/1.25 var(--display);display:block}
 .notice p{font-size:14.5px;color:#4d4326;margin-top:3px}
 .notice .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-.toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,30px);opacity:0;pointer-events:none;z-index:40;background:var(--ink);color:#fff;padding:16px 20px;border-radius:20px;max-width:min(520px,calc(100vw - 32px));font-size:15px;box-shadow:0 18px 40px -12px rgba(23,26,74,.6);transition:transform .35s cubic-bezier(.3,1.5,.5,1),opacity .2s;display:flex;gap:12px;align-items:flex-start}
-.toast.on{transform:translate(-50%,0);opacity:1;pointer-events:auto}
-.toast b{font:700 16px/1.25 var(--display);display:block;margin-bottom:2px}
-.toast svg{flex:none;width:24px;height:24px}
 
 /* ---------- results ---------- */
 .rhead{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap}
@@ -461,7 +451,7 @@ table.t.as td:last-child{white-space:nowrap}
 .spd input[type=range]::-webkit-slider-thumb{width:20px;height:20px;border-width:3px;margin-top:-7px}
 .spd input[type=range]::-moz-range-track{height:6px}
 .spd input[type=range]::-moz-range-thumb{width:14px;height:14px;border-width:3px}
-.stagetop{position:absolute;top:14px;left:54px;right:14px;z-index:3;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none}
+.stagetop{position:absolute;top:14px;left:14px;right:14px;z-index:3;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none}
 .stagetop>*{pointer-events:auto}
 .pill{display:inline-flex;align-items:center;gap:8px;background:#fff;border-radius:14px;padding:0 14px;height:40px;font:700 14.5px/1 var(--display);box-shadow:0 6px 18px -8px rgba(10,14,60,.5)}
 .pill svg{width:15px;height:15px}
@@ -473,12 +463,9 @@ table.t.as td:last-child{white-space:nowrap}
 .sstep button::after{content:"";position:absolute;inset:-3px 0}
 .sstep button:hover{background:rgba(255,255,255,.16)}
 .sstep svg{width:12px;height:12px}
-.slegend{display:flex;flex-direction:column;gap:5px;align-items:flex-start}
-.slegend.stepped{padding-top:42px;flex:none}
-.slegend button{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 12px 0 9px;border-radius:11px;background:rgba(255,255,255,.82);font:600 13.5px/1 var(--body);backdrop-filter:blur(6px)}
-.slegend button i{width:11px;height:11px;border-radius:50%;background:var(--c)}
-.slegend button[aria-pressed="true"]{background:var(--ink);color:#fff}
-.slegend button[aria-pressed="true"] i{box-shadow:0 0 0 2px #fff}
+.sstep.second{top:42px} /* the catch under the set */
+.sstep .cdot{flex:none;width:11px;height:11px;border-radius:50%;margin:0 8px 0 4px;box-shadow:0 0 0 2px #fff}
+.sstep.cstep span{flex:none;width:86px} /* every catch's name fits, so the arrows keep their places */
 .over{position:absolute;inset:auto 14px 104px 14px;z-index:4;background:var(--warn);border-radius:22px;padding:16px 18px;box-shadow:0 14px 34px -12px rgba(10,14,60,.55)}
 .over b{font:700 17px/1.25 var(--display);display:block}
 .over p{font-size:14.5px;margin-top:3px}
@@ -512,6 +499,11 @@ table.t.as td:last-child{white-space:nowrap}
   .fbar{padding:0 10px 8px;gap:6px}
   .sset:not(.on){padding:0 9px}
   .sset:not(.on) span,.sset:not(.on) .chev{display:none}
+  .srm:not(.done){width:40px;padding:0;justify-content:center}
+  .srm:not(.done) span{display:none}
+  .sundo{width:40px;padding:0;justify-content:center}
+  .sundo span{display:none}
+  .rmc:not(.on){padding:0 8px 0 9px}
   .fhead{gap:8px}
   .fhead .seg.sm button{padding:0 10px}
   .rmeta{padding-top:4px}
@@ -537,7 +529,7 @@ table.t.as td:last-child{white-space:nowrap}
   .playb{width:50px;height:50px}
   .spd{width:92px;padding:6px 8px 2px}
   .card{padding:16px 14px 14px}
-  .stagetop{top:8px;left:50px;right:8px}
+  .stagetop{top:8px;left:8px;right:8px}
 }
 @media (max-width:359px){
   .brand b{display:none}
@@ -580,3 +572,64 @@ table.t.as td:last-child{white-space:nowrap}
 .tools .trow:empty{display:none}
 .pill.zoomb{width:40px;padding:0;justify-content:center}
 .pill.zoomb svg{width:18px;height:18px;margin:0}
+/* while the wall is built: what you shape, the view, Reset and Scroll to zoom in one row on the right */
+.tools.build{flex-direction:row;flex-wrap:wrap;justify-content:flex-end;align-items:center;margin-left:auto}
+.pill.zoomb:disabled{opacity:.45;cursor:default}
+.stagetop .treset{position:absolute;left:0;top:0} /* the top row starts in the picture's top left corner, as far in from the side as from the top: Reset while the wall is built, the set and the falls once it is simulated (over the height scale, which gives way) */
+.viewsw button:disabled{opacity:.5;cursor:default}
+.pill.ztog[aria-pressed="true"]{background:var(--ink);color:#fff}
+.stage.panair svg.scene{touch-action:none;cursor:grab}
+.stage.panair.dragging svg.scene{cursor:grabbing}
+.hd.lbl{cursor:pointer}
+.hd.lbl:focus-visible rect{stroke:var(--sun);stroke-width:3}
+@media (max-width:640px){
+  .stagetop{flex-direction:column;align-items:stretch}
+  .stagetop .tools.build{order:-1} /* on a phone the tools have the top rows, the falls and the set come below them */
+  .stagetop .sstep{position:relative}
+  .stagetop .sstep.second{top:0}
+  .stagetop .sstep.cstep{align-self:flex-start} /* as wide as its names, not as the picture */
+  .tools.build{margin-left:0;display:grid;grid-auto-flow:column;justify-content:center;gap:8px;width:100%}
+  .tools.build>*{grid-row:1}
+  .tools.build .toolsw{grid-row:2;grid-column:1/-1;justify-self:center}
+}
+
+/* ---------- draft 1: the settings as one list; a catch's dials sit indented under its own row ---------- */
+.fbody.lbody{display:block;max-width:780px}
+.lintro{font-size:13.5px;color:var(--ink2);margin:-2px 0 8px}
+.llist{border-bottom:1px solid var(--line)}
+.lrow{display:grid;grid-template-columns:190px minmax(0,1fr);gap:4px 22px;align-items:center;padding:11px 0;border-top:1px solid var(--line);width:100%;text-align:left}
+.llab{display:flex;align-items:center;gap:10px;min-width:0}
+.llab b,.llab label{font:700 15.5px/1.25 var(--display)}
+.lctl{min-width:0}
+.lnote{font-size:13px;line-height:1.4;color:var(--ink2);margin-top:4px}
+.lctl.lnote{margin:0}
+.lline{display:flex;align-items:center;gap:14px}
+.lline input[type=range]{min-width:0}
+.lline output{flex:none;font:700 16px var(--display);min-width:4.2em;text-align:right}
+.lseg{display:flex;width:100%}
+.lseg button{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.seg button[aria-checked="true"]{background:#fff;color:var(--ink);box-shadow:0 2px 0 var(--line)}
+/* a catch: the whole row is its tick */
+.ltick{min-height:52px;border-radius:0}
+.ltick:hover{background:var(--haze)}
+.ltick .box{flex:none;width:22px;height:22px;border-radius:8px;box-shadow:inset 0 0 0 2px #c3c9e6;display:grid;place-items:center;background:#fff;transition:background .15s}
+.ltick .box svg{width:14px;height:14px;opacity:0;transform:scale(.4);transition:transform .2s cubic-bezier(.3,1.7,.5,1),opacity .1s}
+.ltick[aria-pressed="true"] .box{background:var(--c);box-shadow:none}
+.ltick[aria-pressed="true"] .box svg{opacity:1;transform:none}
+.ltick:not([aria-pressed="true"]) b{color:var(--ink2);font-weight:600}
+/* its dials: indented under the tick, behind a line in the catch's colour; their controls line up with all the others */
+.ldials{margin:0 0 10px 10px;padding-left:23px;border-left:3px solid var(--c)}
+.ldials .lrow{grid-template-columns:154px minmax(0,1fr);border-top:0;padding:7px 0}
+.ldials .llab label{font:600 14.5px/1.25 var(--body)}
+@media (max-width:640px){
+  .lrow,.ldials .lrow{grid-template-columns:minmax(0,1fr);gap:6px}
+  .ltick{gap:2px;padding:10px 0}
+  .ltick .lnote{padding-left:32px}
+  .ldials{margin-left:10px;padding-left:16px}
+}
+.lrow{align-items:start}
+.lrow>.llab{min-height:28px}
+.lseg+.lnote{margin-top:6px}
+.ltick{align-items:center}
+.ltick>.llab{min-height:0}
+.lrow:not(.ltick)>.llab:has(+.lctl>.lseg){min-height:36px}

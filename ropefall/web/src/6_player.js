@@ -6,7 +6,7 @@ function frame(now) {
   if (!S.playing) return;
   const tl = timeline(), dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
   S.s += dt * S.speed;
-  if (S.s >= tl.max) { S.s = tl.max; S.playing = false; renderDockWatch(); reveal(); }
+  if (S.s >= tl.max) { S.s = tl.max; S.playing = false; renderDockWatch(); if (reveal()) toResults(); }
   paintPlayhead();
   if (S.playing) requestAnimationFrame(frame);
 }
@@ -15,10 +15,18 @@ function pause() { if (!S.playing) return; S.playing = false; renderDockWatch();
 function seek(s) { const tl = timeline(); S.s = clamp(s, tl.min, tl.max); paintPlayhead(); if (S.s >= tl.max - 1e-3) reveal(); }
 /* The fall has played to its end, or the time line was dragged there: the results get their numbers, which come in softly. */
 function reveal() {
-  if (S.shown) return;
+  if (S.shown) return false;
   S.shown = true;
   const el = $('#results'); el.classList.add('in'); setTimeout(() => el.classList.remove('in'), 900);
   refreshAll();
+  return true;
+}
+/* On a phone the results lie below the picture: when the fall has played, the page moves down to them. Side by side, on a
+   desk, they are in view already and nothing moves. Not while the time line is dragged, which would take it out of the hand. */
+function toResults() {
+  const r = $('#results').getBoundingClientRect();
+  if (r.top < window.innerHeight / 2) return; // their top is in the upper half of the screen: in view
+  window.scrollTo({ top: window.scrollY + r.top - $('#bar').offsetHeight - 8, behavior: reduced ? 'auto' : 'smooth' });
 }
 function paintPlayhead() {
   if (stageEl.dataset.mode !== 'watch') return;
@@ -54,15 +62,18 @@ const EXAMPLE_SETS = [{ rope: 'joker' }, { belayer_kg: 60 }, { slack_m: 1.5 }, {
 function boot() {
   const q = location.hash;
   if (/view=front/.test(q)) S.view = 'front';
-  const sd = q.match(/side=([-\d.,]+)/); if (sd) sd[1].split(',').forEach((v, i) => { if (i < S.geo.side.length) S.geo.side[i] = clamp(+v, -SIDE_MAX, SIDE_MAX); });
-  const ou = q.match(/out=([-\d.,]+)/); if (ou) ou[1].split(',').forEach((v, i) => { if (i < S.geo.draws.length) S.geo.out[i] = clamp(+v, -OUT_MAX, OUT_MAX); });
-  const bz = q.match(/belayz=(-?[\d.]+)/); if (bz) S.geo.belayZ = clamp(+bz[1], -SIDE_MAX, SIDE_MAX);
   const num = (k) => { const m = q.match(new RegExp('[#&]' + k + '=(-?[\\d.]+)')); return m ? +m[1] : null; };
-  if (num('wall') != null) setWall(clamp(Math.round(num('wall')), WALLS[0], WALLS[WALLS.length - 1]));
-  const zm = q.match(/zoom=(wall|near)/); if (zm) S.zoom = zm[1];
-  const dr = q.match(/draws=([\d.,]+)/); if (dr) { S.geo.draws = dr[1].split(',').map(Number); S.geo.side = S.geo.draws.map((_, i) => S.geo.side[i] || 0); S.geo.out = S.geo.draws.map((_, i) => S.geo.out[i] || 0); }
-  const ln = q.match(/len=([\d.,]+)/); if (ln) S.geo.len = S.geo.draws.map((_, i) => { const v = ln[1].split(',')[i]; return v ? clamp(+v, LEN_MIN, LEN_MAX) : null; });
-  else S.geo.len = S.geo.draws.map((_, i) => (S.geo.len[i] == null ? null : S.geo.len[i]));
+  // the wall: shape=roof (a ready-made one: example, slab, roof, lip, ledge, tall), or kinks=x,y;x,y;… (every point of its
+  // outline after the foot, in metres, the last the top); then wall=40 stretches it to that height, angle=15 turns it
+  const sh = q.match(/[#&]shape=(\w+)/); if (sh && SHAPES[sh[1]]) loadShape(sh[1]);
+  const kk = q.match(/[#&]kinks=([-\d.,;]+)/);
+  if (kk) { const c = [[0, 0]].concat(kk[1].split(';').filter(Boolean).map((p) => p.split(',').map(Number))); if (c.every((p) => p.length === 2 && p.every(isFinite)) && !validate(c)) { W.ctrl = c; W.sel = -1; setDraws(fitDraws(W.draws, wprof()) || fitDraws([1.0], wprof())); } }
+  if (num('wall') != null) setHeightTo(clamp(num('wall'), H_MIN, H_MAX));
+  if (num('angle') != null) turnTo(wallEdit(), W.ctrl.map((p) => p.slice()), Math.round(num('angle')));
+  const dr = q.match(/draws=([\d.,]+)/); if (dr) { const f = fitDraws(dr[1].split(',').map(Number).slice(0, MAX_DRAWS), wprof()); if (f) setDraws(f); }
+  const sd = q.match(/side=([-\d.,]+)/); if (sd) sd[1].split(',').forEach((v, i) => { if (i < W.ids.length) W.zs[W.ids[i]] = clamp(+v, -SIDE_MAX, SIDE_MAX); });
+  const bz = q.match(/belayz=(-?[\d.]+)/); if (bz) W.belayZ = clamp(+bz[1], -SIDE_MAX, SIDE_MAX);
+  const ln = q.match(/len=([\d.,]+)/); if (ln) ln[1].split(',').forEach((v, i) => { if (v && i < W.ids.length) W.ls[W.ids[i]] = clamp(+v, LEN_MIN, LEN_MAX); });
   // settings in the address go to set A
   const A = S.sets[0];
   const rk = q.match(/rock=(\w+)/); if (rk && ROCKS.some((r) => r.id === rk[1])) A.rock = rk[1];
@@ -76,7 +87,7 @@ function boot() {
   // sets=4: the example and three sets that each differ from it, to look at the page with several; set=C: which one is shown
   const ns = num('sets'); if (ns > 1) EXAMPLE_SETS.slice(0, Math.min(ns, MAX_SETS) - 1).forEach((d) => S.sets.push(Object.assign(newSet(A), d)));
   const st = q.match(/[#&]set=([A-F])/); if (st) S.cur = Math.min(LETTER.indexOf(st[1]), S.sets.length - 1);
-  if (num('angle') != null) setAngle(num('angle')); else fixGeo(S.geo);
+  fixGeo(S.geo);
   if (/tab=results/.test(q)) { S.tab = 'results'; S.hasRun = true; S.shown = true; }
   if (/detailed/.test(q)) S.depth = 'detailed';
   // look=bars: how the results are drawn (cards, bars or table); group=catch: what they are grouped by (set, catch or a setting's key, as rope)
@@ -84,11 +95,12 @@ function boot() {
   const gb = q.match(/[#&]group=(\w+)/); if (gb && (gb[1] === 'set' || gb[1] === 'catch' || fieldOf(gb[1]))) S.group = gb[1];
   // open=gear: the shown set's settings unfolded at that group (catch, gear, people or fine)
   const op = q.match(/open=(\w+)/); if (op && GROUPS.some((g) => g[0] === op[1])) { S.bar = true; S.facet = op[1]; }
+  if (/bar=1/.test(q)) S.bar = true; // the page opens with the settings closed
   if (/bar=0/.test(q)) { S.bar = false; S.facet = null; }
   const m = q.match(/[#&]s=([\d.]+)/); if (m) S.s = +m[1];
-  camLayout(true); refreshAll();
+  cam.recenter = true; refreshAll();
 }
-window.addEventListener('resize', () => { camLayout(true); refreshAll(); });
+window.addEventListener('resize', () => { cam.recenter = true; refreshAll(); });
 /* The top bar changes height when the settings row folds, and the picture fills what is left below it. */
 if (window.ResizeObserver) {
   const barEl = $('#bar'); let seen = '', raf = 0;
@@ -96,7 +108,7 @@ if (window.ResizeObserver) {
   new ResizeObserver(() => {
     const r = stageEl.getBoundingClientRect(), now = Math.round(r.width) + 'x' + Math.round(r.height);
     if (now === seen || !MODEL) { seen = now; return; }
-    seen = now; cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { camLayout(true); refreshAll(); });
+    seen = now; cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { cam.recenter = true; refreshAll(); });
   }).observe(stageEl);
 }
 const fontsReady = document.fonts && document.fonts.ready ? document.fonts.ready.catch(() => {}) : Promise.resolve();

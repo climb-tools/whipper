@@ -1,55 +1,110 @@
-/* ---------- camera ---------- */
+/* ---------- camera ----------
+   cam.view: null shows the whole wall; { cx, cy, z } closes in z times on the world point (cx, cy). Only the user sets it
+   (Scroll to zoom: the wheel, two fingers, + and −), between the whole wall and K_MAX px a metre. */
 const stageEl = $('#stage'), svg = $('#scene'), lStatic = $('#lStatic'), lLive = $('#lLive'), lHandles = $('#lHandles'), defs = $('#defs');
-const cam = { k: 48, ox: 200, gy: 800, W: 660, H: 960, tox: 200, frozen: false, pit: 0 };
+const cam = { recenter: true, k: 30, k0: 30, ox: 100, gy: 700, W: 600, H: 900, frozen: false, view: null, box: null, pit: 0 };
 const X = (x) => cam.ox + x * cam.k, Y = (y) => cam.gy - y * cam.k;
 const P2 = (p) => [X(p[0]), Y(p[1])];
 const n1 = (v) => (Math.round(v * 10) / 10);
 const pt = (p) => n1(X(p[0])) + ' ' + n1(Y(p[1]));
-/* How much of the wall is in the picture: all of it, always, so that the fall looks the same whatever the wall's height.
-   On a wall above 25 m a button closes in on the fall (S.zoom 'near') and back; the page never does that by itself.
-   Close in, the picture runs from above the climber down to below the lowest point of the falls on the wall, 16.6 m at least. */
-const tallWall = () => WALL_LEN > TALL + 0.2;
-const zoomNow = () => (tallWall() && S.zoom === 'near' ? 'near' : 'wall');
-function viewWindow() {
-  if (zoomNow() === 'wall') return { bottom: 0, height: tallWall() ? WALL_LEN * 1.035 + 0.5 : WALL_LEN + 0.5, near: false }; // a little air over a tall wall, where half a metre is a few pixels
-  const br = baseRun(); if (!br) return { bottom: 0, height: WALL_LEN * 1.035 + 0.5, near: false }; // before the first falls are worked out
-  const D = derive(S.geo), rd = S.tab === 'results' ? ready() : [];
-  const top = Math.min(WALL_LEN * D.cs + 0.5, D.yh + 3.2), low = (rd.length ? Math.min(...rd.map((r) => r.sc.summary.lowest_height_m)) : D.tightY - 2) - 3;
-  const height = Math.max(VIEW_M, top - low), bottom = Math.max(0, top - height);
-  return bottom < 2 ? { bottom: 0, height: Math.max(height, top), near: true } : { bottom, height, near: true };
-}
-const camKey = () => { const v = viewWindow(); return [v.near, v.bottom.toFixed(2), v.height.toFixed(2), pitShown(), S.tab === 'setup'].join(' '); };
-function camLayout(snap) {
+const K_MAX = 60; // the closest view: 60 px a metre (two quickdraws 2 m apart are 120 px apart)
+const zMax = () => Math.max(1, K_MAX / cam.k0);
+const SCALE_W = 40; // the strip down the left edge that the height scale takes; what is written on the wall starts right of it
+/* The picture shows what must be shown: the wall's outline with the ground, the belayer and the climber, and room for the
+   labels on the right; on the results the drop below a rescue belayer's stance. Its scale follows nothing else. */
+function layout(D) {
   const r = stageEl.getBoundingClientRect();
-  cam.W = r.width; cam.H = r.height;
-  const floor = cam.W < 560 ? 134 : 150; // what the controls at the bottom cover, the same on both tabs so that the wall keeps its size
-  cam.pit = pitShown();
-  const head = cam.W < 560 ? 52 : 12; // on a narrow picture the view switch spans the top, so the wall starts below it
-  const v = viewWindow(), tn = Math.tan(rad(S.geo.angle));
-  cam.key = camKey(); cam.y0 = v.bottom; cam.y1 = v.bottom + v.height;
-  cam.k = (cam.H - floor - head) / (v.height + cam.pit);
-  // across: the foot of the wall to its top, or the stretch of it that is in the picture
-  const xTop = WALL_LEN * Math.sin(rad(S.geo.angle)), xa = v.near ? v.bottom * tn : 0, xb = v.near ? Math.min(xTop, cam.y1 * tn) : xTop;
-  const xL = Math.min(xa, xb) - 1.0, xR = v.near ? Math.max(xa, xb) + 4.7 : Math.max(5.7, xTop + 1.5);
-  if (tallWall() && !v.near && S.view !== 'front') cam.k = Math.min(cam.k, (cam.W - 20) / (xR - xL)); // a tall leaning wall has to fit across as well
-  cam.gy = cam.H - floor - cam.pit * cam.k + v.bottom * cam.k; // room below the ground for a belayer who jumps off a drop; close in, the ground lies below the picture
-  const need = (xR - xL) * cam.k;
-  cam.tox = S.view === 'front' ? cam.W * 0.47 : need > cam.W - 20 ? cam.W - 10 - xR * cam.k : (cam.W - need) / 2 - xL * cam.k;
-  if (snap || reduced) cam.ox = cam.tox;
+  cam.W = r.width; cam.H = r.height; cam.pit = pitShown();
+  const tp = $('#stagetop'), head = tp && tp.lastElementChild ? Math.max(58, tp.getBoundingClientRect().bottom - r.top + 6) : 58;
+  const floor = cam.W < 560 ? 134 : 150, prof = D.prof; // what the controls at the bottom cover, the same on both views of the page
+  const xs = prof.pts.map((p) => p[0]), minX = Math.min(...xs), maxX = Math.max(...xs), top = prof.top[1];
+  const right = D.front ? WALL_HALF + 0.3 : Math.max(maxX + 1.0, W.belayX + 1.0, D.start[0] + 1.1, minX + 5.2), left = D.front ? -WALL_HALF - 0.3 : minX - 0.4;
+  const Lp = SCALE_W + 26, Rp = cam.W - 16 - (D.front ? 0 : cam.W < 560 ? 92 : 130); // room for the labels right of the climber and the belayer
+  cam.k0 = Math.min((cam.H - floor - head) / (top + 0.5 + cam.pit), (Rp - Lp) / (right - left));
+  cam.box = { left, right, top, Lp, Rp, head, floor };
+  const v = cam.view;
+  if (!v) { // the whole wall: in the middle at first (and after Reset, a close view or a new window size); after that the foot
+    // keeps its place on the screen, moved sideways only as far as the outline needs to fit (no sideways jump when a drag ends)
+    const fx = cam.ox + prof.foot[0] * cam.k, fresh = cam.recenter || cam.view0 || !isFinite(fx);
+    cam.k = cam.k0; cam.gy = cam.H - floor - cam.pit * cam.k;
+    cam.ox = fresh ? (Lp + Rp) / 2 - cam.k * (left + right) / 2 : clamp(fx - prof.foot[0] * cam.k, Lp - cam.k * left, Math.max(Lp - cam.k * left, Rp - cam.k * right));
+    cam.recenter = false; cam.view0 = false; return;
+  }
+  cam.view0 = true; // a close view: the whole wall comes back in the middle
+  if (cam.keepK) { v.z = cam.keepK / cam.k0; cam.keepK = null; } // after a drag that slid the close view: the same scale
+  v.z = clamp(v.z, 1, zMax()); cam.k = cam.k0 * v.z;
+  // keep the close view on the wall: never past the ground, the top or the sides
+  const hh = (cam.H - floor - head) / (2 * cam.k), hw = (cam.W - 16 - 8) / (2 * cam.k);
+  v.cy = top + 0.5 < 2 * hh ? (top + 0.5) / 2 : clamp(v.cy, hh, top + 0.5 - hh);
+  { const a = left + hw - 0.6, b = right - hw + 0.6; v.cx = clamp(v.cx, Math.min(a, b), Math.max(a, b)); } // a narrow wall may sit anywhere across, as long as it is all in
+  // and the face itself stays in the picture, at least a metre of it in from either side
+  const y0 = v.cy - hh, y1 = v.cy + hh, P = prof.pts, fx = [];
+  P.forEach((p, i) => { if (p[1] >= y0 && p[1] <= y1) fx.push(p[0]); const q = P[i + 1]; if (q) [y0, y1].forEach((y) => { if ((p[1] - y) * (q[1] - y) < 0) fx.push(lerp(p[0], q[0], (y - p[1]) / (q[1] - p[1]))); }); });
+  if (fx.length && !D.front) { const m = Math.min(1, hw * 0.5), lo = Math.min(...fx) + m - hw, hi = Math.max(...fx) - m + hw; if (lo <= hi) v.cx = clamp(v.cx, lo, hi); }
+  cam.ox = cam.W / 2 - v.cx * cam.k;
+  cam.gy = head + (cam.H - floor - head) / 2 + v.cy * cam.k;
 }
-let camRaf = 0;
-function camSettle() {
-  if (camRaf || cam.frozen) return;
-  const step = () => {
-    camRaf = 0;
-    if (cam.frozen) return;
-    const d = cam.tox - cam.ox;
-    if (Math.abs(d) < 0.4) { cam.ox = cam.tox; renderScene(); return; }
-    cam.ox += d * 0.2; renderScene();
-    camRaf = requestAnimationFrame(step);
-  };
-  camRaf = requestAnimationFrame(step);
+/* While the wall is dragged the picture changes its scale only when the wall's outline (with the ground, the belayer and
+   the usual margins) no longer fits; never because of where the pointer is. It scales about the foot, the ground staying
+   where it is, and during a drag it only grows (room is given back when the drag ends).
+   A kink or the top follows the finger within the picture. Held past the picture's edge (more than EDGE_DEAD px), it goes
+   on moving that way at a steady pace (GROW_RATE of the wall's height a second, after a soft start of GROW_EASE s), the
+   wall grows, and the picture follows the outline. A close view keeps its scale: there the kink or top held at the edge
+   slides the view along instead, at the same calm pace. The belayer dragged out does the same. Letting go changes nothing,
+   unless the outline grew smaller during the drag. */
+const EDGE_DEAD = 6, GROW_RATE = 0.2, GROW_EASE = 0.8, PAN_PX = 130;
+const dragFrame = () => { const b = cam.box; return b && { top: b.head, right: b.Rp, left: b.Lp, bottom: cam.H - b.floor }; };
+function growLayout(D) {
+  const g = cam.grow, f = dragFrame(); if (!g || g.zoomed || !f) return;
+  const prof = D.prof, xs = prof.pts.map((p) => p[0]), minX = Math.min(...xs), foot = prof.foot[0];
+  if (g.fx == null) g.fx = g.ox + foot * g.k0;
+  const b = cam.box, right = Math.max(Math.max(...xs) + 1.0, W.belayX + 1.0, D.start[0] + 1.1, minX + 5.2) - foot, left = minX - 0.4 - foot;
+  g.k = Math.min(g.k, (g.gy - b.head) / (prof.top[1] + 0.5), (b.Rp - b.Lp) / (right - left));
+  g.fx = clamp(g.fx, b.Lp - left * g.k, b.Rp - right * g.k);
+  cam.k = g.k; cam.gy = g.gy; cam.ox = g.fx - foot * g.k;
 }
+/* where a dragged kink may go in the picture as it is: inside the frame, with the outline's margins */
+function frameClamp(p) {
+  const f = dragFrame(); if (!cam.grow || !f || cam.grow.zoomed) return p;
+  return [clamp(p[0], (f.left - cam.ox) / cam.k + 0.4, (f.right - cam.ox) / cam.k - 1.0), Math.min(p[1], (cam.gy - f.top) / cam.k - 0.5)];
+}
+/* how far past the frame's edge the pointer is held, beyond the dead band: [x, y] each -1..1 */
+function pastEdge() {
+  const f = dragFrame(); if (!f || drag.px == null) return [0, 0];
+  const o = (v) => clamp((v - EDGE_DEAD) / 30, 0, 1);
+  return [o(drag.px - f.right) - o(f.left - drag.px), o(f.top - drag.py) - (cam.grow.zoomed ? o(drag.py - f.bottom) : 0)];
+}
+let growT = 0, edgeT = 0;
+function growTick(t) {
+  if (!drag || !cam.grow) { growT = 0; return; }
+  const dt = growT ? Math.min(0.05, (t - growT) / 1000) : 0; growT = t;
+  const e = drag.moved ? pastEdge() : [0, 0];
+  if (e[0] || e[1]) {
+    edgeT += dt; const ease = smooth(Math.min(1, edgeT / GROW_EASE)), h = Math.max(10, W.ctrl[W.ctrl.length - 1][1]);
+    if (cam.grow.zoomed) { cam.ox -= e[0] * PAN_PX * ease * dt; cam.gy += e[1] * PAN_PX * ease * dt; edgeMove(drag, null); }
+    else edgeMove(drag, [e[0] * GROW_RATE * h * ease * dt, e[1] * GROW_RATE * h * ease * dt]);
+    paintBuild();
+  } else edgeT = 0;
+  requestAnimationFrame(growTick);
+}
+function growStart() {
+  if (S.view === 'front' || !['kink', 'tilt', 'belayer'].includes(drag.kind)) return; // the picture follows the wall's outline while it is dragged
+  cam.grow = zoomed() ? { zoomed: true } : { k: cam.k, k0: cam.k, ox: cam.ox, gy: cam.gy };
+  growT = 0; edgeT = 0; requestAnimationFrame(growTick);
+}
+function growEnd() {
+  const g = cam.grow; cam.grow = null; if (!g) return;
+  if (g.zoomed && cam.view && cam.box) { const my = cam.box.head + (cam.H - cam.box.floor - cam.box.head) / 2; cam.view.cx = (cam.W / 2 - cam.ox) / cam.k; cam.view.cy = (cam.gy - my) / cam.k; cam.keepK = cam.k; }
+}
+const zoomed = () => !!cam.view && cam.view.z > 1.001;
+function zoomAt(px, py, f) { // keep the world point under (px, py) where it is
+  if (!cam.box) return;
+  const w = [(px - cam.ox) / cam.k, (cam.gy - py) / cam.k], z0 = cam.view ? cam.view.z : 1, z = clamp(z0 * f, 1, zMax());
+  if (z < 1.001) { cam.view = null; return; }
+  const k = cam.k0 * z, mx = cam.W / 2, my = cam.box.head + (cam.H - cam.box.floor - cam.box.head) / 2;
+  cam.view = { z, cx: w[0] - (px - mx) / k, cy: w[1] + (py - my) / k };
+}
+function panBy(dx, dy) { if (!cam.view) return; cam.view.cx -= dx / cam.k; cam.view.cy += dy / cam.k; }
 
 const pitShown = () => (S.tab === 'results' && RUNS.some((r) => r.kind === 'rescue') ? curSet().ledge : 0); // the drop below the stance, when the shown set has a rescue catch
 /* ---------- text pills ---------- */
@@ -61,7 +116,7 @@ function pill(x, y, text, o) {
   const left = (ww) => (o.anchor === 'start' ? x : o.anchor === 'end' ? x - ww : x - ww / 2);
   // a label stays inside the picture: set a little smaller if that is enough, pushed in from the edge if not
   if (left(w) + w > cam.W - 4 && !o.fs) { fs = 11.5; pad = 12; w = tw(text, '600 ' + fs + 'px Figtree') + pad; }
-  const ax = cam.W > w + 8 ? clamp(left(w), 4, cam.W - w - 4) : left(w);
+  const ax = cam.W > w + 8 ? clamp(left(w), o.minX || 4, cam.W - w - 4) : left(w);
   return `<g${o.op != null ? ` opacity="${o.op}"` : ''}><rect x="${n1(ax)}" y="${n1(y - h / 2)}" width="${n1(w)}" height="${h}" rx="${h / 2}" fill="${o.bg || '#fff'}"${o.stroke ? ` stroke="${o.stroke}" stroke-width="1.5"` : ''}/><text x="${n1(ax + w / 2)}" y="${n1(y + fs * 0.35)}" text-anchor="middle" font-size="${fs}" font-weight="600" fill="${o.fg || '#171a4a'}">${esc(text)}</text></g>`;
 }
 const shade = (hex, f) => {
@@ -70,118 +125,178 @@ const shade = (hex, f) => {
 };
 
 /* ---------- the static scenery: air, wall, floor ---------- */
-const HOLDS = [];
-function growHolds() { // the same holds low down whatever the height, and more of them on a taller wall
-  if (HOLDS.len === WALL_LEN) return; HOLDS.length = 0; HOLDS.len = WALL_LEN;
-  let d = 0.7, i = 0; while (d < WALL_LEN - 0.5) { const r = Math.abs(Math.sin(i * 12.9898 + 4.1) * 43758.5453) % 1; HOLDS.push([d, 0.16 + r * 0.26, 0.07 + ((r * 7) % 1) * 0.11, i % 4]); d += 0.62 + ((r * 13) % 1) * 0.75; i++; }
+const HOLD_COL = ['#ffffff', '#b9c5ff', '#171a4a', '#8ea0ff'];
+let HOLDS = { L: -1, o: [] };
+function holds(L) { // the same holds low down whatever the height, and more of them on a taller wall
+  if (Math.abs(HOLDS.L - L) < 1e-9) return HOLDS.o;
+  const o = []; let d = 0.7, i = 0; while (d < L - 0.5) { const r = Math.abs(Math.sin(i * 12.9898 + 4.1) * 43758.5453) % 1; o.push([d, 0.16 + r * 0.26, 0.07 + ((r * 7) % 1) * 0.11, i % 4]); d += 0.62 + ((r * 13) % 1) * 0.75; i++; }
+  HOLDS = { L, o }; return o;
 }
-/* the scale in metres at the right edge: every metre on a wall of ordinary height, every five or ten on a tall one */
-const SCALE_W = 40; // the strip down the left edge that the height scale takes; what is written on the wall starts right of it
-function scaleSVG(col) {
-  const k = cam.k, W = cam.W, big = k >= 22 ? 2 : k >= 11 ? 5 : 10, small = k >= 11 ? 1 : 5, top = Math.floor(Math.min(WALL_LEN, cam.y1 + 1)), from = Math.max(1, Math.ceil(cam.y0));
-  const rim = WALL_LEN * Math.cos(rad(S.geo.angle)), named = (m) => m % big === 0 && m <= rim - 9 / k; // the scale is written on the wall: it ends at the rim, and the last number keeps clear of it
+/* the scale in metres at the left edge, written on the wall: every metre on a wall of ordinary height, every five or ten on a
+   tall one; without a colour the faint lines across, drawn behind the wall */
+const resetBottom = () => { // how far down the top left corner is taken: by Reset, or by the set and the falls
+  let y = -1e9; const t = stageEl.getBoundingClientRect().top;
+  document.querySelectorAll('#stagetop .treset, #stagetop .sstep').forEach((b) => { const r = b.getBoundingClientRect(); if (r.height) y = Math.max(y, r.bottom - t + 4); });
+  return y;
+};
+function scaleSVG(col, rim) {
+  const k = cam.k, W_ = cam.W, big = k >= 22 ? 2 : k >= 11 ? 5 : 10, small = k >= 11 ? 1 : 5, top = Math.floor(rim);
+  const rb = resetBottom(); // what stands in the top left corner: the scale gives way under it
+  const named = (m) => m % big === 0 && m <= rim - 9 / k && Y(m) > Math.max(-12, rb) && Y(m) < cam.H + 12; // only what is on the screen
   let h = '', last = 0;
-  for (let m = from; m <= top; m++) if (named(m)) last = m;
-  if (!col) { // the faint lines across, behind the wall
-    for (let m = from; m <= top; m++) if (m % big === 0) h += `<path d="M0 ${n1(Y(m))}H${W}" stroke="#171a4a" stroke-opacity=".06"/>`;
-    return h;
-  }
-  for (let m = from; m <= top; m++) {
-    if (m % small || m > rim - 3 / k) continue;
+  for (let m = 1; m <= top; m++) if (named(m)) last = m;
+  if (!col) { for (let m = 1; m <= top + 3; m++) if (m % big === 0) h += `<path d="M0 ${n1(Y(m))}H${W_}" stroke="#171a4a" stroke-opacity=".06"/>`; return h; }
+  for (let m = 1; m <= top; m++) {
+    if (m % small || m > rim - 3 / k || Y(m) < Math.max(-12, rb) || Y(m) > cam.H + 12) continue;
     h += `<path d="M0 ${n1(Y(m))}h${m % big ? 6 : 11}" stroke="${col}" stroke-width="1.5" stroke-linecap="round"/>`;
-    if (named(m)) h += `<text x="16" y="${n1(Y(m) + 4)}" font-size="11.500" font-weight="600" fill="${col}">${m}${m === last ? ' m' : ''}</text>`;
+    if (named(m)) h += `<text x="16" y="${n1(Y(m) + 4)}" font-size="11.5" font-weight="600" fill="${col}">${m}${m === last ? ' m' : ''}</text>`;
   }
   return `<g class="hscale">${h}</g>`;
 }
-const HOLD_COL = ['#ffffff', '#b9c5ff', '#171a4a', '#8ea0ff'];
+function wallPath(prof) {
+  const pts = prof.pts, T = P2(prof.top), gy = cam.gy, rr = Math.min(30, cam.k * 0.6), u = norm(sub(prof.top, pts[pts.length - 2]));
+  const r2_ = u[0] < 0.3 ? rr : 0; // round the top edge, unless the wall tops out over a roof
+  let d = `M${n1(X(prof.foot[0]))} ${gy + 4}`;
+  pts.slice(0, -1).forEach((p) => { d += `L${pt(p)}`; });
+  d += r2_ ? `L${n1(T[0] - u[0] * r2_)} ${n1(T[1] + u[1] * r2_)}Q${n1(T[0])} ${n1(T[1])} ${n1(T[0] - r2_)} ${n1(T[1])}` : `L${n1(T[0])} ${n1(T[1])}`;
+  const far = Math.min(-80, X(Math.min(...pts.map((p) => p[0])) - 5));
+  return d + `L${n1(far)} ${n1(T[1])}L${n1(far)} ${gy + 4}Z`;
+}
 function renderStatic(D) {
-  growHolds();
-  const k = cam.k, W = cam.W, H = cam.H, gy = cam.gy, deg = S.geo.angle;
-  const F = [X(D.faceOff), gy], T = [X(WALL_LEN * D.sn + D.faceOff), Y(WALL_LEN * D.cs)];
-  const ux = D.sn, uy = -D.cs, rr = Math.min(30, k * 0.6);
-  // the face: straight, except where a bolt sits on a bulge or in a dimple
-  const g = S.geo, bumpy = g.out.some((o) => Math.abs(o) > 1e-9);
-  const face = (d) => { const b = bumpy ? bulge(g, d) : 0; return [X(d * D.sn + D.faceOff + b * D.cs), Y(d * D.cs - b * D.sn)]; };
-  let prof = '';
-  if (bumpy) for (let d = Math.max(0.1, g.draws[0] - BUMP); d < Math.min(WALL_LEN - 0.65, g.draws[g.draws.length - 1] + BUMP) + 1e-9; d += 0.05) { const p = face(d); prof += `L${n1(p[0])} ${n1(p[1])}`; }
-  const wall = `M${n1(F[0])} ${gy + 4}L${n1(F[0])} ${gy}${prof}L${n1(T[0] - ux * rr)} ${n1(T[1] - uy * rr)}Q${n1(T[0])} ${n1(T[1])} ${n1(T[0] - rr)} ${n1(T[1])}L-80 ${n1(T[1])}L-80 ${gy + 4}Z`;
-  const e = Math.max(5, k * 0.13), ax = e * (1 + Math.abs(D.sn)) / D.cs;
+  const k = cam.k, W_ = cam.W, H = cam.H, gy = cam.gy, prof = D.prof, wall = wallPath(prof), F = P2(prof.foot);
+  const e = Math.max(5, k * 0.13);
   defs.innerHTML =
-    `<pattern id="nuts" width="${n1(k * 0.5)}" height="${n1(k * 0.5)}" patternUnits="userSpaceOnUse" patternTransform="translate(${n1(F[0])} ${gy}) rotate(${deg})"><circle cx="${n1(k * 0.25)}" cy="${n1(k * 0.25)}" r="${n1(Math.max(1.1, k * 0.032))}" fill="#fff" opacity=".2"/></pattern>` +
-    `<pattern id="seams" width="${n1(k * 2.44)}" height="${n1(k * 2.44)}" patternUnits="userSpaceOnUse" patternTransform="translate(${n1(F[0])} ${gy}) rotate(${deg})"><path d="M0 0H${n1(k * 2.44)}M${n1(k * 1.22)} 0V${n1(k * 2.44)}M0 ${n1(k * 1.22)}H${n1(k * 1.22)}" stroke="#101c9c" stroke-width="1.5" opacity=".28" fill="none"/></pattern>` +
+    `<pattern id="nuts" width="${n1(k * 0.5)}" height="${n1(k * 0.5)}" patternUnits="userSpaceOnUse" patternTransform="translate(${n1(F[0])} ${gy})"><circle cx="${n1(k * 0.25)}" cy="${n1(k * 0.25)}" r="${n1(Math.max(1.1, k * 0.032))}" fill="#fff" opacity=".2"/></pattern>` +
+    `<pattern id="seams" width="${n1(k * 2.44)}" height="${n1(k * 2.44)}" patternUnits="userSpaceOnUse" patternTransform="translate(${n1(F[0])} ${gy})"><path d="M0 0H${n1(k * 2.44)}M${n1(k * 1.22)} 0V${n1(k * 2.44)}M0 ${n1(k * 1.22)}H${n1(k * 1.22)}" stroke="#101c9c" stroke-width="1.5" opacity=".28" fill="none"/></pattern>` +
     `<clipPath id="wallclip"><path d="${wall}"/></clipPath>`;
-  let h = `<rect width="${W}" height="${H}" fill="#e6ecff"/><circle cx="${n1(W * 0.8)}" cy="${n1(H * 0.2)}" r="${n1(W * 0.34)}" fill="#eef2ff"/>`;
-  h += scaleSVG();
-  HOLDS.forEach((o) => {
-    const c = face(o[0]);
-    h += `<ellipse cx="${n1(c[0])}" cy="${n1(c[1])}" rx="${n1(o[2] * k)}" ry="${n1(o[1] * k * 0.5)}" transform="rotate(${deg} ${n1(c[0])} ${n1(c[1])})" fill="${HOLD_COL[o[3]]}"/>`;
-  });
-  h += `<path d="${wall}" fill="#6c7fff"/><g clip-path="url(#wallclip)"><g transform="translate(${n1(-ax)} ${n1(e)})"><path d="${wall}" fill="#3248f2"/><path d="${wall}" fill="url(#seams)"/><path d="${wall}" fill="url(#nuts)"/></g></g>`;
-  // angle from vertical, drawn at the foot of the wall
-  if (Math.abs(deg) >= 1) {
-    const R = k * 2.3, a1 = [F[0], gy - R], a2 = [F[0] + ux * R, gy + uy * R], col = deg > 0 ? '#fff' : '#171a4a';
-    h += `<path d="M${n1(F[0])} ${gy}V${n1(gy - R - k * 0.5)}" stroke="${col}" stroke-width="1.5" stroke-dasharray="1 6" stroke-linecap="round" opacity=".8"/><path d="M${n1(a1[0])} ${n1(a1[1])}A${n1(R)} ${n1(R)} 0 0 ${deg > 0 ? 1 : 0} ${n1(a2[0])} ${n1(a2[1])}" fill="none" stroke="${col}" stroke-width="2" stroke-linecap="round" opacity=".9"/>`;
+  let h = `<rect width="${W_}" height="${H}" fill="#e6ecff"/><circle cx="${n1(W_ * 0.8)}" cy="${n1(H * 0.2)}" r="${n1(W_ * 0.34)}" fill="#eef2ff"/>`;
+  h += scaleSVG(null, prof.top[1]);
+  holds(prof.L).forEach((o) => { const f = at(prof, o[0]), c = P2(f.p); h += `<ellipse cx="${n1(c[0])}" cy="${n1(c[1])}" rx="${n1(o[2] * k)}" ry="${n1(o[1] * k * 0.5)}" transform="rotate(${n1(f.ang)} ${n1(c[0])} ${n1(c[1])})" fill="${HOLD_COL[o[3]]}"/>`; });
+  // the face catches the light in a strip along its edge
+  const rim = 'M' + prof.pts.map(pt).join('L') + `L${n1(Math.min(-80, X(Math.min(...prof.pts.map((p) => p[0])) - 5)))} ${n1(Y(prof.top[1]))}`;
+  h += `<path class="wallface" d="${wall}" fill="#3248f2"/><path d="${wall}" fill="url(#seams)"/><path d="${wall}" fill="url(#nuts)"/><g clip-path="url(#wallclip)"><path d="${rim}" fill="none" stroke="#6c7fff" stroke-width="${n1(e * 2)}" stroke-linejoin="round"/></g>`;
+  h += scaleSVG('#dfe5ff', prof.top[1]);
+  h += `<rect x="0" y="${gy}" width="${W_}" height="${Math.max(0, H - gy)}" fill="#171a4a"/><rect x="${n1(F[0] - k * 0.5)}" y="${gy}" width="${n1(W_ - F[0] + k * 0.5 + 40)}" height="${n1(k * 0.36)}" rx="7" fill="#4a5be0"/><rect x="${n1(F[0] - k * 0.5)}" y="${gy}" width="${n1(W_ - F[0] + k * 0.5 + 40)}" height="4" rx="2" fill="#8ea0ff"/>`;
+  // over the wall: the whole wall's angle, the sections' names (in Wall a press on one picks it), the kinks
+  const build = stageEl.dataset.mode === 'build', wallTool = build && S.tool === 'wall', c = W.ctrl;
+  h += bigAngle(D);
+  if (build) {
+    const avoid = (wallTool ? c.slice(1).map((p) => P2(p).concat(16)).concat([tiltAt(D).concat(20)]) : D.P.map((p) => P2(p).concat(16))).concat(D.bigBox ? [D.bigBox] : []);
+    if (c.length > 2) h += sectionLabels(D, runs(c, false), { sel: wallTool ? W.sel : -1, tab: wallTool, avoid }); // one section: the big figure says it
+    if (!wallTool) c.slice(1, -1).forEach((p) => { const q = P2(p); h += `<circle cx="${n1(q[0])}" cy="${n1(q[1])}" r="3.5" fill="#fff" stroke="#171a4a" stroke-width="1.5"/>`; }); // kinks, small and still
   }
-  h += scaleSVG('#dfe5ff');
-  const big = clamp(W * 0.115, 40, 78), ty = W < 560 && deg > 0 ? gy - Math.max(k * 4.3, (gy - T[1]) * 0.56) : gy - Math.max(k * 4.3, 104); // clear of the rope's colour scale; on a narrow picture where an overhanging wall leaves room
-  h += `<text class="disp" x="${SCALE_W + 16}" y="${n1(ty)}" font-size="${n1(big)}" font-weight="800" fill="#fff" letter-spacing="-2">${Math.abs(deg)}°</text><text class="disp" x="${SCALE_W + 18}" y="${n1(ty + 26)}" font-size="18" font-weight="700" fill="#fff" opacity=".9">${deg > 0 ? 'overhang' : deg < 0 ? 'slab' : 'vertical'}</text>`;
-  // floor and mat
-  h += `<rect x="0" y="${gy}" width="${W}" height="${Math.max(0, H - gy)}" fill="#171a4a"/><rect x="${n1(F[0] - k * 0.5)}" y="${gy}" width="${n1(W - F[0] + k * 0.5 + 40)}" height="${n1(k * 0.36)}" rx="7" fill="#4a5be0"/><rect x="${n1(F[0] - k * 0.5)}" y="${gy}" width="${n1(W - F[0] + k * 0.5 + 40)}" height="4" rx="2" fill="#8ea0ff"/>`;
   lStatic.innerHTML = h;
 }
+const kindWord = (a) => (Math.abs(a) < 0.5 ? 'vertical' : a > 0 ? 'overhang' : 'slab');
+/* the turn handle: in the rock beside the top */
+function tiltAt(D) {
+  const t = P2(W.ctrl[W.ctrl.length - 1]), p = [t[0] - Math.max(1.3 * cam.k, 46), t[1] + Math.max(0.6 * cam.k, 20)], cl = D.cl;
+  if (cl && p[0] + 18 > cl.x0 && p[0] - 18 < cl.x1 && Math.abs(p[1] - cl.y) < 32) p[1] = cl.y + 34; // below the climber's label, not on it
+  return p;
+}
+/* the whole wall's lean from foot to top, large on the rock low down where there is room, with its arc at the foot */
+function bigAngle(D) {
+  const c = W.ctrl, a = Math.round(leanOf(c)), k = cam.k, F = P2(c[0]), gy = cam.gy;
+  let h = ''; D.bigBox = null;
+  if (zoomed()) return h; // in a close view the dock says the angle; the figure would sit anywhere
+  if (Math.abs(a) >= 1 && gy < cam.H) {
+    const u = norm(sub(c[c.length - 1], c[0])), R = Math.min(k * 2.3, 90), a2 = [F[0] + u[0] * R, gy - u[1] * R], col = a > 0 ? '#fff' : '#171a4a';
+    h += `<path d="M${n1(F[0])} ${gy}V${n1(gy - R - 8)}" stroke="${col}" stroke-width="1.5" stroke-dasharray="1 6" stroke-linecap="round" opacity=".8"/><path d="M${n1(F[0])} ${n1(gy - R)}A${n1(R)} ${n1(R)} 0 0 ${a > 0 ? 1 : 0} ${n1(a2[0])} ${n1(a2[1])}" fill="none" stroke="${col}" stroke-width="2" stroke-linecap="round" opacity=".9"/>`;
+  }
+  if (drag && drag.kind === 'tilt') { const T = P2(c[c.length - 1]); h += `<path d="M${n1(F[0])} ${n1(F[1])}L${n1(T[0])} ${n1(T[1])}" stroke="#ffd23f" stroke-width="2.5" stroke-dasharray="2 7" stroke-linecap="round"/>`; }
+  const big = clamp(cam.W * 0.1, 38, 70), word = kindWord(a) + (c.length > 2 ? ' overall' : ''), wd = Math.max(tw(Math.abs(a) + '°', '800 ' + big + 'px Gabarito'), tw(word, '700 17px Gabarito')), x = SCALE_W + 16;
+  // on the rock: the face must lie to the right of the figure all the way down it
+  const faceX = (yy) => { let m = 1e9; const P = D.prof.pts; for (let i = 0; i < P.length - 1; i++) { const p = P[i], q = P[i + 1]; if ((p[1] - yy) * (q[1] - yy) <= 0 && q[1] !== p[1]) m = Math.min(m, lerp(p[0], q[0], (yy - p[1]) / (q[1] - p[1]))); } return m; };
+  for (let ty = gy - Math.max(k * 4.3, 104); ty > cam.box.head + big; ty -= 24) {
+    const wy0 = (gy - ty - 28) / k, wy1 = (gy - ty + big) / k;
+    if (wy0 < 0 || wy1 > c[c.length - 1][1]) continue;
+    if (X(Math.min(faceX(wy0), faceX(wy1), faceX((wy0 + wy1) / 2))) - 24 < x + wd) continue;
+    if (ty > cam.H - cam.box.floor) continue;
+    const cl = D.cl; if (cl && cl.x0 < x + wd && cl.x1 > x && cl.y + 14 > ty - big * 0.8 && cl.y - 14 < ty + 30) continue; // clear of the climber's label
+    D.bigBox = [x + wd / 2, ty - big / 3, wd / 2 + 10];
+    return h + `<text class="disp" x="${n1(x)}" y="${n1(ty)}" font-size="${n1(big)}" font-weight="800" fill="#fff" letter-spacing="-2">${Math.abs(a)}°</text><text class="disp" x="${n1(x + 2)}" y="${n1(ty + 24)}" font-size="17" font-weight="700" fill="#fff" opacity=".9">${word}</text>`;
+  }
+  return h;
+}
+/* the sections of the wall, named on the rock beside them; sel is highlighted; with tab each is a button */
+function sectionLabels(D, rs, o) {
+  o = o || {}; const k = cam.k, placed = []; let h = '';
+  rs.map((r, i) => [r, i]).sort((a, b) => (b[1] === o.sel) - (a[1] === o.sel)).forEach(([r, i]) => {
+    const on = o.sel === i, mid = mixp(r.a, r.b, 0.5), u = norm(sub(r.b, r.a)), nn = [u[1], -u[0]], len = dist(r.a, r.b), into = 5 / k;
+    if (on) h += `<path d="M${pt(add(r.a, nn, -into * 1.5))}L${pt(add(r.b, nn, -into * 1.5))}" stroke="#ffd23f" stroke-width="5" stroke-linecap="round" stroke-dasharray="0.1 9"/>`; // the chosen section: a dotted line on the rock beside it
+    const steep = Math.abs(nn[0]) >= 0.5;
+    if (len * k < (steep ? 30 : 12) && !on) return;
+    // written on the rock beside its section: left of a face, above and behind a roof, below and behind a ledge
+    const x = steep ? X(mid[0]) - 30 : X(Math.min(r.a[0], r.b[0])) - 10;
+    let y = steep ? Y(mid[1]) : Y(mid[1]) + nn[1] * 22;
+    const wd = tw(r.label) + 16, box = D.cl, x0 = Math.max(SCALE_W + 4, x - wd), x1 = x0 + wd;
+    if (box && x0 < box.x1 && x1 > box.x0 && Math.abs(y - box.y) < 26) y = box.y + (y > box.y ? 1 : -1) * 44; // clear of the climber's label
+    // clear of the handles (o.avoid: screen circles [x, y, r]): slide along the section, else leave the name out
+    const hitsAt = (yy) => (box && x0 < box.x1 && x1 > box.x0 && Math.abs(yy - box.y) < 26) || (o.avoid || []).some((c) => c[0] + c[2] > x0 && c[0] - c[2] < x1 && Math.abs(c[1] - yy) < 12 + c[2]) || (!on && placed.some((q) => x0 < q[1] && x1 > q[0] && Math.abs(yy - q[2]) < 26));
+    const span = steep ? Math.max(0, Math.abs(Y(r.b[1]) - Y(r.a[1])) / 2 - 14) : 30;
+    const tryY = [0, -28, 28, -56, 56, -84, 84].filter((d) => Math.abs(d) <= span).map((d) => y + d).find((yy) => !hitsAt(yy));
+    if (tryY == null) { if (!on) return; } else y = tryY;
+    if (y < (cam.box ? cam.box.head : 0) - 4 || y > cam.H) return;
+    placed.push([x0, x1, y]);
+    const g = pill(x, y, r.label, { anchor: 'end', bg: on ? '#ffd23f' : 'rgba(16,28,156,.6)', fg: on ? '#171a4a' : '#fff', minX: SCALE_W + 4 });
+    h += o.tab ? `<g class="hd lbl" data-h="sec" data-i="${i}" tabindex="0" role="button" aria-label="Section ${i + 1}: ${esc(r.label)}. Arrows up and down change its angle.">${g}</g>` : g;
+  });
+  return h;
+}
 
-/* The same wall turned to face you: across is metres sideways along the wall, up is height. */
+/* The same wall turned to face you, 20 m wide: across is metres sideways along the wall, up is height. A kink is a level line
+   across the face at its height; each section between is shaded by how it leans: lighter where the rock leans out towards
+   you, darker under a roof, a little darker where it lies back as a slab. */
 function renderStaticFront(D) {
-  growHolds();
-  const k = cam.k, W = cam.W, H = cam.H, gy = cam.gy, deg = S.geo.angle;
-  const xl = X(-WALL_HALF), xr = X(WALL_HALF), ty = Y(WALL_LEN * D.cs), rr = Math.min(30, k * 0.6);
+  const k = cam.k, W_ = cam.W, H = cam.H, gy = cam.gy, prof = D.prof, c = prof.ctrl, top = prof.top[1];
+  const xl = X(-WALL_HALF), xr = X(WALL_HALF), ty = Y(top), rr = Math.min(30, k * 0.6);
   const wall = `M${n1(xl)} ${gy + 4}V${n1(ty + rr)}Q${n1(xl)} ${n1(ty)} ${n1(xl + rr)} ${n1(ty)}H${n1(xr - rr)}Q${n1(xr)} ${n1(ty)} ${n1(xr)} ${n1(ty + rr)}V${gy + 4}Z`;
   defs.innerHTML =
-    `<pattern id="nuts" width="${n1(k * 0.5)}" height="${n1(k * 0.5 * D.cs)}" patternUnits="userSpaceOnUse" patternTransform="translate(${n1(X(0))} ${gy})"><circle cx="${n1(k * 0.25)}" cy="${n1(k * 0.25 * D.cs)}" r="${n1(Math.max(1.1, k * 0.032))}" fill="#fff" opacity=".2"/></pattern>` +
-    `<pattern id="seams" width="${n1(k * 2.44)}" height="${n1(k * 2.44 * D.cs)}" patternUnits="userSpaceOnUse" patternTransform="translate(${n1(X(0))} ${gy})"><path d="M0 0H${n1(k * 2.44)}M${n1(k * 1.22)} 0V${n1(k * 2.44 * D.cs)}M0 ${n1(k * 1.22 * D.cs)}H${n1(k * 1.22)}" stroke="#101c9c" stroke-width="1.5" opacity=".28" fill="none"/></pattern>` +
-    `<clipPath id="wallclip"><path d="${wall}"/></clipPath>` +
-    `<radialGradient id="bumpOut"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset=".6" stop-color="#b9c5ff" stop-opacity=".4"/><stop offset="1" stop-color="#9fb0ff" stop-opacity="0"/></radialGradient>` +
-    `<radialGradient id="bumpIn"><stop offset="0" stop-color="#0b1470" stop-opacity=".85"/><stop offset=".6" stop-color="#101c9c" stop-opacity=".5"/><stop offset="1" stop-color="#101c9c" stop-opacity="0"/></radialGradient>`;
-  let h = `<rect width="${W}" height="${H}" fill="#e6ecff"/><circle cx="${n1(W * 0.8)}" cy="${n1(H * 0.2)}" r="${n1(W * 0.34)}" fill="#eef2ff"/>`;
-  h += scaleSVG();
-  h += `<path d="${wall}" fill="#3248f2"/><path d="${wall}" fill="url(#seams)"/><path d="${wall}" fill="url(#nuts)"/><g clip-path="url(#wallclip)">`;
-  HOLDS.forEach((o, i) => {
-    [0.13, 0.61].forEach((ph, j) => {
-      const z = (((i * 0.618034 + ph) % 1) - 0.5) * (2 * WALL_HALF - 0.5), y = (o[0] + j * 0.31) * D.cs;
-      h += `<ellipse cx="${n1(X(z))}" cy="${n1(Y(y))}" rx="${n1(o[1] * k * 0.5)}" ry="${n1(o[1] * k * 0.36 * D.cs)}" transform="rotate(${(i * 37 + j * 60) % 90 - 45} ${n1(X(z))} ${n1(Y(y))})" fill="${HOLD_COL[(o[3] + j) % 4]}" opacity=".9"/>`;
-    });
+    `<pattern id="nuts" width="${n1(k * 0.5)}" height="${n1(k * 0.5)}" patternUnits="userSpaceOnUse" patternTransform="translate(${n1(X(0))} ${gy})"><circle cx="${n1(k * 0.25)}" cy="${n1(k * 0.25)}" r="${n1(Math.max(1.1, k * 0.032))}" fill="#fff" opacity=".2"/></pattern>` +
+    `<pattern id="seams" width="${n1(k * 2.44)}" height="${n1(k * 2.44)}" patternUnits="userSpaceOnUse" patternTransform="translate(${n1(X(0))} ${gy})"><path d="M0 0H${n1(k * 2.44)}M${n1(k * 1.22)} 0V${n1(k * 2.44)}M0 ${n1(k * 1.22)}H${n1(k * 1.22)}" stroke="#101c9c" stroke-width="1.5" opacity=".28" fill="none"/></pattern>` +
+    `<clipPath id="wallclip"><path d="${wall}"/></clipPath>`;
+  let h = `<rect width="${W_}" height="${H}" fill="#e6ecff"/><circle cx="${n1(W_ * 0.8)}" cy="${n1(H * 0.2)}" r="${n1(W_ * 0.34)}" fill="#eef2ff"/>`;
+  h += scaleSVG(null, top);
+  h += `<path class="wallface" d="${wall}" fill="#3248f2"/><path d="${wall}" fill="url(#seams)"/><path d="${wall}" fill="url(#nuts)"/><g clip-path="url(#wallclip)">`;
+  // each section's light: out towards you is lighter, under a roof is shade; a roof seen face on is a thin band, drawn 6 px at least
+  const bands = [];
+  for (let i = 0; i < c.length - 1; i++) {
+    const a = c[i], b = c[i + 1], ang = angOf(a, b), y0 = Y(Math.max(a[1], b[1])), y1 = Y(Math.min(a[1], b[1])), kind = kindOf(ang);
+    const hh = Math.max(y1 - y0, kind === 'roof' || kind === 'ledge' ? 6 : 0), ym = (y0 + y1) / 2;
+    const fill = kind === 'roof' ? ['#0b1470', 0.55] : kind === 'ledge' ? ['#fff', 0.4] : ang > 2.5 ? ['#fff', 0.08 + 0.4 * ang / 60] : ang < -2.5 ? ['#0b1470', 0.08 + 0.35 * -ang / 60] : null;
+    if (fill) h += `<rect x="${n1(xl)}" y="${n1(ym - hh / 2)}" width="${n1(xr - xl)}" height="${n1(hh)}" fill="${fill[0]}" opacity="${fill[1].toFixed(2)}"/>`;
+    bands.push({ ym, hh, label: kind === 'roof' || kind === 'ledge' ? secLabel(a, b) : kind === 'vertical' ? 'vertical' : Math.round(Math.abs(ang)) + '°', thin: kind === 'roof' || kind === 'ledge' });
+  }
+  holds(prof.L).forEach((o, i) => {
+    const y = at(prof, o[0]).p[1];
+    [0.13, 0.61, 0.29, 0.87, 0.45, 0.03, 0.71, 0.37].forEach((ph, j) => { const z = (((i * 0.618034 + ph) % 1) - 0.5) * (2 * WALL_HALF - 0.5), cx = X(z), cy = Y(y + (j % 2) * 0.31); h += `<ellipse cx="${n1(cx)}" cy="${n1(cy)}" rx="${n1(o[2] * k * 1.2)}" ry="${n1(o[1] * k * 0.4)}" transform="rotate(${(i * 37 + j * 60) % 90 - 45} ${n1(cx)} ${n1(cy)})" fill="${HOLD_COL[(o[3] + j) % 4]}" opacity=".9"/>`; });
   });
-  // a bulge catches the light, a dimple lies in shade; each sits where its bolt is, so it follows the bolt sideways
-  S.geo.out.forEach((o, i) => {
-    if (Math.abs(o) < 0.025) return;
-    const cx = X(D.P[i][0]), cy = Y(D.P[i][1]), rx = BUMP * 1.6 * k, ry = rx * Math.max(0.5, D.cs), a = (0.45 + 0.55 * Math.abs(o) / OUT_MAX).toFixed(2); // drawn wider than it is, or the handle would hide it
-    h += `<ellipse class="bump" data-i="${i}" cx="${n1(cx)}" cy="${n1(cy)}" rx="${n1(rx)}" ry="${n1(ry)}" fill="url(#${o > 0 ? 'bumpOut' : 'bumpIn'})" opacity="${a}"/><ellipse cx="${n1(cx)}" cy="${n1(cy + (o > 0 ? 1 : -1) * ry * 0.16)}" rx="${n1(rx * 0.86)}" ry="${n1(ry * 0.86)}" fill="none" stroke="${o > 0 ? '#101c9c' : '#fff'}" stroke-width="${n1(Math.max(2.5, k * 0.07))}" stroke-dasharray="${n1(rx * 1.6)} ${n1(rx * 9)}" stroke-dashoffset="${n1(o > 0 ? -rx * 0.55 : -rx * 3.25)}" stroke-linecap="round" opacity="${(a * 0.6).toFixed(2)}"/>`;
-  });
+  c.slice(1, -1).forEach((p) => { h += `<path d="M${n1(xl)} ${n1(Y(p[1]))}H${n1(xr)}" stroke="#fff" stroke-width="2" stroke-dasharray="7 6" opacity=".7"/>`; }); // the kinks: level lines across the face
   h += `</g><path d="M${n1(X(0))} ${gy}V${n1(ty + 8)}" stroke="#fff" stroke-width="1.5" stroke-dasharray="1 7" stroke-linecap="round" opacity=".55"/>`;
-  const slim = W < 560, big = slim ? 34 : clamp(W * 0.115, 40, 78), tyy = gy - k * 7.2, ink = xl > 60 ? '#171a4a' : '#fff'; // on a narrow picture the wall leaves a strip beside the scale, no more
-  h += scaleSVG(xl > 52 ? '#7f84ad' : '#dfe5ff');
-  h += `<text class="disp" x="${SCALE_W + 16}" y="${n1(tyy)}" font-size="${n1(big)}" font-weight="800" fill="${ink}" letter-spacing="-2">${Math.abs(deg)}°</text><text class="disp" x="${SCALE_W + 18}" y="${n1(tyy + (slim ? 20 : 26))}" font-size="${slim ? 14 : 18}" font-weight="700" fill="${ink}" opacity=".9">${deg > 0 ? 'overhang' : deg < 0 ? 'slab' : 'vertical'}</text>`;
-  // floor, mat and a sideways scale in metres
-  h += `<rect x="0" y="${gy}" width="${W}" height="${Math.max(0, H - gy)}" fill="#171a4a"/><rect x="${n1(xl - k * 0.5)}" y="${gy}" width="${n1(xr - xl + k)}" height="${n1(k * 0.36)}" rx="7" fill="#4a5be0"/><rect x="${n1(xl - k * 0.5)}" y="${gy}" width="${n1(xr - xl + k)}" height="4" rx="2" fill="#8ea0ff"/>`;
-  for (let m = -3; m <= 3; m++) h += `<path d="M${n1(X(m))} ${n1(gy + k * 0.36 + 5)}v${m ? 6 : 10}" stroke="#fff" stroke-width="1.5" stroke-linecap="round" opacity=".7"/>` + (m % 3 === 0 ? `<text x="${n1(X(m))}" y="${n1(gy + k * 0.36 + 30)}" text-anchor="middle" font-size="11.500" font-weight="600" fill="#fff" opacity=".75">${m ? Math.abs(m) + ' m ' + (m < 0 ? 'left' : 'right') : 'middle'}</text>` : '');
+  // each section's angle, small at the right edge, where there is room
+  let last = -1e9;
+  bands.slice().sort((p, q) => q.ym - p.ym).forEach((b) => {
+    const y = b.thin && b.hh < 16 ? b.ym + 11 : b.ym;
+    if ((b.hh < 16 && !b.thin) || Math.abs(y - last) < 18 || y < cam.box.head || y > cam.H - cam.box.floor) return;
+    last = y; h += `<text x="${n1(xr - 8)}" y="${n1(y + 4)}" text-anchor="end" font-size="11.5" font-weight="700" fill="#fff" opacity=".85">${esc(b.label)}</text>`;
+  });
+  h += scaleSVG(xl > 52 ? '#7f84ad' : '#dfe5ff', top);
+  h += `<rect x="0" y="${gy}" width="${W_}" height="${Math.max(0, H - gy)}" fill="#171a4a"/><rect x="${n1(xl - k * 0.5)}" y="${gy}" width="${n1(xr - xl + k)}" height="${n1(k * 0.36)}" rx="7" fill="#4a5be0"/><rect x="${n1(xl - k * 0.5)}" y="${gy}" width="${n1(xr - xl + k)}" height="4" rx="2" fill="#8ea0ff"/>`;
+  for (let m = -10; m <= 10; m += 2) h += `<path d="M${n1(X(m))} ${n1(gy + k * 0.36 + 3)}v${m ? 5 : 9}" stroke="#fff" stroke-width="1.5" stroke-linecap="round" opacity=".5"/>`; // every 2 m across, the middle longer; the labels say how far
   lStatic.innerHTML = h;
 }
 
 /* ---------- where everything is at time s (seconds after letting go) ---------- */
-function restDir(D) {
-  let g = [0, -1]; const c = g[0] * D.n[0] + g[1] * D.n[1];
-  if (c < 0.12) g = add(g, D.n, 0.12 - c);
-  return norm(g);
-}
 function stateAt(D, run, s) {
   const sc = run && run.sc, tff = sc ? sc.summary.free_fall_time_s : D.tff, n = D.P.length, top = D.top;
+  const onLedge = !D.front && !!(sc && sc.summary.ground_hit && sc.summary.ground_hit.ledge_m != null); // landed on a ledge: straight down onto it
   const Ltop = dist(top, D.start);
   let H, along = 0, up = 0, takenIn = 0, phase = 'ready', t = 0, tau = 0, force = 0, vy = 0, vb = 0, pieces = null;
   if (s <= 0) H = D.start.slice();
   else if (s < tff || !sc) {
     const ss = Math.min(s, tff), y = D.yh - 0.5 * G * ss * ss;
     // a climber who swings drifts out at the speed they left the wall with; on a slab they are eased under the last carabiner
-    H = [D.front ? top[0] : D.swing ? D.start[0] + (run ? run.set : curSet()).push * ss : Math.max(lerp(D.start[0], top[0], smooth(ss / tff)), y * D.tn + 0.14), y];
+    H = [D.front ? top[0] : D.swing ? D.start[0] + (run ? run.set : curSet()).push * ss : onLedge ? D.start[0] : Math.max(lerp(D.start[0], top[0], smooth(ss / tff)), faceAt(D.prof, y) + 0.14), y];
     phase = s < tff ? 'fall' : 'tight'; vy = -G * ss;
     if (sc) { // a belayer who is already moving when the rope comes tight: running out, or pushing off early
       const u = smooth(clamp((ss / tff - 0.35) / 0.65, 0, 1));
@@ -212,13 +327,13 @@ function stateAt(D, run, s) {
     const far = Math.max(Math.hypot(D.HG[i][0] - p[0], D.HG[i][1] - p[1]), Math.hypot(D.CL[i][0] - p[0], D.CL[i][1] - p[1]), 0.03);
     return add(p, v, Math.min(1, far / l)); // keep it on its sling while it swings
   });
-  if (phase === 'caught') H = [!D.front && sc.summary.climber_swings ? sample(sc, 'climber_out_m', t) : C[n - 1][0], H[1]];
+  if (phase === 'caught') H = [!D.front && sc.summary.climber_swings ? sample(sc, 'climber_out_m', t) : onLedge ? D.start[0] : C[n - 1][0], H[1]];
   // the rope's way up: through every carabiner, and over the rock wherever it lies on it
-  const path = [];
-  C.forEach((c, i) => { path.push(c); D.rocks.forEach((r) => { if (r.after === i) path.push(r.p); }); });
+  const path = [], pathS = []; // and how far along the wall each of them is, for laying the drawn rope over the corners
+  C.forEach((c, i) => { path.push(c); pathS.push(S.geo.draws[i]); D.rocks.forEach((r) => { if (r.after === i) { path.push(r.p); pathS.push(D.prof.S[r.j]); } }); });
   // a belayer who has jumped off a drop has the ground that far below their stance
   const floorY = sc && sc.summary.ledge_m > 0 && up < -0.3 ? -sc.summary.ledge_m : 0;
-  return { H, B, C, path, bolts, loop, spare, phase, t, tau, force, along, up, vy, vb, tff, s, floorY, pieces };
+  return { H, B, C, path, pathS, bolts, loop, spare, phase, t, tau, force, along, up, vy, vb, tff, s, floorY, pieces };
 }
 
 /* ---------- figures: two-bone limbs so hands and feet land where they should ---------- */
@@ -243,12 +358,12 @@ function mixRig(a, b, u) {
   return o;
 }
 function climberRig(D, st) {
-  const H = st.H, s = st.s, face = (dd) => [D.onWall[0] + D.u[0] * dd + D.faceOff + 0.02, D.onWall[1] + D.u[1] * dd];
+  const H = st.H, s = st.s, face = (dd) => { const f = at(D.prof, D.sc + dd); return add(f.p, f.n, 0.03); }, th = rad(clamp(D.cf.ang, -80, 90));
   const wob = s < 0 ? Math.sin(clamp(s + 0.4, 0, 0.4) / 0.4 * Math.PI) : 0; // a slip just before letting go
   const climb = D.front // seen from behind, spread on the wall
     ? rig(D.start, 0.05 + wob * 0.08, -wob * 0.15, [add(D.start, [-0.36, 0.9 - wob * 0.02]), mixp(add(D.start, [0.4, 0.74]), add(D.start, [0.52, 0.36]), wob)],
       [add(D.start, [-0.34, -0.74]), mixp(add(D.start, [0.36, -0.5]), add(D.start, [0.24, -0.82]), wob * 0.6)], [1, -1, -1, 1])
-    : rig(D.start, D.th * 0.6 - 0.1 + wob * 0.1, -0.1 - wob * 0.2,
+    : rig(D.start, th * 0.6 - 0.1 + smooth((th - 0.3) / 1.0) * (th * 0.35 + 0.1) + wob * 0.1, -0.1 - wob * 0.2, // upright on a wall, flat under a roof
       [face(0.98 - wob * 0.02), mixp(face(0.68), add(D.start, [0.3, 0.42]), wob)], [face(-0.62), mixp(face(-0.24), add(D.start, [-0.05, -0.55]), wob * 0.6)], [1, 1, -1, -1]);
   if (st.phase === 'ready') return climb;
   const sf = Math.min(s, st.tff), u = sf / st.tff, w = Math.sin(sf * 17), w2 = Math.cos(sf * 13);
@@ -330,15 +445,21 @@ function loopCtrl(B, C1, slack) {
   for (let i = 0; i < 16; i++) { const m = (lo + hi) / 2, c = make(m); if (bezLen(B, c[0], c[1], C1) < want) lo = m; else hi = m; }
   return make((lo + hi) / 2);
 }
+/* The rope as drawn, climber to belayer: straight from the climber to the last carabiner. Before the rope is loaded the
+   rope below is laid over the corners it would cut through (the same search as for the model), so that it never runs
+   through the rock; once caught it runs as the model has it, piece by piece. */
 function ropePath(D, st) {
-  const n = st.C.length, top = st.C[n - 1];
+  const wrapOn = !D.front && st.phase !== 'caught', over = (a, sa, b, sb) => (wrapOn ? ropeOver(D.prof, [a[0], a[1], 0], sa, [b[0], b[1], 0], sb) : []);
+  const n = st.path.length, top = st.path[n - 1];
   let d = 'M' + pt(st.H);
   if (st.spare > 0.03) {
     const c = dist(st.H, top), sag = Math.sqrt(3 * Math.max(c, 0.3) * st.spare / 8) * 1.5, mid = mixp(st.H, top, 0.5);
     d += 'Q' + pt([mid[0] + sag * 0.75 + 0.1, mid[1] - sag * 0.55]) + ' ' + pt(top);
   } else d += 'L' + pt(top);
-  for (let i = st.path.length - 2; i >= 0; i--) d += 'L' + pt(st.path[i]);
-  const lc = loopCtrl(st.B, st.C[0], st.loop);
+  for (let i = n - 2; i >= 0; i--) { over(st.path[i + 1], st.pathS[i + 1], st.path[i], st.pathS[i]).forEach((c) => { d += 'L' + pt(c.p3); }); d += 'L' + pt(st.path[i]); }
+  const low = over(st.C[0], st.pathS[0], st.B, 0); // a roof low over the belayer: the rope goes round its edge, with no loop
+  low.forEach((c) => { d += 'L' + pt(c.p3); });
+  const lc = low.length ? null : loopCtrl(st.B, st.C[0], st.loop);
   d += lc ? 'C' + pt(lc[1]) + ' ' + pt(lc[0]) + ' ' + pt(st.B) : 'L' + pt(st.B);
   return { d, lc };
 }
@@ -383,12 +504,13 @@ function rubSVG(D) {
   D.rocks.forEach((r) => { const c = P2(r.p), q = Math.max(5.5, k * 0.13); h += `<g class="rub"><circle cx="${n1(c[0])}" cy="${n1(c[1])}" r="${n1(q)}" fill="#ff8a1f" stroke="#171a4a" stroke-width="2"/><path d="M${n1(c[0] - q * 0.45)} ${n1(c[1] - q * 0.45)}l${n1(q * 0.9)} ${n1(q * 0.9)}M${n1(c[0] - q * 0.45)} ${n1(c[1] + q * 0.45)}l${n1(q * 0.9)} ${n1(-q * 0.9)}" stroke="#171a4a" stroke-width="1.6" stroke-linecap="round"/></g>`; });
   return h;
 }
-function hardwareSVG(D, st, hideRings) {
-  const k = cam.k; let h = '';
+/* quickdraws: sling, bolt, carabiner; drawn small while the wall is being shaped (q), the dragged one's sling white */
+function hardwareSVG(D, st, hideRings, q, hot) {
+  const k = cam.k; let h = ''; q = q || 1;
   st.C.forEach((c, i) => {
     const b = P2(st.bolts[i]), cc = P2(c);
-    h += `<path d="M${n1(b[0])} ${n1(b[1])}L${n1(cc[0])} ${n1(cc[1])}" stroke="#171a4a" stroke-width="${n1(Math.max(5, k * 0.13))}" stroke-linecap="round"/><path d="M${n1(b[0])} ${n1(b[1])}L${n1(cc[0])} ${n1(cc[1])}" stroke="#ffd23f" stroke-width="${n1(Math.max(2.4, k * 0.07))}" stroke-linecap="round"/><circle cx="${n1(b[0])}" cy="${n1(b[1])}" r="${n1(Math.max(3, k * 0.075))}" fill="#dfe5ff" stroke="#171a4a" stroke-width="2"/>`;
-    if (!hideRings) h += `<circle cx="${n1(cc[0])}" cy="${n1(cc[1])}" r="${n1(Math.max(4.5, k * 0.11))}" fill="#fff" stroke="#171a4a" stroke-width="${n1(Math.max(2.4, k * 0.06))}"/>`;
+    h += `<path d="M${n1(b[0])} ${n1(b[1])}L${n1(cc[0])} ${n1(cc[1])}" stroke="#171a4a" stroke-width="${n1(q * Math.max(5, k * 0.13))}" stroke-linecap="round"/><path d="M${n1(b[0])} ${n1(b[1])}L${n1(cc[0])} ${n1(cc[1])}" stroke="${hot === i ? '#fff' : '#ffd23f'}" stroke-width="${n1(q * Math.max(2.4, k * 0.07))}" stroke-linecap="round"/><circle cx="${n1(b[0])}" cy="${n1(b[1])}" r="${n1(q * Math.max(3, k * 0.075))}" fill="#dfe5ff" stroke="#171a4a" stroke-width="${q < 1 ? 1.4 : 2}"/>`;
+    if (!hideRings) h += `<circle cx="${n1(cc[0])}" cy="${n1(cc[1])}" r="${n1(q * Math.max(4.5, k * 0.11))}" fill="#fff" stroke="#171a4a" stroke-width="${n1(q * Math.max(2.4, k * 0.06))}"/>`;
   });
   return h;
 }
@@ -403,10 +525,10 @@ function actorSVG(D, run, s, o) {
   const lc = loopCtrl(st.B, st.C[0], st.loop), ropeTo = lc ? lc[0] : st.C[0];
   const br = belayerRig(D, st, lc ? add(st.B, [-0.25, 0.5]) : ropeTo), cr = climberRig(D, st);
   let h = '';
-  if (!o.ghost) h += hardwareSVG(D, st, o.hideRings);
+  if (!o.ghost) h += hardwareSVG(D, st, o.hideRings, o.small, o.hot);
   h += tailSVG(D, st, br, col, o.ghost) + ropeSVG(D, st, col, o.ghost);
   if (!o.ghost) h += rubSVG(D);
-  if (!o.ghost && !o.hideRings) st.C.forEach((c) => { const cc = P2(c); h += `<path d="M${n1(cc[0] - cam.k * 0.11)} ${n1(cc[1])}a${n1(cam.k * 0.11)} ${n1(cam.k * 0.11)} 0 0 0 ${n1(cam.k * 0.22)} 0" fill="none" stroke="#171a4a" stroke-width="${n1(Math.max(2.4, cam.k * 0.06))}" stroke-linecap="round"/>`; });
+  if (!o.ghost && !o.hideRings) { const q = o.small || 1; st.C.forEach((c) => { const cc = P2(c), r = q * cam.k * 0.11; h += `<path d="M${n1(cc[0] - r)} ${n1(cc[1])}a${n1(r)} ${n1(r)} 0 0 0 ${n1(2 * r)} 0" fill="none" stroke="#171a4a" stroke-width="${n1(q * Math.max(2.4, cam.k * 0.06))}" stroke-linecap="round"/>`; }); }
   h += figSVG(br, col, { ghost: o.ghost }) + figSVG(cr, col, { ghost: o.ghost, helmet: true });
   return { h, st, cr, br };
 }
@@ -420,9 +542,9 @@ function fallDims(D, st) {
   const k = cam.k, n = D.P.length;
   let h = '', lab = '';
   // climber height above the last quickdraw
-  const xc = D.front ? WALL_HALF + 0.3 : D.start[0] + 0.85;
+  const xc = D.start[0] + Math.max(0.85, 30 / k); // through the climber's grip
   h += dimV(xc, D.P[n - 1][1], D.yh, '#171a4a') + `<path d="M${pt(st.bolts[n - 1])}H${n1(X(xc))}" stroke="#171a4a" stroke-width="1.5" stroke-dasharray="1 5" stroke-linecap="round" opacity=".6"/>`;
-  lab += pill(X(xc) + 20, Y((D.P[n - 1][1] + D.yh) / 2), f1(S.geo.above) + ' m above the bolt', { anchor: 'start', bg: drag && drag.kind === 'climber' ? '#ffd23f' : '#fff' });
+  if (D.cl) lab += pill(D.cl.ax, D.cl.y, D.cl.t, { anchor: D.cl.anchor, bg: drag && drag.kind === 'climber' ? '#ffd23f' : '#fff', minX: SCALE_W + 4 });
   // free fall and what is left to the ground
   const xf = D.front ? WALL_HALF + 0.75 : D.top[0] + 1.25, hit = D.tightY <= HARNESS_M, ty = Math.max(D.tightY, HARNESS_M);
   const gr = rig([D.top[0], ty], 0.3, -0.08, [[D.top[0] + 0.01, ty + 0.62], [D.top[0], ty + 0.46]], [[D.top[0] - 0.6, ty - 0.3], [D.top[0] - 0.5, ty - 0.54]], [1, 1, -1, -1]);
@@ -437,27 +559,28 @@ function fallDims(D, st) {
   }
   return { h, lab };
 }
+/* right of the climber's grip, or left of the climber where the picture has no room */
+const climbKnob = (D) => [X(D.start[0]) + Math.max(0.85 * cam.k, 30), Y(D.start[1])];
+function climberLabel(D) {
+  const k = cam.k, t = f1(S.geo.above) + ' m above the bolt', w = tw(t) + 16, x0 = climbKnob(D)[0] + 20, fits = x0 + w + 4 < cam.W - 4;
+  const ax = fits ? x0 : X(D.start[0]) - 0.5 * k - 12, y = Y(D.start[1]) + (fits ? 0 : -Math.max(18, 0.9 * k));
+  const xl = fits ? ax : Math.max(SCALE_W + 4, ax - w);
+  return { t, ax, y, anchor: fits ? 'start' : 'end', x0: xl, x1: xl + w };
+}
 function buildLive(D) {
-  const k = cam.k, run = baseRun();
-  const act = actorSVG(D, run, -1, { color: run.color });
-  const st = act.st, n = D.P.length;
+  const run = baseRun(), hot = drag && drag.kind === 'draw' && !drag.detached ? drag.i : -1;
+  const act = actorSVG(D, run, -1, { color: run.color, small: S.tool === 'wall' ? 0.6 : 1, hot });
+  const st = act.st;
   let h = '', lab = '';
-  // gaps between quickdraws, on the wall side
-  const inn = [-D.n[0], -D.n[1]];
-  for (let i = 0; i < n; i++) {
-    const a = i ? D.P[i - 1] : [D.faceOff, 0], b = D.P[i], m = add(mixp(a, b, 0.5), inn, 0.95), a2 = add(a, inn, 0.42), b2 = add(b, inn, 0.42);
-    const hot = drag && drag.kind === 'draw' && (drag.i === i || drag.i === i - 1);
-    h += `<path d="M${pt(add(a2, D.u, 0.08))}L${pt(add(b2, D.u, -0.08))}" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity="${hot ? 1 : 0.55}"/>`;
-    if (D.gaps[i] * k > 46) lab += pill(X(m[0]), Y(m[1]), f1(D.gaps[i]) + ' m', { bg: hot ? '#ffd23f' : 'rgba(16,28,156,.6)', fg: hot ? '#171a4a' : '#fff' });
-  }
-  // rope turn at the first quickdraw
-  if (D.turns[0] >= 1) { const p = add(st.C[0], D.n, 0.62); lab += pill(X(p[0]) + 6, Y(p[1]) - 4, 'rope turns ' + Math.round(D.turns[0]) + '° under load', { anchor: 'start' }); }
-  D.rocks.forEach((r) => { lab += pill(X(r.p[0]) + 16, Y(r.p[1]), 'rope on rock, turns ' + Math.round(r.turn) + '°', { anchor: 'start', bg: '#ff8a1f', fg: '#171a4a' }); });
+  // rope turn at the first quickdraw, and where the rope turns most on the rock
+  if (D.turns[0] >= 1) { const p = add(st.C[0], [1, 0], 0.62); lab += pill(X(p[0]) + 6, Y(p[1]) - 4, 'rope turns ' + Math.round(D.turns[0]) + '° under load', { anchor: 'start' }); }
+  const big = D.rocks.reduce((a, r) => (!a || r.turn > a.turn ? r : a), null);
+  if (big && big.turn >= 3) lab += pill(X(big.p[0]) + 16, Y(big.p[1]) + 2, 'rope on rock, turns ' + Math.round(big.turn) + '°', { anchor: 'start', bg: '#ff8a1f', fg: '#171a4a' });
   const fd = fallDims(D, st); h += fd.h; lab += fd.lab;
   // belayer distance and slack
-  const by = cam.gy + cam.k * 0.36 + 16;
-  h += `<path d="M${n1(X(D.faceOff))} ${n1(by - 5)}v10M${n1(X(D.faceOff))} ${n1(by)}H${n1(X(D.belay[0]))}M${n1(X(D.belay[0]))} ${n1(by - 5)}v10" stroke="#fff" stroke-width="2" stroke-linecap="round" fill="none" opacity=".8"/>`;
-  lab += pill(X(D.belay[0]) + 22, by, f1(D.belay[0]) + ' m from the wall', { anchor: 'start', bg: drag && drag.kind === 'belayer' ? '#ffd23f' : '#3c3f67', fg: drag && drag.kind === 'belayer' ? '#171a4a' : '#fff' });
+  const by = cam.gy + cam.k * 0.36 + 16, fx = D.prof.foot[0];
+  h += `<path d="M${n1(X(fx))} ${n1(by - 5)}v10M${n1(X(fx))} ${n1(by)}H${n1(X(D.belay[0]))}M${n1(X(D.belay[0]))} ${n1(by - 5)}v10" stroke="#fff" stroke-width="2" stroke-linecap="round" fill="none" opacity=".8"/>`;
+  lab += pill(X(D.belay[0]) + 22, by, f1(D.belay[0] - fx) + ' m from the wall', { anchor: 'start', bg: drag && drag.kind === 'belayer' ? '#ffd23f' : '#3c3f67', fg: drag && drag.kind === 'belayer' ? '#171a4a' : '#fff' });
   const low = loopLow(st);
   lab += pill(X(Math.max(low[0], D.belay[0]) + 0.75) + 8, Y(Math.max(low[1], 0.25)) - 2, f1(D.slack) + ' m slack', { anchor: 'start', bg: drag && drag.kind === 'slack' ? '#ffd23f' : '#fff' });
   lLive.innerHTML = h + act.h + lab;
@@ -466,18 +589,17 @@ function buildLive(D) {
 
 /* ---------- build mode with the wall facing you: how far sideways, and how much the rope turns ---------- */
 function buildLiveFront(D) {
-  const k = cam.k, run = baseRun(), act = actorSVG(D, run, -1, { color: run.color });
+  const run = baseRun(), hot = drag && drag.kind === 'draw' && !drag.detached ? drag.i : -1, act = actorSVG(D, run, -1, { color: run.color, hot });
   const st = act.st, n = D.P.length;
   let h = '', lab = '';
   for (let i = 0; i < n; i++) {
-    const z = S.geo.side[i], hot = drag && drag.kind === 'draw' && drag.i === i && !drag.detached, t = Math.round(D.turns[i]), parts = [];
+    const z = sideOf(i), on = hot === i, t = Math.round(D.turns[i]), parts = [];
     if (Math.abs(z) >= 0.05) parts.push(f1(Math.abs(z)) + ' m ' + (z > 0 ? 'right' : 'left'));
-    if (Math.abs(S.geo.out[i]) >= 0.025) parts.push(outText(S.geo.out[i]));
-    if (S.geo.len[i] != null) parts.push(Math.round(S.geo.len[i] * 100) + ' cm long');
+    if (lenOf(i) != null) parts.push(Math.round(lenOf(i) * 100) + ' cm long');
     if (i < n - 1 && t >= 1) parts.push('rope turns ' + t + '°');
-    if (!parts.length && !hot) continue;
-    const out = z > 0 || (z === 0 && D.belay[0] <= 0) ? 1 : -1;
-    lab += pill(X(st.C[i][0]) + out * 20, Y(st.C[i][1]), parts.join(', ') || 'in line', { anchor: out > 0 ? 'start' : 'end', bg: hot ? '#ffd23f' : 'rgba(16,28,156,.6)', fg: hot ? '#171a4a' : '#fff' });
+    if (!parts.length && !on) continue;
+    const out = z >= 0 ? 1 : -1;
+    lab += pill(X(st.C[i][0]) + out * 20, Y(st.C[i][1]), parts.join(', ') || 'in the middle', { anchor: out > 0 ? 'start' : 'end', bg: on ? '#ffd23f' : 'rgba(16,28,156,.6)', fg: on ? '#171a4a' : '#fff' });
   }
   const fd = fallDims(D, st); h += fd.h; lab += fd.lab;
   const by = cam.gy + cam.k * 0.36 + 16, bz = S.geo.belayZ, hotB = drag && drag.kind === 'belayer';
@@ -550,6 +672,6 @@ function watchLive(D0) {
     if (bh && st.t >= bh.t_s) ov += burst(P2(st.B), k, lvl(bh.level).bg) + pill(X(st.B[0]) + 40, Y(st.B[1]) - 30, 'hits the first quickdraw at ' + kmh(bh.speed_m_s) + ' km/h', { anchor: 'start', ...lvl(bh.level) });
   }
   const gh = sm.ground_hit;
-  if (gh && S.s >= sm.free_fall_time_s + Math.max(0, gh.t_s) - 1e-6) ov += burst([X(st.H[0]), Y(0.1)], k) + pill(X(st.H[0]) + 46, Y(1.9), 'hits the ground at ' + kmh(gh.speed_m_s) + ' km/h', { anchor: 'start', bg: '#dc3c3d', fg: '#fff' });
+  if (gh && S.s >= sm.free_fall_time_s + Math.max(0, gh.t_s) - 1e-6) { const gl = gh.ledge_m || 0; ov += burst([X(st.H[0]), Y(gl + 0.1)], k) + pill(X(st.H[0]) + 46, Y(gl + 1.9), (gh.ledge_m != null ? 'lands on a ledge at ' : 'hits the ground at ') + kmh(gh.speed_m_s) + ' km/h', { anchor: 'start', bg: '#dc3c3d', fg: '#fff' }); }
   lLive.innerHTML = h + a.h + ov;
 }

@@ -28,6 +28,14 @@ api.loadModel().then(() => {
   console.log('--- belayer position');
   for (const bx of [0.8, 1.5, 3, 5]) show('belayer out ' + bx, { ...base, ...wall(10, std, null, bx) });
   show('belayer 2.5 m to the side', { ...base, ...wall(10, std, null, 1.5, 2.5) });
+  for (const bx of [10, 20, 30]) show('belayer out ' + bx + ' (simulated to the end of the slide)', { ...base, ...wall(10, std, null, bx) });
+  console.log('--- kinked walls (outline foot to top; quickdraws along it)');
+  const kinked = (ctrl, ds, extra) => { const at = (s) => { for (let i = 0; i + 1 < ctrl.length; i++) { const a = ctrl[i], b = ctrl[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (s <= l || i + 2 === ctrl.length) return [a[0] + (b[0] - a[0]) * s / l, a[1] + (b[1] - a[1]) * s / l, 0]; s -= l; } }; return { wall: ctrl, belay: [1.5, 1, 0], draws: ds.map(at), ...extra }; };
+  const roof = [[0, 0], [4.29, 16], [6.29, 16], [7.87, 25]];
+  show('roof 2 m at 16 m, climber on the headwall', { ...base, ...kinked(roof, [3.3, 5.3, 7.3, 9.3, 11.3, 13.3, 15.3, 17.3, 19.3, 21.3]) });
+  show('roof, last quickdraw under it, 3 m above', { ...base, ...kinked(roof, [3.3, 5.3, 7.3, 9.3, 11.3, 13.3, 15.3]), above: 3 });
+  show('ledge 2 m at 8 m under the climber', { ...base, ...kinked([[0, 0], [0, 8], [-2, 8], [-2, 25]], [3.3, 5.3, 7.3]), above: 4 });
+  show('slab 20 deg then vertical', { ...base, ...kinked([[0, 0], [-3.28, 9], [-3.28, 25]], [3.3, 5.3, 7.3, 9.3, 11.3, 13.3]) });
   console.log('--- edges of the drawing');
   show('first bolt at 1.0 m, 45 deg (below belay)', { ...base, ...wall(45, [1.0, 3, 5, 7], null, 1.5), above: 1 });
   show('first bolt at 1.0 m, vertical', { ...base, ...wall(0, [1.0, 3, 5, 7], null, 1.5), above: 1 });
