@@ -739,8 +739,9 @@ const TENSION_STEP: f64 = 10.0;
 const TABLE: usize = 1200;
 
 impl Friction {
-    fn new(fall: &LeadFall) -> Friction {
-        // The tables reach as far as the roughest thing the rope runs over.
+    fn new(fall: &LeadFall, bends: usize) -> Friction {
+        // The tables reach as far as the roughest thing the rope runs over,
+        // `bends` times at one point.
         let q = fall.friction_load_exponent;
         let mu = (0..fall.draws.len())
             .map(|i| fall.friction_at(i))
@@ -748,7 +749,11 @@ impl Friction {
         let plain = q == 0.0 || mu == 0.0;
         let tension = |i: usize| TENSION_FLOOR + i as f64 * TENSION_STEP;
         // The most friction a full turn can amount to, at the floor.
-        let x_step = (q * mu * std::f64::consts::PI * (REFERENCE_TENSION / TENSION_FLOOR).powf(q))
+        let x_step = (q
+            * mu
+            * std::f64::consts::PI
+            * (REFERENCE_TENSION / TENSION_FLOOR).powf(q)
+            * bends as f64)
             .max(1e-9)
             / (TABLE - 1) as f64;
         Friction {
@@ -778,6 +783,162 @@ impl Friction {
         };
         let drop = read(&self.drop, (tension - TENSION_FLOOR) / TENSION_STEP);
         read(&self.build_up, self.per_step * mu * angle * drop)
+    }
+}
+
+/// Route points closer than this, in m, are one point to the rope.
+const MERGE_DISTANCE: f64 = 0.01;
+
+/// Quickdraws that have come to one point, as two long ones on bolts close
+/// together do: to the rope they are one point, whose turn is the sum of
+/// theirs. A span between them would be stiffer than the solver can settle.
+/// Under the friction law each bend raises the tension to the power `q` by
+/// `q μ θ` times the reference's, so one point with the summed `μ θ` holds
+/// exactly what the bends in a row do, whatever their coefficients.
+///
+/// Which quickdraws are one point is decided as the rope comes taut. The
+/// results are spread back over the quickdraws: each gets the tension on
+/// either side of its own bend, read off the summed friction between them.
+struct Merged {
+    /// The first quickdraw of each point, and one past the last; empty if
+    /// every quickdraw is a point of its own.
+    starts: Vec<usize>,
+    draws: usize,
+    /// The spans of the rope as the solver sees them, without the last.
+    lengths: Vec<f64>,
+    /// Per span of the route: tension, strain, and material.
+    tensions: Vec<f64>,
+    strains: Vec<f64>,
+    materials: Vec<f64>,
+}
+
+impl Merged {
+    /// From the span lengths of the route, belayer to last quickdraw.
+    fn new(spans: &[f64]) -> Merged {
+        let mut starts: Vec<usize> = (0..spans.len())
+            .filter(|&i| i == 0 || spans[i] >= MERGE_DISTANCE)
+            .collect();
+        if starts.len() == spans.len() {
+            starts.clear();
+        } else {
+            starts.push(spans.len());
+        }
+        let n = if starts.is_empty() {
+            0
+        } else {
+            spans.len() + 1
+        };
+        Merged {
+            lengths: Vec::with_capacity(starts.len()),
+            starts,
+            draws: spans.len(),
+            tensions: vec![0.0; n],
+            strains: vec![0.0; n],
+            materials: vec![0.0; n],
+        }
+    }
+
+    fn active(&self) -> bool {
+        !self.starts.is_empty()
+    }
+
+    /// Points the rope bends at.
+    fn points(&self) -> usize {
+        match self.starts.len() {
+            0 => self.draws,
+            n => n - 1,
+        }
+    }
+
+    /// The most quickdraws at one point.
+    fn most_bends(&self) -> usize {
+        self.starts
+            .windows(2)
+            .map(|w| w[1] - w[0])
+            .max()
+            .unwrap_or(1)
+    }
+
+    /// The solver's span lengths for the route's: the spans between the
+    /// quickdraws of a point are added to the span that leads to it.
+    fn lengths<'a>(&'a mut self, spans: &'a [f64]) -> &'a [f64] {
+        if !self.active() {
+            return spans;
+        }
+        self.lengths.clear();
+        for w in self.starts.windows(2) {
+            self.lengths.push(spans[w[0]..w[1]].iter().sum());
+        }
+        &self.lengths
+    }
+
+    /// The friction coefficient and the turn at point `k`.
+    fn bend(&self, k: usize, frictions: &[f64], angles: &[f64]) -> (f64, f64) {
+        if !self.active() {
+            return (frictions[k], angles[k]);
+        }
+        let (a, b) = (self.starts[k], self.starts[k + 1]);
+        if b - a == 1 {
+            return (frictions[a], angles[a]);
+        }
+        (1.0, (a..b).map(|i| frictions[i] * angles[i]).sum())
+    }
+
+    /// Spread what the solver has on its spans over the route's.
+    fn spread(&mut self, rope: &Spans, frictions: &[f64], angles: &[f64], spans: &[f64]) {
+        if !self.active() {
+            return;
+        }
+        let (t, e, m) = (rope.tensions(), rope.strains(), rope.materials());
+        for (j, w) in self.starts.windows(2).enumerate() {
+            let (a, b) = (w[0], w[1]);
+            let inner: f64 = spans[a + 1..b].iter().sum();
+            self.tensions[a] = t[j];
+            self.strains[a] = e[j];
+            self.materials[a] = (m[j] - inner).max(0.0);
+            let total: f64 = (a..b).map(|i| frictions[i] * angles[i]).sum();
+            let mut done = 0.0;
+            for i in a + 1..b {
+                done += frictions[i - 1] * angles[i - 1];
+                let f = if total > 0.0 { done / total } else { 0.5 };
+                self.tensions[i] = if t[j] > 0.0 && t[j + 1] > 0.0 {
+                    t[j] * (t[j + 1] / t[j]).powf(f)
+                } else {
+                    t[j] + (t[j + 1] - t[j]) * f
+                };
+                self.strains[i] = e[j];
+                self.materials[i] = spans[i];
+            }
+        }
+        let (last, points) = (self.tensions.len() - 1, t.len() - 1);
+        self.tensions[last] = t[points];
+        self.strains[last] = e[points];
+        self.materials[last] = m[points];
+    }
+
+    /// Tension, strain and material on each span of the route.
+    fn tensions<'a>(&'a self, rope: &'a Spans) -> &'a [f64] {
+        if self.active() {
+            &self.tensions
+        } else {
+            rope.tensions()
+        }
+    }
+
+    fn strains<'a>(&'a self, rope: &'a Spans) -> &'a [f64] {
+        if self.active() {
+            &self.strains
+        } else {
+            rope.strains()
+        }
+    }
+
+    fn materials<'a>(&'a self, rope: &'a Spans) -> &'a [f64] {
+        if self.active() {
+            &self.materials
+        } else {
+            rope.materials()
+        }
     }
 }
 
@@ -2121,16 +2282,33 @@ pub fn simulate(
     let last_span = route.last_material;
     let mut lengths = route.span_lengths.clone();
     lengths.push(last_span);
-    let first_span = lengths[0];
     let slip_force = fall.device_slip_force.unwrap_or(f64::INFINITY);
     let frictions: Vec<f64> = (0..draws).map(|i| fall.friction_at(i)).collect();
-    let ratios: Vec<f64> = route
-        .turn_angles
-        .iter()
-        .zip(&frictions)
-        .map(|(&angle, &mu)| fall.capstan_ratio_for(mu, angle, 0.0))
-        .collect();
-    let mut rope = Spans::new(&fall.rope, &lengths, &ratios, slip_force);
+    // Quickdraws at one point are one point to the rope.
+    let mut merged = Merged::new(&route.span_lengths);
+    let points = merged.points();
+    let (solver_lengths, ratios): (Vec<f64>, Vec<f64>) = if merged.active() {
+        let mut solver = merged.lengths(&route.span_lengths).to_vec();
+        solver.push(last_span);
+        let ratios = (0..points)
+            .map(|k| {
+                let (mu, angle) = merged.bend(k, &frictions, &route.turn_angles);
+                fall.capstan_ratio_for(mu, angle, 0.0)
+            })
+            .collect();
+        (solver, ratios)
+    } else {
+        let ratios = route
+            .turn_angles
+            .iter()
+            .zip(&frictions)
+            .map(|(&angle, &mu)| fall.capstan_ratio_for(mu, angle, 0.0))
+            .collect();
+        (lengths.clone(), ratios)
+    };
+    let first_span = solver_lengths[0];
+    let mut rope = Spans::new(&fall.rope, &solver_lengths, &ratios, slip_force);
+    merged.spread(&rope, &frictions, &route.turn_angles, &route.span_lengths);
     let give = |body: Body| (body.stiffness, body.damping);
     rope.set_bodies(
         fall.belayer_mass.and(fall.belayer_body).map(give),
@@ -2307,10 +2485,10 @@ pub fn simulate(
                   height: f64,
                   speed: f64,
                   rope: &Spans,
+                  tensions: &[f64],
                   belayer: &BelayerBody,
                   cosines: &[f64],
                   out: f64| {
-        let tensions = rope.tensions();
         Sample {
             climber_out: out,
             t,
@@ -2352,11 +2530,13 @@ pub fn simulate(
             out.lowest_height,
             hit.speed,
             &rope,
+            merged.tensions(&rope),
             &belayer,
             &route.turn_cosines,
             route.carabiners.last().map_or(route.belay[0], |c| c[0]),
         ));
-        out.span_tension_samples.extend_from_slice(rope.tensions());
+        out.span_tension_samples
+            .extend_from_slice(merged.tensions(&rope));
         return Ok(out);
     }
     if start_height - free_fall <= floor {
@@ -2377,11 +2557,13 @@ pub fn simulate(
             out.lowest_height,
             landing_speed,
             &rope,
+            merged.tensions(&rope),
             &belayer,
             &route.turn_cosines,
             route.carabiners.last().map_or(route.belay[0], |c| c[0]),
         ));
-        out.span_tension_samples.extend_from_slice(rope.tensions());
+        out.span_tension_samples
+            .extend_from_slice(merged.tensions(&rope));
         return Ok(out);
     }
     if !swings {
@@ -2392,14 +2574,16 @@ pub fn simulate(
         height,
         speed,
         &rope,
+        merged.tensions(&rope),
         &belayer,
         &route.turn_cosines,
         out_there,
     ));
-    out.span_tension_samples.extend_from_slice(rope.tensions());
+    out.span_tension_samples
+        .extend_from_slice(merged.tensions(&rope));
 
     let mut belayer_was = (belayer.along, belayer.up);
-    let friction = Friction::new(fall);
+    let friction = Friction::new(fall, merged.most_bends());
     // Largest squared load on each quickdraw; the root is taken at the end.
     let mut peak_loads_squared = vec![0.0_f64; draws];
     let mut lowest_height = height;
@@ -2429,10 +2613,10 @@ pub fn simulate(
         // A climber who swings is pulled along the rope, toward the last
         // carabiner; one who does not, straight up.
         let (mut climber_accel, mut accel_out) =
-            (fall.g - rope.tensions()[draws] * inv_climber_mass, 0.0);
+            (fall.g - rope.tensions()[points] * inv_climber_mass, 0.0);
         if swings {
             let top = route.carabiners[draws - 1];
-            let pull = rope.tensions()[draws] * inv_climber_mass / below;
+            let pull = rope.tensions()[points] * inv_climber_mass / below;
             climber_accel = fall.g - pull * (top[1] - height);
             accel_out = -pull * (out_there - top[0]);
             out_there += speed_out * dt + 0.5 * accel_out * dt * dt;
@@ -2471,7 +2655,8 @@ pub fn simulate(
             ];
             route.follow(position);
             route.measure(position);
-            for (i, &length) in route.span_lengths.iter().enumerate().skip(1) {
+            let spans = merged.lengths(&route.span_lengths);
+            for (i, &length) in spans.iter().enumerate().skip(1) {
                 rope.set_length(i, length);
             }
             (belayer.reach, belayer.rise) = route.first_carabiner();
@@ -2488,18 +2673,16 @@ pub fn simulate(
         if draws > 0 && (moved || friction_follows_load || swings) {
             // What each quickdraw can hold follows the angle there and the
             // load on the rope.
-            for k in 0..draws {
+            for k in 0..points {
                 let tensions = rope.tensions();
                 let slacker = tensions[k].min(tensions[k + 1]);
-                rope.set_ratio(
-                    k + 1,
-                    friction.ratio(frictions[k], route.turn_angles[k], slacker),
-                );
+                let (mu, angle) = merged.bend(k, &frictions, &route.turn_angles);
+                rope.set_ratio(k + 1, friction.ratio(mu, angle, slacker));
             }
         }
         let to_first_draw = match draws {
             0 => 0.0,
-            _ if fall.belayer_mass.is_some() => route.span_lengths[0],
+            _ if fall.belayer_mass.is_some() => merged.lengths(&route.span_lengths)[0],
             _ => first_span,
         };
 
@@ -2510,7 +2693,8 @@ pub fn simulate(
         // masses like any other, but it is no evidence of a peak.
         let settled = rope.stats().unsettled_steps == unsettled_before;
 
-        let tensions = rope.tensions();
+        merged.spread(&rope, &frictions, &route.turn_angles, &route.span_lengths);
+        let tensions = merged.tensions(&rope);
         let (climber_force, belayer_force) = (tensions[draws], tensions[0]);
         if swings {
             let top = route.carabiners[draws - 1];
@@ -2567,8 +2751,10 @@ pub fn simulate(
                 out.peak_climber_force = climber_force;
                 out.t_peak = t;
                 out.span_tensions_at_peak.copy_from_slice(tensions);
-                out.span_strains_at_peak.copy_from_slice(rope.strains());
-                out.span_materials_at_peak.copy_from_slice(rope.materials());
+                out.span_strains_at_peak
+                    .copy_from_slice(merged.strains(&rope));
+                out.span_materials_at_peak
+                    .copy_from_slice(merged.materials(&rope));
             }
             out.peak_belayer_force = out.peak_belayer_force.max(belayer_force);
             for (k, peak) in peak_loads_squared.iter_mut().enumerate() {
@@ -2605,11 +2791,13 @@ pub fn simulate(
                 height,
                 speed,
                 &rope,
+                merged.tensions(&rope),
                 &belayer,
                 &route.turn_cosines,
                 out_there,
             ));
-            out.span_tension_samples.extend_from_slice(rope.tensions());
+            out.span_tension_samples
+                .extend_from_slice(merged.tensions(&rope));
         }
         if landed {
             break;
@@ -2624,7 +2812,8 @@ pub fn simulate(
     out.belayer_ran_in = belayer.ran_in;
     out.belayer_hit_wall = belayer.hit_wall;
     out.device_slip = rope.paid_out();
-    out.span_materials_at_end.copy_from_slice(rope.materials());
+    out.span_materials_at_end
+        .copy_from_slice(merged.materials(&rope));
     out.solver = rope.stats();
     out.followed_slide = following;
     Ok(out)
@@ -3567,7 +3756,7 @@ mod tests {
     #[test]
     fn the_quick_friction_arithmetic_matches_the_exact_one() {
         let fall = LeadFall::example();
-        let quick = Friction::new(&fall);
+        let quick = Friction::new(&fall, 1);
         let mut random = Random(0x1234_5678_9ABC_DEF1);
         for _ in 0..2000 {
             let (angle, tension) = (random.between(0.0, PI), random.between(0.0, 15_000.0));
@@ -4449,22 +4638,52 @@ mod tests {
         for s in &o.samples {
             assert!(s.belayer_up >= floor - 1e-9, "{} at {}", s.belayer_up, s.t);
             let at = [27.3 - s.belayer_along, 1.0 + s.belayer_up];
-            assert!(face.nearest(at).is_none_or(|near| near.gap > 0.0), "{at:?} at {}", s.t);
+            assert!(
+                face.nearest(at).is_none_or(|near| near.gap > 0.0),
+                "{at:?} at {}",
+                s.t
+            );
         }
+    }
+
+    #[test]
+    fn quickdraws_that_come_to_one_point_are_one_point_to_the_rope() {
+        // Two long quickdraws on bolts close together settle at one point.
+        let fall = LeadFall {
+            belay: Point::new(3.0, 1.0),
+            draws: vec![
+                Point::new(0.0, 2.0),
+                Point::new(0.0, 2.6),
+                Point::new(0.0, 10.0),
+            ],
+            draw_length: 1.2,
+            climber_body: Some(Body::person()),
+            belayer_body: Some(Body::person()),
+            ..LeadFall::example()
+        };
+        let o = simulate(&fall, 1e-4, 2.5, 100).unwrap();
+        assert_eq!(o.solver.unsettled_steps, 0);
+        assert!(o.peak_climber_force > 3000.0, "{}", o.peak_climber_force);
+        // One row per quickdraw, each with its share of the load.
+        assert_eq!(o.peak_draw_loads.len(), 3);
+        assert!(o.peak_draw_loads.iter().all(|&load| load > 0.0));
+        assert_eq!(o.span_tension_samples.len(), o.samples.len() * 4);
     }
 
     #[test]
     fn a_fall_still_going_on_is_followed_past_its_lowest_point() {
         // Cut mid-catch, a followed fall goes on until the climber has come
         // through their lowest point and both bodies have all but stopped.
-        let fall = |follow: bool| LeadFall {
-            belayer_mass: Some(58.0),
-            climber_body: Some(Body::person()),
-            belayer_body: Some(Body::person()),
-            follow_slide: follow,
-            ..LeadFall::example()
-        }
-        .with_catch(Catch::Soft);
+        let fall = |follow: bool| {
+            LeadFall {
+                belayer_mass: Some(58.0),
+                climber_body: Some(Body::person()),
+                belayer_body: Some(Body::person()),
+                follow_slide: follow,
+                ..LeadFall::example()
+            }
+            .with_catch(Catch::Soft)
+        };
         let (cut, followed, whole) = (
             simulate(&fall(false), DT, 0.3, 100).unwrap(),
             simulate(&fall(true), DT, 0.3, 100).unwrap(),
