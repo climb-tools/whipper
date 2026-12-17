@@ -30,7 +30,7 @@ fn main() {
     let (mut skipped, mut unsettled_cases, mut unsettled, mut steps, mut iterations) =
         (0, 0, 0u64, 0u64, 0u64);
     let (mut slack_cases, mut limit_cases) = (0, 0);
-    let (mut second, mut third) = (0u64, 0u64);
+    let (mut second, mut relaxed, mut third) = (0u64, 0u64, 0u64);
     let start = Instant::now();
 
     for case in 0..cases {
@@ -98,6 +98,7 @@ fn main() {
         iterations += o.solver.iterations;
         unsettled += o.solver.unsettled_steps;
         second += o.solver.second_attempts;
+        relaxed += o.solver.relaxed_steps;
         third += o.solver.third_attempts;
         unsettled_cases += (o.solver.unsettled_steps > 0) as u32;
         slack_cases += (o.time_slack > 0.0) as u32;
@@ -118,8 +119,9 @@ fn main() {
     println!("  falls with slack rope after the catch  {slack_cases}");
     println!("  falls with belayer pulled to the limit {limit_cases}");
     println!(
-        "  steps solved at the second attempt {}, at the third {}",
-        second - third,
+        "  steps solved at the second attempt {}, by the fallback {}, with friction both ways {}",
+        second - relaxed - third,
+        relaxed,
         third - unsettled
     );
     println!("  unsettled steps       {unsettled} of {steps}, in {unsettled_cases} falls");

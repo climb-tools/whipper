@@ -131,7 +131,12 @@ directions, which gives the same first peak and a second one up to a third too h
 
 Each time step moves the two masses and then solves for the rope that slid through
 every contact. That is a small system with one unknown per quickdraw, solved by
-Newton's method with a tridiagonal matrix. `src/spans.rs` explains it in full.
+Newton's method with a tridiagonal matrix. A span's tension has three pieces, slack,
+contracting and stretching, whose slopes differ a thousandfold where they meet; once a
+Newton step makes things worse, each step stops just past the first such corner it
+reaches, so Newton's method cannot jump back and forth over it. If that fails, a slow
+but sure fallback settles one contact at a time by bisection and sweeps until all hold
+(nonlinear Gauss–Seidel). `src/spans.rs` explains it in full.
 
 ## Checks
 
@@ -278,9 +283,10 @@ parts in a million. Nothing is allocated inside the time loop.
   hang as if the climber were straight below it (a few centimetres off at most).
 - A quickdraw is taken to point along the bisector of the rope's bend, as if both
   strands pulled equally. Friction makes them unequal and tilts it a few degrees more.
-- The odd step where the whole rope goes slack at once is not solved but taken with
-  the rope held still, typically a handful of steps in 25,000. Such steps do not
-  count toward the peak forces.
+- A step that nothing settles is taken with the rope held still. That happens where a
+  span would have to give up more than half its rope in one step (spans that shrink to
+  nothing), and on long chains of nearly frictionless quickdraws, where the sweeps are
+  too slow. Such steps do not count toward the peak forces.
 - The belayer is one point that slides or flies. They do not lean, stem against the
   wall or run in any real sense: the grip of 0.6 and the running share of 0.5 are
   placeholders. A climber twice the belayer's weight or more is refused.
@@ -323,10 +329,11 @@ parts in a million. Nothing is allocated inside the time loop.
   at rest is equally stiff both ways; a stretching rope carries a hundredth of a
   newton of friction for it.
 - A step the solver cannot settle is tried again from the solution for a rope that
-  could push, then once more with friction acting both ways for that step, and only
-  then taken with the rope held in the quickdraws. In 2000 random realistic falls
-  (120 million steps) 486 steps needed the second attempt, 10 the third and none the
-  last. The count of the last kind is reported with every result.
+  could push, then with the fallback, and only then, as last resorts that change the
+  model for that step, with friction acting both ways and with the rope held in the
+  quickdraws. In 2000 random realistic falls (120 million steps) 35 steps needed the
+  second attempt, 3 the fallback and none the last resorts. The count of steps held
+  still is reported with every result.
 - Two small artificial forces keep the contact equations well posed: 1 N of drag per
   carabiner at zero tension, and 0.01 N·s/m of speed-dependent drag on slipping rope
   (0.05 N at 5 m/s).
