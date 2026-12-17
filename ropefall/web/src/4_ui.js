@@ -151,8 +151,17 @@ function renderMeasOnly() { // cheap update while dragging
   if (!m) return;
   const h = measHTML(D);
   if (h !== lastMeas) { m.innerHTML = h; lastMeas = h; }
-  $('#qd').innerHTML = qdHTML(D);
+  patchRows($('#qd'), qdHTML(D));
   $('#setup')._html = null; // patched by hand, so the next full render must not think nothing changed
+}
+/* the quickdraw table during a drag: only the rows that changed are put in again (the first time, or when rows come or go, all) */
+function patchRows(el, h) {
+  if (el._h === h) return;
+  const t = document.createElement('template'); t.innerHTML = h;
+  const now = t.content.querySelectorAll('tr, .qdnote'), old = el.querySelectorAll('tr, .qdnote');
+  if (el._h == null || now.length !== old.length) el.replaceChildren(t.content);
+  else now.forEach((n, i) => { if (!n.isEqualNode(old[i])) old[i].replaceWith(n); });
+  el._h = h;
 }
 
 /* ---------- stage chrome ---------- */

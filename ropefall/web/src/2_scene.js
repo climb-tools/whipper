@@ -162,13 +162,15 @@ function wallPath(prof) {
   const far = Math.min(-80, X(Math.min(...pts.map((p) => p[0])) - 5));
   return d + `L${n1(far)} ${n1(T[1])}L${n1(far)} ${gy + 4}Z`;
 }
+/* a layer is written only when it changes: during most drags the scenery stays as it is */
+const put = (el, h) => { if (el._html !== h) { el.innerHTML = h; el._html = h; } };
 function renderStatic(D) {
   const k = cam.k, W_ = cam.W, H = cam.H, gy = cam.gy, prof = D.prof, wall = wallPath(prof), F = P2(prof.foot);
   const e = Math.max(5, k * 0.13);
-  defs.innerHTML =
+  put(defs,
     `<pattern id="nuts" width="${n1(k * 0.5)}" height="${n1(k * 0.5)}" patternUnits="userSpaceOnUse" patternTransform="translate(${n1(F[0])} ${gy})"><circle cx="${n1(k * 0.25)}" cy="${n1(k * 0.25)}" r="${n1(Math.max(1.1, k * 0.032))}" fill="#fff" opacity=".2"/></pattern>` +
     `<pattern id="seams" width="${n1(k * 2.44)}" height="${n1(k * 2.44)}" patternUnits="userSpaceOnUse" patternTransform="translate(${n1(F[0])} ${gy})"><path d="M0 0H${n1(k * 2.44)}M${n1(k * 1.22)} 0V${n1(k * 2.44)}M0 ${n1(k * 1.22)}H${n1(k * 1.22)}" stroke="#101c9c" stroke-width="1.5" opacity=".28" fill="none"/></pattern>` +
-    `<clipPath id="wallclip"><path d="${wall}"/></clipPath>`;
+    `<clipPath id="wallclip"><path d="${wall}"/></clipPath>`);
   let h = `<rect width="${W_}" height="${H}" fill="#e6ecff"/><circle cx="${n1(W_ * 0.8)}" cy="${n1(H * 0.2)}" r="${n1(W_ * 0.34)}" fill="#eef2ff"/>`;
   h += scaleSVG(null, prof.top[1]);
   holds(prof.L).forEach((o) => { const f = at(prof, o[0]), c = P2(f.p); h += `<ellipse cx="${n1(c[0])}" cy="${n1(c[1])}" rx="${n1(o[2] * k)}" ry="${n1(o[1] * k * 0.5)}" transform="rotate(${n1(f.ang)} ${n1(c[0])} ${n1(c[1])})" fill="${HOLD_COL[o[3]]}"/>`; });
@@ -185,7 +187,7 @@ function renderStatic(D) {
     if (c.length > 2) h += sectionLabels(D, runs(c, false), { sel: wallTool ? W.sel : -1, tab: wallTool, avoid }); // one section: the big figure says it
     if (!wallTool) c.slice(1, -1).forEach((p) => { const q = P2(p); h += `<circle cx="${n1(q[0])}" cy="${n1(q[1])}" r="3.5" fill="#fff" stroke="#171a4a" stroke-width="1.5"/>`; }); // kinks, small and still
   }
-  lStatic.innerHTML = h;
+  put(lStatic, h);
 }
 const kindWord = (a) => (Math.abs(a) < 0.5 ? 'vertical' : a > 0 ? 'overhang' : 'slab');
 /* the turn handle: in the rock beside the top */
@@ -251,10 +253,10 @@ function renderStaticFront(D) {
   const k = cam.k, W_ = cam.W, H = cam.H, gy = cam.gy, prof = D.prof, c = prof.ctrl, top = prof.top[1];
   const xl = X(-WALL_HALF), xr = X(WALL_HALF), ty = Y(top), rr = Math.min(30, k * 0.6);
   const wall = `M${n1(xl)} ${gy + 4}V${n1(ty + rr)}Q${n1(xl)} ${n1(ty)} ${n1(xl + rr)} ${n1(ty)}H${n1(xr - rr)}Q${n1(xr)} ${n1(ty)} ${n1(xr)} ${n1(ty + rr)}V${gy + 4}Z`;
-  defs.innerHTML =
+  put(defs,
     `<pattern id="nuts" width="${n1(k * 0.5)}" height="${n1(k * 0.5)}" patternUnits="userSpaceOnUse" patternTransform="translate(${n1(X(0))} ${gy})"><circle cx="${n1(k * 0.25)}" cy="${n1(k * 0.25)}" r="${n1(Math.max(1.1, k * 0.032))}" fill="#fff" opacity=".2"/></pattern>` +
     `<pattern id="seams" width="${n1(k * 2.44)}" height="${n1(k * 2.44)}" patternUnits="userSpaceOnUse" patternTransform="translate(${n1(X(0))} ${gy})"><path d="M0 0H${n1(k * 2.44)}M${n1(k * 1.22)} 0V${n1(k * 2.44)}M0 ${n1(k * 1.22)}H${n1(k * 1.22)}" stroke="#101c9c" stroke-width="1.5" opacity=".28" fill="none"/></pattern>` +
-    `<clipPath id="wallclip"><path d="${wall}"/></clipPath>`;
+    `<clipPath id="wallclip"><path d="${wall}"/></clipPath>`);
   let h = `<rect width="${W_}" height="${H}" fill="#e6ecff"/><circle cx="${n1(W_ * 0.8)}" cy="${n1(H * 0.2)}" r="${n1(W_ * 0.34)}" fill="#eef2ff"/>`;
   h += scaleSVG(null, top);
   h += `<path class="wallface" d="${wall}" fill="#3248f2"/><path d="${wall}" fill="url(#seams)"/><path d="${wall}" fill="url(#nuts)"/><g clip-path="url(#wallclip)">`;
@@ -283,7 +285,7 @@ function renderStaticFront(D) {
   h += scaleSVG(xl > 52 ? '#7f84ad' : '#dfe5ff', top);
   h += `<rect x="0" y="${gy}" width="${W_}" height="${Math.max(0, H - gy)}" fill="#171a4a"/><rect x="${n1(xl - k * 0.5)}" y="${gy}" width="${n1(xr - xl + k)}" height="${n1(k * 0.36)}" rx="7" fill="#4a5be0"/><rect x="${n1(xl - k * 0.5)}" y="${gy}" width="${n1(xr - xl + k)}" height="4" rx="2" fill="#8ea0ff"/>`;
   for (let m = -10; m <= 10; m += 2) h += `<path d="M${n1(X(m))} ${n1(gy + k * 0.36 + 3)}v${m ? 5 : 9}" stroke="#fff" stroke-width="1.5" stroke-linecap="round" opacity=".5"/>`; // every 2 m across, the middle longer; the labels say how far
-  lStatic.innerHTML = h;
+  put(lStatic, h);
 }
 
 /* ---------- where everything is at time s (seconds after letting go) ---------- */
