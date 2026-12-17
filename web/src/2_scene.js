@@ -18,11 +18,11 @@ function layout(D) {
   const r = stageEl.getBoundingClientRect();
   cam.W = r.width; cam.H = r.height; cam.pit = pitShown();
   const tp = $('#stagetop'), head = tp && tp.lastElementChild ? Math.max(58, tp.getBoundingClientRect().bottom - r.top + 6) : 58;
-  // what the controls at the bottom cover: a dock of one row leaves the usual room, one that wraps to a second row pushes the ground up by that row
-  // (the taller of the two docks seen at this width, so the ground stays where it is between the wall and the results)
-  const dk = $(S.tab === 'setup' ? '#dockBuild' : '#dockWatch'), oneRow = cam.W < 560 ? 70 : 80;
-  if (cam.dockW !== cam.W) { cam.dockW = cam.W; cam.dockH = 0; }
-  cam.dockH = Math.max(cam.dockH, dk && dk.offsetHeight || 0);
+  // what the controls at the bottom cover: a dock of one row leaves the usual room, one that wraps to a second row pushes the ground up by that row.
+  // Always the taller of the two docks at this width, measured now, so the scale is the same on the wall and on the results whatever came before.
+  const oneRow = cam.W < 560 ? 70 : 80;
+  const dockH = (el) => { if (!el || !el.firstElementChild) return 0; if (!el.hidden) return el.offsetHeight; el.style.visibility = 'hidden'; el.hidden = false; const h = el.offsetHeight; el.hidden = true; el.style.visibility = ''; return h; };
+  cam.dockH = Math.max(dockH($('#dockBuild')), dockH($('#dockWatch')));
   const floor = (cam.W < 560 ? 134 : 150) + Math.max(0, cam.dockH - oneRow), prof = D.prof;
   const xs = prof.pts.map((p) => p[0]), minX = Math.min(...xs), maxX = Math.max(...xs), top = prof.top[1];
   const right = D.front ? WALL_HALF + 0.3 : Math.max(maxX + 1.0, W.belayX + 1.0, D.start[0] + 1.1, minX + 5.2), left = D.front ? -WALL_HALF - 0.3 : minX - 0.4;

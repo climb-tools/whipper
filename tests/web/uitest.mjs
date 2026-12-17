@@ -593,6 +593,7 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   check(more.every((x) => parseFloat(String(x).replace('ground ', '')) <= 6.011) && Math.max(...more.map((x) => parseFloat(String(x).replace('ground ', '')))) > 4.011, `and the next simulation goes on longer, up to 6 s, a fall that lands ending there (${more.join(', ')} s)`);
   // press and hold: + repeats while held; the simulation time is only a setting, simulated with at the next play
   const holdDown = async (sel, ms) => { await js(`document.querySelector(${JSON.stringify(sel)})?.scrollIntoView({ block: 'center' })`); const c = await centre(sel); await mouse('mousePressed', c[0], c[1]); await sleep(ms); const mid_ = await js(`[window.whipper.state().time, window.whipper.stat.falls]`); await mouse('mouseReleased', c[0], c[1]); await sleep(100); return mid_; };
+  await sleep(800); // on a phone the page moves down to the results once they are in: hold only after that
   const ho_t0 = await js(`window.whipper.state().time`), ho_n0 = await js(`window.whipper.stat.falls`);
   const ho_held = await holdDown('#dockWatch [data-act="time"][data-d="1"]', 1300);
   await sleep(300);
