@@ -17,6 +17,8 @@ something, you can simulate again and see what is different.
 This is a simplified model. It is meant for comparing situations, not for
 deciding what is safe.
 
+![Whipper: building a wall and simulating a fall](docs/demo.gif)
+
 ## Build
 
 You need Rust with the `wasm32-unknown-unknown` target, Python 3, and for the
