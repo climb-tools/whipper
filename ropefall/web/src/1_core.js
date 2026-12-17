@@ -239,8 +239,9 @@ function leadResult(set, kind, D, above, r) {
 /* The falls: every set with each of its catches.
    ALL    every fall, the sets in their order, the catches in theirs.
    RUNS   the falls of the set that is shown: these are on the wall, in the cards and in the charts.
-   The model only runs while the results are on show; the wall alone needs nothing but the drawing. The shown set's
-   falls are worked out at once and the others between frames, so the first numbers are there without waiting for all.
+   The model only runs while the results are on show; the wall alone needs nothing but the drawing. In the worker
+   (0_model.js) the falls are worked out one after another, the shown set's first (solveOff); without one the shown set's
+   are worked out at once and the others between frames, so the first numbers are there without waiting for all.
    Results are kept per wall, set and catch, so a change only runs what is new. */
 let RUNS = [], ALL = [], pumpT = 0, lastPaint = 0;
 const MEMO = new Map();
