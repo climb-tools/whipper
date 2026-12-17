@@ -177,6 +177,8 @@ approach is okay").
    separately (it is inside the fitted carabiner coefficient) and was not asked
    for. Still unanswered: how much a 69° lip should hold in their experience
    (×1.41 on limestone today), and whether a sharp lip should hold more.
+   **Built on the branch `rock-contact-friction`** (not merged): see "Rope on rock: friction by
+   contact length" below.
 2. **The belayer pulled forward** needs a better model (see the decisions
    below); ask what they see at the crag first.
 3. Older open questions: the belayer warning's wording, friction's slack
@@ -1579,6 +1581,28 @@ describe fewer settings than there are; `body.html:8` ships
 **Test.** Checks that cannot fail (`uitest.mjs:100,240,268,324,326,427`);
 about 20 fixed sleeps after navigation; thresholds and timings copied as
 literals; `sweep.js` copies `BASE`/`BODY`/`EXPONENT`.
+
+## Rope on rock: friction by contact length (branch `rock-contact-friction`, 17 December 2026)
+
+- **Search fault fixed** (`ropeOver()` in `0_wall.js`): only corners alongside the straight rope
+  counted, never past its ends. On `shape=lip` the rope from the quickdraw on the lip's inside face
+  to the headwall wraps the tip from below and was missed. Where the straight rope cuts through the
+  rock, corners past its ends count too. Single-corner walls (roof, ledge, tall) are unchanged.
+- **The model** (`ROCK_CONTACT`, `contactRuns()`, `oneBend()` in `1_core.js`; no engine physics
+  changed): every corner rounded to at least `rMin` 5 cm; a contact's length = `rMin` × its turn +
+  the rock lying under the rope between and beside its corners (each corner counts by how close it
+  lies below the rope, nothing from `near` 5 cm down; a piece of rock by the less of its two ends);
+  radius = length ÷ turn, between `rMin` and `rMax` 1 m; coefficient = rock's ×
+  (radius ÷ `rMin`)^`EXPONENT`, so ×1.9 at most. A contact goes to the engine as one point (where
+  the rope in and out meet) with its whole turn: the holding ratio composes exactly, and the short
+  pieces of rope between corners, which gave the solver unsettled steps, are gone. All guesses.
+- **Engine, read only**: `rf_extra` after `rf_lead` gives per piece its tension and strain at the
+  climber's peak and its unstretched rope at taut, peak and end (slip through each point follows);
+  stress 6.8 ms a fall before and after.
+- **Study and checks**: `node web/friction-study.js` (old against new on 14 walls, granite,
+  sensitivity, small moves); `web/pagecore.js` loads the page's own code into node;
+  `node web/sweep.js` ends with 20 rope-on-rock checks; the UI test checks the lip, the length
+  shown and a rounded lip. `shape=tall`'s soft catch has 497 unsettled steps, as on the base page.
 
 ## Suggested next steps
 
