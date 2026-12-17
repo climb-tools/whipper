@@ -11,8 +11,6 @@ module.exports = function loadPage() {
   const wasm = fs.readFileSync(path.join(root, 'out/whipper.wasm')).toString('base64');
   const code = [src('0_model.js').replace('/*__WASM__*/', wasm), src('0_wall.js'), src('1_core.js')].join('\n');
   const window = { matchMedia: () => ({ matches: false }) };
-  // rig() draws a figure (2_scene.js); validate() only asks it where the belayer's limbs are, so all at the hip will do
-  const rig = (hip) => Object.fromEntries(['head', 'hip', 'neck', 'eL', 'hL', 'eR', 'hR', 'kL', 'fL', 'kR', 'fR'].map((k) => [k, hip]));
-  const page = new Function('window', 'rig', code + '\n;return {' + NAMES.join(',') + '};')(window, rig);
+  const page = new Function('window', code + '\n;return {' + NAMES.join(',') + '};')(window);
   return page.loadModel().then(() => page);
 };

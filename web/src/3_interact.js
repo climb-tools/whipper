@@ -28,7 +28,7 @@ IC.wheel = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-wi
    Front: the quickdraws (sideways and along the wall) and the face (press to add one); the wall is not shaped there.
    Always: the climber and the belayer; in Side the slack. The handles are drawn afresh with the picture. */
 let drag = null, press = null, pinch = null; // press: a pointer down that is not a drag of anything: a tap, or moving a close view
-const knob = (r, inner, hit) => `<circle class="hit" r="${hit || 26}" fill="transparent"/><g class="knob"><ellipse cy="${r * 0.28}" rx="${r}" ry="${r}" fill="#171a4a" opacity=".22"/><circle class="ring" r="${r}" fill="#fff" stroke="#171a4a" stroke-width="2.500"/>${inner}</g>`;
+const knob = (r, inner, hit) => `<circle class="hit" r="${hit || 26}" fill="transparent"/><g class="knob"><ellipse cy="${r * 0.28}" rx="${r}" ry="${r}" fill="${INK}" opacity=".22"/><circle class="ring" r="${r}" fill="#fff" stroke="${INK}" stroke-width="2.500"/>${inner}</g>`;
 const ARR_V = '<path d="M-4 -2.500L0 -6.500L4 -2.500M-4 2.500L0 6.500L4 2.500" fill="none" stroke="#171a4a" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>';
 const ARR_H = '<path d="M-2.500 -4L-6.500 0L-2.500 4M2.500 -4L6.500 0L2.500 4" fill="none" stroke="#171a4a" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>';
 const ARR_R = '<path d="M-6.500 3.500A7.400 7.400 0 0 1 6.500 3.500" fill="none" stroke="#171a4a" stroke-width="2.200" stroke-linecap="round"/><path d="M-8.300 -1L-6.700 3.900L-1.800 2.600M8.300 -1L6.700 3.900L1.800 2.600" fill="none" stroke="#171a4a" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>';
@@ -50,7 +50,7 @@ function faceHit(prof, from, to) { // the wall's edge, as a wide invisible strok
   return `<path class="facehit" id="facehit" tabindex="-1" d="M${pts.map(pt).join('L')}" fill="none" stroke="transparent" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>`;
 }
 const PLUS = '<g id="plusmark" opacity="0" pointer-events="none"><circle r="12" fill="#ffd23f" stroke="#171a4a" stroke-width="2.500"/><path d="M-5 0h10M0 -5v10" stroke="#171a4a" stroke-width="2.500" stroke-linecap="round"/></g>';
-const DETACHED = (p) => `<g pointer-events="none" ${tr(p)}><circle r="15" fill="#fff" stroke="#dc3c3d" stroke-width="3" stroke-dasharray="4 4"/><path d="M-5 -5l10 10M5 -5l-10 10" stroke="#dc3c3d" stroke-width="2.600" stroke-linecap="round"/></g>`;
+const DETACHED = (p) => `<g pointer-events="none" ${tr(p)}><circle r="15" fill="#fff" stroke="${CRIT}" stroke-width="3" stroke-dasharray="4 4"/><path d="M-5 -5l10 10M5 -5l-10 10" stroke="${CRIT}" stroke-width="2.600" stroke-linecap="round"/></g>`;
 const drawLabel = (D, i) => `Quickdraw ${i + 1}, ${f1(S.geo.draws[i])} m along the wall${D.front ? ', ' + sideText(sideOf(i)) + '. Arrows move it' : '. Up and down slide it'}, Delete removes it.`;
 function placeHandles(D, info) {
   const c = W.ctrl, k = cam.k, prof = D.prof, climb = climbKnob(D);
@@ -66,7 +66,7 @@ function placeHandles(D, info) {
       const tp = tiltAt(D), pts = c.slice(1).map(P2), nn = nearestPx(pts.concat([tp, climb]));
       h += hd('tilt', 0, tp, ARR_R, Math.min(15, Math.max(8, nn[pts.length] / 2 - 2)), `Wall angle, ${Math.round(leanOf(c))} degrees past vertical: left and right turn the whole wall`, '', hitR(nn[pts.length]));
       pts.forEach((p, j) => {
-        const i = j + 1, top = i === c.length - 1, fading = drag && drag.kind === 'kink' && drag.i === i && !top && inLine(c, i, drag.fresh);
+        const i = j + 1, top = i === c.length - 1, fading = drag && drag.kind === 'kink' && drag.i === i && !top && inLine(c, i, drag.fresh ? 12 / cam.k : 0);
         h += hd('kink', i, p, DIAMOND, Math.min(top ? 12 : 11, Math.max(6, nn[j] / 2 - 2)), top ? 'Top of the wall: up and down set the height, left and right its lean' : `Kink ${i}: arrows move it, Delete removes it`,
           fading ? '<circle r="19" fill="none" stroke="#171a4a" stroke-width="2" stroke-dasharray="3 4"/>' : '', hitR(nn[j]));
       });
@@ -78,7 +78,7 @@ function placeHandles(D, info) {
   // the climber's grip right of them, at least 30 px off so that it stays clear of the wall's handles; the belayer's under the floor
   const nn = HPTS.reduce((m, q) => Math.min(m, Math.hypot(q[0] - climb[0], q[1] - climb[1])), 1e9);
   h += `<g class="hd${drag && drag.kind === 'climber' ? ' drag' : ''}" data-h="climber" data-i="0" tabindex="0" role="slider" aria-label="Climber height above the last bolt, metres" aria-valuetext="${f1(S.geo.above)} metres above the last bolt" ${tr(climb)}>${knob(Math.min(13, Math.max(7, nn / 2 - 2)), ARR_V, clamp(nn / 2, 9, 26))}</g>`;
-  h += `<g class="hd${drag && drag.kind === 'belayer' ? ' drag' : ''}" data-h="belayer" data-i="0" tabindex="0" role="slider" aria-label="${D.front ? 'Belayer sideways, metres' : 'Belayer distance from the wall, metres'}" aria-valuetext="${D.front ? sideText(S.geo.belayZ) : f1(S.geo.belayX) + ' metres from the wall'}" ${tr([X(D.front ? S.geo.belayZ : S.geo.belayX), cam.gy + k * 0.36 + 16])}>${knob(13, ARR_H)}</g>`;
+  h += `<g class="hd${drag && drag.kind === 'belayer' ? ' drag' : ''}" data-h="belayer" data-i="0" tabindex="0" role="slider" aria-label="${D.front ? 'Belayer sideways, metres' : 'Belayer distance from the wall, metres'}" aria-valuetext="${D.front ? sideText(S.geo.belayZ) : f1(S.geo.belayX) + ' metres from the wall'}" ${tr([X(D.front ? S.geo.belayZ : S.geo.belayX), groundY()])}>${knob(13, ARR_H)}</g>`;
   if (!D.front) h += `<g class="hd${drag && drag.kind === 'slack' ? ' drag' : ''}" data-h="slack" data-i="0" tabindex="0" role="slider" aria-label="Slack in the rope, metres" aria-valuetext="${f1(D.slack)} metres of slack" ${tr([X(info.low[0]), Y(Math.max(info.low[1], 0.12))])}>${knob(11, ARR_V)}</g>`;
   if (drag && drag.detached) h += DETACHED([drag.px, drag.py]);
   lHandles.innerHTML = h;
@@ -89,11 +89,11 @@ const world = (e) => { const r = svg.getBoundingClientRect(); const px = e.clien
 // On a tall wall a metre is few pixels: the finger's way is then counted as it would be on a wall drawn at 40 px a metre,
 // so a pull right off takes the same movement of the hand whatever the wall's height.
 const reach = () => Math.min(1, cam.k / 40);
-const setSlack = (v) => setValue('slack_m', snap(v)); // the picture edits the shown set's slack
+const setSlack = (v) => setValue('slack_m', round(v, 0.1)); // the picture edits the shown set's slack
 const SLOP = (e) => (e.pointerType === 'mouse' ? 3 : 8); // less than this is a tap, not a drag
 const lastBoltY = () => at(wprof(), W.draws[W.draws.length - 1]).p[1];
 /* the climber's height above the last bolt, as the model has it: in height, up to 0.35 m below the top */
-const setAbove = (v) => { W.above = clamp(snap(v), 0.4, Math.max(0.4, Math.floor((wprof().top[1] - 0.35 - lastBoltY()) * 10) / 10)); };
+const setAbove = (v) => { W.above = clamp(round(v, 0.1), ABOVE_MIN, aboveMax(wprof(), lastBoltY())); };
 /* the belayer along the ground, from BELAY_MIN out to BELAY_MAX, clear of the rock; no word at a limit */
 const setBelayX = (v) => { const bx = belayAt(wprof(), v); if (bx != null) W.belayX = bx; };
 function dragStart(e, kind, i) {
@@ -112,7 +112,7 @@ function dragStart(e, kind, i) {
 function faceDown(w) {
   const D = derive(S.geo), prof = D.prof;
   if (D.front) { // a new quickdraw where the face is pressed, at that height and that far across
-    const i = addDrawAt(frontS(prof, w.y, 0), clamp(snap(w.x), -SIDE_MAX, SIDE_MAX)); if (i < 0) return null;
+    const i = addDrawAt(frontS(prof, w.y, 0), clamp(round(w.x, 0.1), -SIDE_MAX, SIDE_MAX)); if (i < 0) return null;
     const d = drawDown(i); d.off = [0, 0]; return d;
   }
   const nr = nearest(prof, w.w), near = Math.max(0.4, 16 / cam.k); // a press that just misses a kink or a quickdraw takes that one, rather than making another beside it
@@ -130,7 +130,7 @@ function dragMove(w) {
   const d = drag, D = derive(S.geo);
   if (d.kind === 'climber') setAbove(d.a0 + w.y - d.y0);
   else if (d.kind === 'belayer') {
-    const v = snap(w.x - d.dx);
+    const v = round(w.x - d.dx, 0.1);
     if (D.front) W.belayZ = clamp(v, -SIDE_MAX, SIDE_MAX); // in front of the wall; no word at the edge
     else { const f = dragFrame(), lim = cam.grow && !cam.grow.zoomed && f ? (f.right - cam.ox) / cam.k - 1.0 : 1e9; d.goal = null; setBelayX(Math.min(v, Math.max(W.belayX, lim))); } // within the picture, as a kink
   } else if (d.kind === 'slack') setSlack(d.v0 + (d.y0 - w.y) * 1.6);
@@ -143,9 +143,9 @@ function dragMove(w) {
     const off = Math.abs(w.x) > WALL_HALF + (d.detached ? 0 : 0.35 / reach()) && d.base.length > 0; // the last quickdraw stays
     d.detached = off;
     if (off) { drawOff(d); return; }
-    drawOn(d); W.zs[d.qid] = clamp(snap(x), -SIDE_MAX, SIDE_MAX); // let go in the margin by the edge, it stays there
+    drawOn(d); W.zs[d.qid] = clamp(round(x, 0.1), -SIDE_MAX, SIDE_MAX); // let go in the margin by the edge, it stays there
     slideTo(d, frontS(prof, y, W.draws[d.i] != null && W.ids[d.i] === d.qid ? W.draws[d.i] : 0), prof);
-  } else if (d.kind === 'draw') drawMove(d, w);
+  } else if (d.kind === 'draw') drawMove(d, w, reach());
 }
 /* a kink, the top or the belayer held past the picture's edge: it goes on that way, by dv metres (or, zoomed, follows the
    sliding view) */
@@ -165,7 +165,7 @@ function dragEnd() {
   if (!drag) return;
   const d = drag; drag = null; stageEl.classList.remove('dragging');
   if (d.kind === 'kink' && d.pending) tapFace(d.s); // pressed and let go without pulling: a tap
-  else if (d.kind === 'kink' && d.i < W.ctrl.length - 1 && inLine(W.ctrl, d.i, d.fresh)) removeKink(d.i); // pulled back in line: the two sections are one again
+  else if (d.kind === 'kink' && d.i < W.ctrl.length - 1 && inLine(W.ctrl, d.i, d.fresh ? 12 / cam.k : 0)) removeKink(d.i); // pulled back in line: the two sections are one again
   if (d.kind === 'draw' && d.detached) { delete W.zs[d.qid]; delete W.ls[d.qid]; }
   growEnd(); cam.frozen = false;
   geoChanged(false);
@@ -252,7 +252,7 @@ svg.addEventListener('keydown', (e) => {
   const dir = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key], del = e.key === 'Delete' || e.key === 'Backspace';
   let done = true;
   if (kind === 'climber' && dir && dir[1]) setAbove(W.above + dir[1] * 0.1);
-  else if (kind === 'belayer' && dir && dir[0]) { if (front) W.belayZ = clamp(snap(W.belayZ + dir[0] * 0.1), -SIDE_MAX, SIDE_MAX); else setBelayX(snap(W.belayX + dir[0] * 0.1)); }
+  else if (kind === 'belayer' && dir && dir[0]) { if (front) W.belayZ = clamp(round(W.belayZ + dir[0] * 0.1, 0.1), -SIDE_MAX, SIDE_MAX); else setBelayX(round(W.belayX + dir[0] * 0.1, 0.1)); }
   else if (kind === 'slack' && dir && dir[1]) setSlack(curSet().slack_m + dir[1] * 0.1);
   else if (kind === 'sec' && (e.key === 'Enter' || e.key === ' ')) W.sel = i;
   else if (kind === 'sec' && dir && dir[1]) { W.sel = i; setSecAngle(i, dir[1]); }
@@ -261,7 +261,7 @@ svg.addEventListener('keydown', (e) => {
   else if (kind === 'kink' && dir) movePoint(wallEdit(), i, add(W.ctrl[i], dir, 0.1));
   else if (kind === 'draw' && del) removeDraw(i);
   else if (kind === 'draw' && dir && dir[1]) drawNudge(i, dir[1]);
-  else if (kind === 'draw' && dir && dir[0] && front) { const id = W.ids[i]; W.zs[id] = clamp(snap((W.zs[id] || 0) + dir[0] * 0.1), -SIDE_MAX, SIDE_MAX); }
+  else if (kind === 'draw' && dir && dir[0] && front) { const id = W.ids[i]; W.zs[id] = clamp(round((W.zs[id] || 0) + dir[0] * 0.1, 0.1), -SIDE_MAX, SIDE_MAX); }
   else done = false;
   if (!done) return;
   e.preventDefault(); geoChanged(false);

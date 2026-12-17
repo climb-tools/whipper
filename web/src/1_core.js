@@ -9,8 +9,9 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const add = (a, b, k) => [a[0] + b[0] * (k == null ? 1 : k), a[1] + b[1] * (k == null ? 1 : k)];
 const norm = (v) => { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v[1] / l]; };
 const mixp = (a, b, u) => [lerp(a[0], b[0], u), lerp(a[1], b[1], u)];
-const f1 = (v) => (Math.round(v * 10) / 10).toFixed(1).replace('-', '−');
-const f2 = (v) => (Math.round(v * 100) / 100).toFixed(2).replace('-', '−');
+const round = (v, step) => { const n = Math.round(1 / step); return Math.round(v * n) / n; }; // to a multiple of step (0.1, 0.01 …)
+const f1 = (v) => round(v, 0.1).toFixed(1).replace('-', '−');
+const f2 = (v) => round(v, 0.01).toFixed(2).replace('-', '−');
 const fl = (v) => (Math.abs(v * 10 - Math.round(v * 10)) < 1e-6 ? f1(v) : f2(v)); // a length: one decimal when that says all of it
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -512,7 +513,7 @@ function measure(geo, set) {
    picture draws them; sideways within the wall. Limits hold without a word. */
 function fixGeo(geo) {
   const prof = wprof(geo.ctrl), top = at(prof, geo.draws[geo.draws.length - 1]).p[1];
-  geo.above = clamp(geo.above, 0.4, Math.max(0.4, Math.floor((prof.top[1] - 0.35 - top) * 10) / 10));
+  geo.above = clamp(geo.above, ABOVE_MIN, aboveMax(prof, top));
   const bx = belayAt(prof, geo.belayX); if (bx != null) geo.belayX = bx;
   geo.belayZ = clamp(geo.belayZ, -SIDE_MAX, SIDE_MAX);
 }

@@ -113,7 +113,7 @@ function cardsHTML(G, f) {
     if (wallRow) rows += swings(r) ? row(two('Wall impact speed', 'Wall'), WALL_T, Math.round(s.climber_wall_km_h), 'km/h', cmp && swings(b) ? shownDelta(s.climber_wall_km_h, b.sc.summary.climber_wall_km_h, 0) : '', wallCls(s.climber_wall_km_h)) : row(two('Wall impact speed', 'Wall'), WALL_T, '–', '', '', 'na');
     return `<div class="fc${r === f ? ' on' : ''}" role="button" tabindex="0" aria-pressed="${r === f}" data-act="focus" data-v="${r.id}" style="--c:${r.color}">
       ${fh}${markHTML(r)}</div>
-      <div class="fb"><svg viewBox="0 0 24 ${Hc}" width="24" height="${Hc}" aria-hidden="true">${fallBar(r, 7, y, 10)}<path d="M1 ${Hc - 2}H23" stroke="#171a4a" stroke-width="2" stroke-linecap="round"/></svg><dl>${rows}</dl></div>${sparkHTML(r, fmax)}
+      <div class="fb"><svg viewBox="0 0 24 ${Hc}" width="24" height="${Hc}" aria-hidden="true">${fallBar(r, 7, y, 10)}<path d="M1 ${Hc - 2}H23" stroke="${INK}" stroke-width="2" stroke-linecap="round"/></svg><dl>${rows}</dl></div>${sparkHTML(r, fmax)}
     </div>`;
   };
   const n = clamp(Math.max(...G.groups.map((g) => g.falls.length)), 2, 4); // cards across: as many as the fullest group has, four at most
@@ -194,7 +194,7 @@ function stripSVG(el, list, f, cfg, last) {
     h += `<circle cx="${n1(px)}" cy="${n1(y(pk))}" r="${r === f ? 4.5 : 3.5}" fill="${r.color}" stroke="#fff" stroke-width="2"/>`;
     if (r === f) h += `<text x="${n1(px)}" y="${n1(y(pk) - 9)}" text-anchor="middle" class="axl" paint-order="stroke" stroke="#fff" stroke-width="4">${f1(pk)} ${cfg.unit}</text>`;
   });
-  h += `<path class="hov" d="M0 ${Tm}V${Tm + ph}" stroke="#7f84ad" stroke-width="1" opacity="0"/><g class="cur"><path d="M0 ${Tm - 4}V${Tm + ph}" stroke="#171a4a" stroke-width="2" stroke-linecap="round"/>${order.map((r) => `<circle r="4.500" fill="${r.color}" stroke="#fff" stroke-width="2"/>`).join('')}</g>`;
+  h += `<path class="hov" d="M0 ${Tm}V${Tm + ph}" stroke="#7f84ad" stroke-width="1" opacity="0"/><g class="cur"><path d="M0 ${Tm - 4}V${Tm + ph}" stroke="${INK}" stroke-width="2" stroke-linecap="round"/>${order.map((r) => `<circle r="4.500" fill="${r.color}" stroke="#fff" stroke-width="2"/>`).join('')}</g>`;
   h += `<rect class="hit" x="${L}" y="0" width="${w - L - R}" height="${H}" fill="transparent"/></svg>`;
   el.innerHTML = `<div class="st"><b>${esc(cfg.title)}</b><span>${esc(cfg.unitLabel)}${csvBtn('chart:' + cfg.key, cfg.title.toLowerCase())}</span></div>` + h;
   const sv = el.querySelector(':scope > svg'), cur = sv.querySelector('.cur');
