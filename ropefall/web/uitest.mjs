@@ -288,7 +288,7 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   check(await js(`document.querySelectorAll('.strip .tbl').length`) === 4 && await js(`document.querySelectorAll('.card h4 .tbl').length`) === 1, 'each of the four charts over time and the quickdraw chart has a table to download');
   const tb = await file('.strip [data-v="chart:climber_force_kN"]');
   const tmax = await js(`(async () => { const l = (await window.__blobs[0].text()).trim().split('\\r\\n').slice(1).map((x) => x.split(',').slice(1).map(Number)); return l[0].map((_, i) => Math.max(...l.map((r) => r[i] || 0))); })()`);
-  check(tb.name === 'whipper-climber-kN.csv' && tb.even && tb.cols === falls.lines && tb.lines === 352 && Math.abs(tmax[0] - pk) < 0.03, `the climber's is whipper-climber-kN.csv: ${tb.cols - 1} falls side by side, 351 moments, and its largest value is the peak (${tmax[0]} kN)`);
+  check(tb.name === 'whipper-climber-kN.csv' && tb.even && tb.cols === falls.lines && tb.lines >= 352 && Math.abs(tmax[0] - pk) < 0.03, `the climber's is whipper-climber-kN.csv: ${tb.cols - 1} falls side by side, ${tb.lines - 1} moments (a fall is followed to its end), and its largest value is the peak (${tmax[0]} against ${pk} kN)`);
   const qd = await file('.card h4 [data-v="draws"]');
   check(qd.name === 'whipper-quickdraw-peaks-kN.csv' && qd.even && qd.lines === await js(`window.ropefall.state().geo.draws.length`) + 1 && qd.cols === falls.lines, 'the quickdraws\' is one line per quickdraw');
   check(await js(`document.documentElement.scrollWidth <= innerWidth`), 'still no sideways scroll');
