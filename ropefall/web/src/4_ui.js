@@ -151,8 +151,17 @@ function renderMeasOnly() { // cheap update while dragging
   if (!m) return;
   const h = measHTML(D);
   if (h !== lastMeas) { m.innerHTML = h; lastMeas = h; }
-  $('#qd').innerHTML = qdHTML(D);
+  patchRows($('#qd'), qdHTML(D));
   $('#setup')._html = null; // patched by hand, so the next full render must not think nothing changed
+}
+/* the quickdraw table during a drag: only the rows that changed are put in again (the first time, or when rows come or go, all) */
+function patchRows(el, h) {
+  if (el._h === h) return;
+  const t = document.createElement('template'); t.innerHTML = h;
+  const now = t.content.querySelectorAll('tr, .qdnote'), old = el.querySelectorAll('tr, .qdnote');
+  if (el._h == null || now.length !== old.length) el.replaceChildren(t.content);
+  else now.forEach((n, i) => { if (!n.isEqualNode(old[i])) old[i].replaceWith(n); });
+  el._h = h;
 }
 
 /* ---------- stage chrome ---------- */
@@ -196,13 +205,14 @@ function renderStageTop() {
 }
 function renderOver() {
   const o = $('#over'), tl = timeline();
-  const show = stageEl.dataset.mode === 'watch' && tl.preview && S.s >= tl.max - 1e-6;
+  const show = stageEl.dataset.mode === 'watch' && tl.preview && S.s >= tl.max - 1e-6 && !RUNS.some((r) => r.pending);
   o.hidden = !show;
   if (show && !o.innerHTML) o.innerHTML = `<b>This fall could not be simulated</b><p>Only the free fall is shown. The reason is in Results.</p>`;
 }
 
 /* ---------- scene render ---------- */
 function renderScene() {
+  cam.rb = resetBottom(); // read before the layers are written, so that reading it does not lay the page out again
   const D = derive(S.geo);
   if (!cam.frozen) layout(D); else if (cam.grow) growLayout(D);
   D.cl = climberLabel(D);
@@ -250,7 +260,7 @@ function doRun() {
   S.tab = 'results'; S.s = -0.4; S.playing = false; S.shown = reduced; // the results wait until the fall has played
   refreshAll();
   window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
-  if (!reduced) play(); else { S.s = timeline().max; refreshAll(); toResults(); }
+  if (!reduced) play(); else { S.s = timeline().max; atEnd = true; refreshAll(); toResults(); }
 }
 /* Turn the wall between its two views. The picture folds flat and opens again, like a door. */
 let turning = 0;

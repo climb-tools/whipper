@@ -304,9 +304,14 @@ button.tr:hover{box-shadow:inset 0 0 0 2px var(--line)}
 #results.wait .fb dl>div::after,#results.wait .bw::after{content:"";position:absolute;left:0;right:0;top:50%;height:11px;margin-top:-5.5px;border-radius:6px}
 #results.wait .fb dl>div:nth-child(even)::after{right:18%}
 #results.wait .tr .bar{grid-area:1/2/3/-2;align-self:center;height:11px;border-radius:6px}
-#results.wait .fb dl>div::after,#results.wait .bw::after,#results.wait .tr .bar{background:linear-gradient(90deg,var(--haze2) 0 35%,#fff 50%,var(--haze2) 65% 100%);background-size:300% 100%;animation:wshim 1.4s linear infinite}
-#results.wait .ln.on .bw::after,#results.wait .tr.on .bar,#results.wait .tr.cur .bar{background-image:linear-gradient(90deg,var(--haze2) 0 35%,var(--haze) 50%,var(--haze2) 65% 100%)}
-@keyframes wshim{from{background-position:100% 0}to{background-position:0 0}}
+#results.wait .fb dl>div::after,#results.wait .bw::after,#results.wait .tr .bar{background:var(--haze2)}
+/* the shimmer: one band of light that sweeps over the whole panel, moved by the compositor (nothing is painted again).
+   Colour dodge with a dark grey lights up what is pale, so the lines come up to the boxes' colour as it passes, and leaves
+   the dark writing as it is. */
+#results.wait{position:relative;overflow:hidden}
+#results.wait::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,#000 35%,#0c0c0c 50%,#000 65%);mix-blend-mode:color-dodge;transform:translateX(-100%);animation:wshim 1.4s linear infinite;will-change:transform}
+@keyframes wshim{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+@media (prefers-reduced-motion:reduce){#results.wait::after{animation:none}}
 .fold:disabled{opacity:.45;cursor:default}
 #results.in .fb,#results.in .spw,#results.in .bw b,#results.in .bw em,#results.in .tr .n,#results.in .trh,#results.in .wi,#results.in .als{animation:wfade .6s ease-out both}
 #results.in .bw i,#results.in .tr .bar i{transform-origin:0 50%;animation:wgrow .7s cubic-bezier(.2,.8,.2,1) both}

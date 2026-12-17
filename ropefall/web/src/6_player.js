@@ -1,18 +1,19 @@
 /* ---------- player ---------- */
-let lastT = 0;
+let lastT = 0, atEnd = false; // atEnd: the fall stands at its end and stays there as the shown set's falls come in
 const SPEED_MIN = 0.1;
 const speedLabel = (v) => (v >= 0.995 ? 'Real time' : (Math.round(v * 100) / 100) + ' × speed');
 function frame(now) {
   if (!S.playing) return;
   const tl = timeline(), dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
   S.s += dt * S.speed;
-  if (S.s >= tl.max) { S.s = tl.max; S.playing = false; renderDockWatch(); if (reveal()) toResults(); }
+  const f = focusRun(); if (f.pending) S.s = Math.min(S.s, derive(S.geo, f.set).tff); // the rope comes tight when its fall is there
+  if (S.s >= tl.max && !RUNS.some((r) => r.pending)) { S.s = tl.max; S.playing = false; renderDockWatch(); if (reveal()) toResults(); }
   paintPlayhead();
   if (S.playing) requestAnimationFrame(frame);
 }
-function play() { const tl = timeline(); if (S.s >= tl.max - 1e-3) S.s = tl.min; S.playing = true; lastT = performance.now(); renderDockWatch(); renderOver(); requestAnimationFrame(frame); }
+function play() { atEnd = false; const tl = timeline(); if (S.s >= tl.max - 1e-3) S.s = tl.min; S.playing = true; lastT = performance.now(); renderDockWatch(); renderOver(); requestAnimationFrame(frame); }
 function pause() { if (!S.playing) return; S.playing = false; renderDockWatch(); }
-function seek(s) { const tl = timeline(); S.s = clamp(s, tl.min, tl.max); paintPlayhead(); if (S.s >= tl.max - 1e-3) reveal(); }
+function seek(s) { atEnd = false; const tl = timeline(); S.s = clamp(s, tl.min, tl.max); paintPlayhead(); if (S.s >= tl.max - 1e-3 && !RUNS.some((r) => r.pending)) reveal(); }
 /* The fall has played to its end, or the time line was dragged there: the results get their numbers, which come in softly.
    The dock is not drawn again while the time line is held (refreshAll), which would take it out of the hand. */
 function reveal() {
@@ -21,6 +22,19 @@ function reveal() {
   const el = $('#results'); el.classList.add('in'); setTimeout(() => el.classList.remove('in'), 900);
   refreshAll();
   return true;
+}
+/* A fall has come in from the worker. One of the shown set is drawn at once (the film plays the free fall meanwhile,
+   which needs no results). Shown results are drawn again a few times a second while they fill in; results waiting under
+   the shimmer only when the shown set, or every set, is complete, so that their boxes stand where the numbers will be. */
+let resT = 0;
+function fallIn(shown) {
+  if (S.tab !== 'results') return;
+  if (shown) {
+    if (!S.playing) { const tl = timeline(); S.s = atEnd ? tl.max : clamp(S.s, tl.min, tl.max); }
+    renderDockWatch(); renderStageTop(); renderOver(); paintPlayhead();
+  }
+  const whole = !ALL.some((r) => r.pending) || (shown && !RUNS.some((r) => r.pending));
+  if ((S.shown || whole) && !resT) resT = setTimeout(() => { resT = 0; if (S.tab === 'results') renderResults(); }, S.shown ? 120 : 0);
 }
 /* On a phone the results lie below the picture: when the fall has played, the page moves down to them. Side by side, on a
    desk, they are in view already and nothing moves. Not while the time line is dragged, which would take it out of the hand. */
@@ -104,15 +118,20 @@ function boot() {
   if (opt('bar', '0')) { S.bar = false; S.facet = null; }
   const m = opt('s', '[\\d.]+'); if (m) S.s = +m[1];
   cam.recenter = true; refreshAll();
+  startWorker();
+  booted = true;
 }
-window.addEventListener('resize', () => { cam.recenter = true; refreshAll(); });
+let seen = ''; // the picture's size when it was last laid out for it: a resize redraws once, not again for the observer below
+const stageSize = () => { const r = stageEl.getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height); };
+let booted = false; // a page that could not set itself up keeps its message: nothing draws over it
+window.addEventListener('resize', () => { if (!booted) return; cam.recenter = true; refreshAll(); seen = stageSize(); });
 /* The top bar changes height when the settings row folds, and the picture fills what is left below it. */
 if (window.ResizeObserver) {
-  const barEl = $('#bar'); let seen = '', raf = 0;
+  const barEl = $('#bar'); let raf = 0;
   new ResizeObserver(() => { document.documentElement.style.setProperty('--barh', barEl.offsetHeight + 'px'); }).observe(barEl);
   new ResizeObserver(() => {
-    const r = stageEl.getBoundingClientRect(), now = Math.round(r.width) + 'x' + Math.round(r.height);
-    if (now === seen || !MODEL) { seen = now; return; }
+    const now = stageSize();
+    if (now === seen || !booted) { seen = now; return; }
     seen = now; cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { cam.recenter = true; refreshAll(); });
   }).observe(stageEl);
 }
