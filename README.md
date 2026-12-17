@@ -1,15 +1,21 @@
 # Whipper
 
-Whipper shows what happens when a lead climber falls.
+With Whipper you can see how a lead fall plays out: how far the climber falls,
+how the rope catches them, and what happens to the belayer.
 
-You draw a wall, place the quickdraws, the climber and the belayer, and press
-Simulate. The page plays the fall and tells you how far the climber drops, how
-hard the rope pulls on climber and belayer, and how fast the climber swings into
-the wall. You can compare up to six sets of settings side by side.
+You start by setting up the climb. You shape the wall, place the quickdraws, and
+put the climber and the belayer where you want them.
 
-**It is only a model.** It is simplified and has been checked against just a
-few measured falls. Use it to compare setups. Do not rely on it for real
-climbing, for gear or for safety.
+Then you choose the details: the rope, the belay device, the weights of the
+climber and the belayer, the amount of slack, and how the belayer catches the
+fall. You can save several versions of these settings and look at them side by
+side.
+
+Each fall is shown as a short film, with numbers below it. If you change
+something, you can simulate again and see what is different.
+
+This is a simplified model. It is meant for comparing situations, not for
+deciding what is safe.
 
 ## Build
 
@@ -26,12 +32,12 @@ Open `out/whipper.html` in a browser, or serve it:
 
     make test       # the model's tests, the wasm against the native program, corner cases
     make lint       # cargo fmt --check, cargo clippy -D warnings
-    make uitest     # drives the served page in headless Chromium (run make serve first)
+    make uitest     # drives the served page in headless Chromium, desk and phone at once (run make serve first)
     make bench      # engine speed
 
 ## Publish
 
-Every push is tested on GitHub (`.github/workflows/pages.yml`). When the tests
+Every push and pull request is tested on GitHub (`.github/workflows/pages.yml`). When the tests
 pass on `main`, `make site` builds `out/site` and it is published to GitHub
 Pages (Settings > Pages > Source: "GitHub Actions").
 

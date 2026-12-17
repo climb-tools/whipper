@@ -678,14 +678,17 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   await go(URL_ + '?' + name + 'k5');
   check(await js(`(async () => /id="setbtn"[^>]*aria-expanded="false"/.test(await (await fetch(location.href)).text()))()`), 'the page as sent says its settings row is closed, as it is');
   await press('#barRun button'); await settled();
+  await until(`window.whipper.all().length > 0 && !window.whipper.all().some((f) => f.pending)`); // the falls are in (a slow machine takes longer): only then does the end of the time line bring the results
   const tk = await js(`(() => { const b = document.getElementById('trk').getBoundingClientRect(); return [b.left, b.right, b.top + b.height / 2]; })()`);
   await mouse('mousePressed', tk[0] + 10, tk[2]);
   for (let i = 1; i <= 10; i++) await mouse('mouseMoved', tk[0] + 10 + (tk[1] - tk[0]) * i / 10, tk[2]);
+  await frames();
   const atEnd = await js(`[window.whipper.state().shown, document.getElementById('trk').getAttribute('aria-valuetext')]`);
   for (let i = 1; i <= 5; i++) await mouse('mouseMoved', tk[1] - (tk[1] - tk[0]) * i / 10, tk[2]);
+  await frames();
   const back = await js(`(() => { const S = window.whipper.state(), t = document.getElementById('trk'); return [S.s, +t.getAttribute('aria-valuemax'), +t.getAttribute('aria-valuenow')]; })()`);
   await mouse('mouseReleased', tk[0] + (tk[1] - tk[0]) / 2, tk[2]); await frames();
-  check(atEnd[0] === true && back[0] < back[1] - 0.5 && Math.abs(back[2] - back[0]) < 0.01, `dragged to the end the results come in, and dragged back the fall follows (${back[0].toFixed(2)} of ${back[1]} s)`);
+  check(atEnd[0] === true && back[0] < back[1] - 0.5 && Math.abs(back[2] - back[0]) < 0.01, `dragged to the end the results come in, and dragged back the fall follows (${back[0].toFixed(2)} of ${back[1]} s; shown ${atEnd[0]}, time line ${back[2]})`);
   check(/^\d\.\d\d s after the rope comes tight$/.test(atEnd[1]), `the time line says its time to a screen reader (${atEnd[1]})`);
   // Enter on a warning mark opens the warning and selects nothing; Enter on a card selects it; Space on a side-by-side row selects its fall
   await go(URL_ + '?' + name + 'k6#tab=results&s=1.2&wall=16&draws=3.5,5.5,7.5,9.5,11.5,13.5&climber=75&belayer=85&catches=braced,soft,hard&detailed&bar=1');
