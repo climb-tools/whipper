@@ -529,7 +529,7 @@ function watchLive(D0) {
     if (ri && st.t >= ri.t_s && st.t < ri.t_s + 0.6) ov += burst(P2(st.B), k) + pill(X(st.B[0]) + 40, Y(st.B[1]) - 30, 'under the first quickdraw at ' + kmh(ri.speed_m_s) + ' km/h', { anchor: 'start', bg: '#dc3c3d', fg: '#fff', h: 26 });
     // the swing ends on the rock: a mark where the climber meets it, in red when it is a hard one
     const cw = sm.climber_wall_hit;
-    if (cw && st.t >= cw.t_s && st.t < cw.t_s + 0.8) ov += burst(P2(st.H), k) + pill(X(st.H[0]) + 42, Y(st.H[1]) - 6, 'into the wall at ' + kmh(cw.speed_m_s) + ' km/h', { anchor: 'start', bg: cw.speed_m_s >= WALL_HARD ? '#dc3c3d' : '#171a4a', fg: '#fff', h: 26 });
+    if (cw && st.t >= cw.t_s && st.t < cw.t_s + 0.8) ov += burst(P2(st.H), k) + pill(X(st.H[0]) + 42, Y(st.H[1]) - 6, 'into the wall at ' + kmh(cw.speed_m_s) + ' km/h', { anchor: 'start', bg: wallLevel(cw.speed_m_s) === 'red' ? '#dc3c3d' : wallLevel(cw.speed_m_s) ? '#fbb315' : '#171a4a', fg: wallLevel(cw.speed_m_s) === 'amber' ? '#171a4a' : '#fff', h: 26 });
     const bw = sm.belayer_hit_wall;
     if (bw && st.t >= bw.t_s && st.t < bw.t_s + 0.6) ov += burst(P2(st.B), k) + pill(X(st.B[0]) + 40, Y(st.B[1]) - 30, 'hits the wall at ' + kmh(bw.speed_m_s) + ' km/h', { anchor: 'start', bg: '#dc3c3d', fg: '#fff', h: 26 });
     // the rope's colours: a scale, and with the fall stopped the tension written on every piece

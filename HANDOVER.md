@@ -737,6 +737,34 @@ Each of these was asked for by the user in so many words; do not change them bac
   on `main`, publishes to GitHub Pages; `web/site.mjs` makes the published folder
   with the icon files. The test job was run with `act` as the user asked; the
   publishing job cannot be run outside GitHub. See "Publishing" in the README.
+- **One warning, no notes under the downloads** (17 December 2026; the user: "there
+  are double warnings above the results and below downloads. and the harness
+  comments should be in assumptions or concepts"). The selected fall's warnings are
+  written once and in full above the results (`alertsHTML`); `notesHTML` and
+  `caveat()` are gone. What those notes said is in the footer's Assumptions table
+  (rows Bodies, Heights, Hard catch, Rescue catch).
+- **Warnings in two kinds, opened at the mark** (17 December 2026; the user chose
+  this from a page of five options and agreed to the limits). A fall's mark is
+  amber or red after its worst warning (`summary.alerts`, `warning_level`); pointing
+  at it, or pressing it (tap, Enter), opens the warnings beside it without selecting
+  the fall (`warnTip` in `4_ui.js`, `markHTML` in `5_results.js`), the same in cards,
+  bars and table. A warning is written nowhere else: the user had the line above
+  the results removed, also for red ones. The limits are constants in `1_core.js` and a judgement, not a
+  measurement: climber into the wall amber from 13 km/h (`WALL_HARD`), red from 20
+  (`WALL_RED`); belayer into the wall or to below the first quickdraw amber from
+  9 km/h (`BEL_WARN`), red from 15 (`BEL_RED`); belayer into the first quickdraw
+  amber at any speed, red from 15; a fall that reaches the ground always red; the
+  rope going slack again always amber. The number a warning is about has the same
+  colour (`wallCls`). The Assumptions table has a row for it.
+- **Names of the results** (17 December 2026, at the user's wish: "Climber" and
+  "Belayer" alone do not say what is measured). Full names, used in bars, the
+  side-by-side table, tooltips and Concepts: Fall distance, Ground clearance, Peak
+  force on the climber / on the belayer / on the last quickdraw, Peak g-force on the
+  climber, Impact speed into the wall, Belayer lift. Curves over time are "Force
+  on ...", without "peak". Cards show the long form ("Peak force, climber", "Wall
+  impact speed") and fall back to one word when the card is narrow (`two()`); the
+  table's column heads stay one word with "peak kN" under them. Sentences, such as
+  the warnings, still say "pull".
 - **A rope of the user's own: looked into, not built** (16 December 2026; the user:
   "leave it with these two ropes for now"). `examples/rope_fit.rs` shows what was
   found. A rope can be rebuilt from its data-sheet impact force alone, holding the
@@ -750,9 +778,11 @@ Each of these was asked for by the user in so many words; do not change them bac
   listed about sixty fixes and they were applied. Rules that came out of it, to keep
   to when writing new text: the user's rule "use simulation not run" (a fall is
   simulated, "could not be simulated", "Simulating"); "pull" for the force on a
-  person ("Highest pull on the climber"), "impact force" only for the rope's rating;
-  "× weight" for the pull in body weights (not "load", which is what a quickdraw
-  takes); "last quickdraw", not "top"; "the rope comes tight"; "comes off" for the
+  person in a sentence, "Peak force on ..." as the name of the result (see "Names
+  of the results" above), "impact force" only for the rope's rating;
+  "G-force", in g, for the pull divided by the climber's weight (first "Load", then
+  "× weight", which the user called "slop and incomprehensible"; g-force is the
+  proper name: the force that is not gravity, per unit of weight); "last quickdraw", not "top"; "the rope comes tight"; "comes off" for the
   start of any fall ("lets go" is one of the three ways); "their stance"; km/h for
   every speed; kN, m and × weight to one decimal; curly apostrophes; "guess", not
   "placeholder" or "assumed"; and no feature is called "provisional" (the user:

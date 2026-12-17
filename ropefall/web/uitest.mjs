@@ -176,7 +176,7 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   await pick('body', 0);
   check(await pull() === soft, 'and people again gives the first answer back');
   // the climber swings back into the wall: every card says how fast, and that follows the catch and how they came off
-  const walls = async () => js(`[...document.querySelectorAll('.fc')].map((c) => [c.querySelector('.fh span').textContent, parseFloat((c.querySelector('dl div[title="Speed into the wall"] dd b') || { textContent: 'NaN' }).textContent)])`);
+  const walls = async () => js(`[...document.querySelectorAll('.fc')].map((c) => [c.querySelector('.fh span').textContent, parseFloat((c.querySelector('dl div[title="Impact speed into the wall"] dd b') || { textContent: 'NaN' }).textContent)])`);
   const by = (cards, n) => (n === 'Static' ? cards[0] : cards.find((c) => c[0].includes(n)) || [])[1]; // the first card is the static belayer
   const off = await walls();
   check(off.length >= 3 && off.every((c) => c[1] >= 0), `every card says how fast the climber meets the wall (${off.map((c) => c[1]).join(', ')} km/h)`);
@@ -184,8 +184,9 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   const pushTo = async (v) => { await pick('push', [0, 0.5, 1.5].indexOf(v)); return walls(); };
   const jumped = await pushTo(1.5);
   check(by(jumped, 'Static') > by(off, 'Static') * 1.3, `jumping off brings them back harder (${by(off, 'Static')} -> ${by(jumped, 'Static')} km/h)`);
-  const warned = await js(`/swings into the wall/.test((document.querySelector('#results .al') || { textContent: '' }).textContent)`), jkmh = by(jumped, 'Static'); // the warning starts at 3.5 m/s, 12.6 km/h
-  check(jkmh >= 14 ? warned : jkmh <= 11 ? !warned : true, `and a hard meeting with the wall is a warning on the selected fall, a gentler one is not (${jkmh} km/h, ${warned ? 'warned' : 'not warned'})`);
+  // the mark on the card: amber from 13 km/h into the wall, red from 20; a warning is written nowhere but at its mark
+  const lvl = await js(`(() => { const m = document.querySelector('#results .fc.on .wi[data-warn]'); return m ? (m.classList.contains('red') ? 'red' : 'amber') : 'none'; })()`), boxed = await js(`document.querySelectorAll('#results .al').length`), jkmh = by(jumped, 'Static');
+  check((jkmh >= 21 ? lvl === 'red' : jkmh >= 14 && jkmh <= 19 ? lvl !== 'none' : jkmh <= 11 ? lvl !== 'red' : true) && boxed === 0, `and a hard meeting with the wall marks the fall, amber or red by its speed (${jkmh} km/h, ${lvl}, ${boxed} line(s) above the results)`);
   check(await js(`/Jumps off/.test(document.querySelector('#fpanel [data-k="push"][aria-checked="true"]').textContent) && document.querySelectorAll('#fpanel [data-k="push"][aria-checked="true"]').length === 1`), 'and the settings show the one way the climber comes off');
   const slipped = await pushTo(0);
   check(by(slipped, 'Static') < by(off, 'Static'), `slipping brings them back more gently (${by(slipped, 'Static')} km/h)`);
@@ -238,13 +239,32 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   await shot(`${name}-6-detailed`);
   // a 16 m wall with a heavier belayer, where only the soft catch pulls the belayer into the first quickdraw
   await send('Page.navigate', { url: URL_ + '?' + name + '#tab=results&s=1.2&wall=16&draws=3.5,5.5,7.5,9.5,11.5,13.5&climber=75&belayer=85&catches=braced,soft,hard' }); await sleep(2500);
-  // a warning is written out for the selected fall only; the others carry a mark on their card
-  const marked = await js(`[...document.querySelectorAll('#results .fc')].findIndex((c) => c.querySelector('.wi'))`);
+  // every fall with a warning carries a mark, amber or red; pressing the mark opens the warning there and does not select the fall
+  const marked = await js(`[...document.querySelectorAll('#results .fc')].findIndex((c) => c.querySelector('.wi[data-warn]'))`);
   check(marked > 0, 'a fall that is not selected has a warning mark on its card');
-  check(await js(`document.querySelectorAll('#results .al').length`) === 0, 'and no warning line, since the selected fall has none');
-  await press(`#results .fc:nth-child(${marked + 1}) .fh`); await sleep(300);
-  check(await js(`document.querySelectorAll('#results .al').length`) === 1 && await js(`document.querySelector('#results .fc.on .wi') !== null`), 'selecting that fall shows its warning');
-  check(await js(`document.querySelector('#results .fcs').getBoundingClientRect().top - document.querySelector('#results .al').getBoundingClientRect().bottom`) >= 8, 'and the warning stands clear of the cards below it');
+  const mlevel = await js(`document.querySelector('#results .fc:nth-child(${marked + 1}) .wi').classList.contains('red') ? 'red' : 'amber'`);
+  const tipNow = () => js(`(() => { const t = document.getElementById('tip'); return t.classList.contains('on') && t.classList.contains('warnt') ? t.textContent : ''; })()`);
+  const onBefore = await js(`document.querySelector('#results .fc.on').dataset.v`);
+  await press(`#results .fc:nth-child(${marked + 1}) .wi`); await sleep(300);
+  const tipText = await tipNow();
+  check(/belayer|climber|rope/.test(tipText) && /\.$/.test(tipText) && await js(`document.querySelector('#results .fc.on').dataset.v`) === onBefore, `pressing the mark shows that fall's warning beside it, without selecting the fall (${mlevel}: ${tipText.slice(0, 70)}...)`);
+  check(await js(`(() => { const t = document.getElementById('tip').getBoundingClientRect(); return t.left >= 0 && t.right <= innerWidth && t.top >= 0 && t.bottom <= innerHeight; })()`), 'and the whole of it is on the screen');
+  await press('#results .rhead'); await sleep(250);
+  check(await tipNow() === '', 'a press anywhere else closes it');
+  await press(`#results .fc:nth-child(${marked + 1}) .fh span`); await sleep(300);
+  check(await js(`document.querySelector('#results .fc.on .wi[data-warn]') !== null`) && await js(`document.querySelectorAll('#results .al').length`) === 0, `selecting that fall keeps its mark and writes no line above the results (${mlevel})`);
+  await press('[data-act="look"][data-v="bars"]'); await sleep(300);
+  const marksB = await js(`document.querySelectorAll('#results .wi[data-warn]').length`);
+  await press('[data-act="look"][data-v="table"]'); await sleep(300);
+  check(marksB > 0 && await js(`document.querySelectorAll('#results .wi[data-warn]').length`) > 0, 'the bars and the table carry the same marks');
+  await press('[data-act="look"][data-v="cards"]'); await sleep(300);
+  // a fall that reaches the ground is red, and written out
+  await send('Page.navigate', { url: URL_ + '?' + name + 'g#tab=results&s=1.2&draws=3&above=7' }); await sleep(2500);
+  check(await js(`document.querySelectorAll('#results .al').length === 0 && document.querySelector('#results .fc.on .wi').classList.contains('red')`), 'a fall that reaches the ground has a red mark, and no line above the results either');
+  await press('#results .fc.on .wi'); await sleep(300);
+  check(/hits the ground/.test(await tipNow()), 'its mark says that the climber hits the ground');
+  await press('#results .rhead'); await sleep(250);
+  await send('Page.navigate', { url: URL_ + '?' + name + '#tab=results&s=1.2&wall=16&draws=3.5,5.5,7.5,9.5,11.5,13.5&climber=75&belayer=85&catches=braced,soft,hard' }); await sleep(2500);
   // going to the Wall tab and back leaves the fall where it was
   const dockNow = () => js(`[document.querySelector('#dockWatch .playb').innerHTML.length, document.getElementById('thumb').style.left, document.getElementById('cap').textContent].join(' | ')`);
   const dockA = await dockNow();
@@ -323,7 +343,7 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   check(await js(`document.documentElement.scrollWidth <= innerWidth`), 'no sideways scroll in any of them');
   // the pull on the climber is also given in body weights, in every view
   await press('#results [data-act="look"][data-v="cards"]'); await sleep(300);
-  const loadOf = await js(`(() => { const c = document.querySelector('#results .fc.on'); const kn = parseFloat(c.querySelector('dl div[title="Highest pull on the climber"] dd b').textContent), x = parseFloat(c.querySelector('dl div[title^="Highest pull on the climber ÷"] dd b').textContent); const set = window.ropefall.state().sets[window.ropefall.falls().find((f) => f.id === c.dataset.v).set]; return [kn, x, set.climber_kg]; })()`);
+  const loadOf = await js(`(() => { const c = document.querySelector('#results .fc.on'); const kn = parseFloat(c.querySelector('dl div[title="Peak force on the climber"] dd b').textContent), x = parseFloat(c.querySelector('dl div[title^="Peak g-force on the climber"] dd b').textContent); const set = window.ropefall.state().sets[window.ropefall.falls().find((f) => f.id === c.dataset.v).set]; return [kn, x, set.climber_kg]; })()`);
   check(Math.abs(loadOf[1] - loadOf[0] * 1000 / (loadOf[2] * 9.81)) < 0.12, `a card gives the pull on the climber in body weights too (${loadOf[0]} kN on ${loadOf[2]} kg is ${loadOf[1]} ×)`);
   await press('#results [data-act="look"][data-v="cards"]'); await press('#results [data-act="by"][data-v="set"]'); await sleep(300);
   await mid('#results .fc[data-v$="_rescue"]'); await press('#results .fc[data-v$="_rescue"]'); await sleep(400);

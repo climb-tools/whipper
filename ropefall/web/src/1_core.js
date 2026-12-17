@@ -103,9 +103,13 @@ const PUSHES = [
   { v: 0, name: 'Slips', note: 'Straight down' },
   { v: 0.5, name: 'Lets go', note: 'Falls clear, 2 km/h' },
   { v: 1.5, name: 'Jumps off', note: 'Pushes clear, 5 km/h' }];
-const WALL_HARD = 3.5; // m/s into the wall from which the page warns: like a jump down from 0.6 m, taken on the feet sideways
+/* When a fall gets a warning, and of which of the two kinds. Amber: hard, to be looked at. Red: someone can get hurt, or the
+   fall ended on the ground. Speeds in m/s; a judgement, not a measurement. The climber meets the wall feet first and
+   expecting it: amber from 13 km/h (like jumping down 0.7 m), red from 20 km/h (1.6 m). The belayer has the rope in their
+   hands and does not expect it: amber from 9 km/h, red from 15 km/h (0.9 m). */
+const WALL_HARD = 3.5, WALL_RED = 20 / 3.6, BEL_WARN = 2.5, BEL_RED = 15 / 3.6;
+const wallLevel = (v) => (v >= WALL_RED ? 'red' : v >= WALL_HARD ? 'amber' : '');
 const WALL_STANDOFF = 0.25; // how close to the rock the model lets the belayer's harness come
-const caveat = () => (curSet().body ? 'The give in the harness is fitted to three measured falls.' : 'With rigid weights the forces come out a quarter to a half higher than in falls measured with real people.') + ' Use these numbers to compare setups, not to judge whether gear will hold. Heights are measured at the harness, so the climber is on the ground when it is 1 m up.';
 const DT = MODEL_DT * SAMPLE_EVERY;
 /* One colour per catch, the same in every set. */
 const COL = { braced: '#f04a3a', soft: '#00a98b', hard: '#6a4ce2', rescue: '#30364f' };
@@ -222,32 +226,35 @@ function modelRun(set, kind) {
   // the climber swinging back into the wall: a result on every fall, and a warning when it is hard
   if (r.wallHit && r.wallHit.speed >= 0.3) {
     const v = r.wallHit.speed, like = v * v / (2 * G);
-    swung = { speed_m_s: v, t_s: r.wallHit.t, like_m: like,
+    swung = { level: wallLevel(v), speed_m_s: v, t_s: r.wallHit.t, like_m: like,
       text: 'the climber swings into the wall at ' + kmh(v) + ' km/h, ' + f1(r.wallHit.t) + ' s after the rope comes tight. That is like jumping down ' + f2(like) + ' m and landing feet first on the rock' };
   }
   if (r.groundHit) {
     const before = r.groundHit.t < 0, v = r.groundHit.speed;
-    ground = { before, t_s: r.groundHit.t, speed_m_s: v, like_m: v * v / (2 * G),
+    ground = { level: 'red', before, t_s: r.groundHit.t, speed_m_s: v, like_m: v * v / (2 * G),
       text: 'the climber hits the ground at ' + kmh(v) + ' km/h, ' + (before ? 'before the rope comes tight' : f2(r.groundHit.t) + ' s after the rope comes tight') +
         '. That is ' + (before ? 'a ' : 'as hard as a ') + f1(v * v / (2 * G)) + ' m fall with no rope. The numbers stop at the ground' };
   }
   if (r.belayerHitSpeed != null) {
     const i = r.belayerAlong.findIndex((al, j) => Math.hypot(D.reach - al, D.rise - r.belayerUp[j]) < 0.32);
-    hitDraw = { speed_m_s: r.belayerHitSpeed, t_s: Math.max(0, i) * r.dt,
+    hitDraw = { level: r.belayerHitSpeed >= BEL_RED ? 'red' : 'amber', speed_m_s: r.belayerHitSpeed, t_s: Math.max(0, i) * r.dt,
       text: 'the belayer is pulled into the first quickdraw at ' + kmh(r.belayerHitSpeed) + ' km/h. After that they cannot give any more, so the catch gets harder. A belayer who hits the wall may also let go' };
   }
-  if (r.belayerHitWall >= 2.5) { // runs into the rock faster than a brisk walk
+  if (r.belayerHitWall >= BEL_WARN) { // runs into the rock faster than a brisk walk
     const i = r.belayerAlong.findIndex((al, j) => D.belay3[0] + D.hdx * al - (D.belay3[1] + r.belayerUp[j]) * D.tn < WALL_STANDOFF + 0.02);
-    hitWall = { speed_m_s: r.belayerHitWall, t_s: Math.max(0, i) * r.dt,
+    hitWall = { level: r.belayerHitWall >= BEL_RED ? 'red' : 'amber', speed_m_s: r.belayerHitWall, t_s: Math.max(0, i) * r.dt,
       text: 'the belayer is pulled ' + f1(r.belayerAlong[Math.max(0, i)]) + ' m to the wall and hits it at ' + kmh(r.belayerHitWall) + ' km/h. A belayer who hits the wall may let go' };
   }
-  if (!hitDraw && !hitWall && r.belayerRanIn >= 2.5) { // arrives under the first quickdraw faster than a brisk walk
+  if (!hitDraw && !hitWall && r.belayerRanIn >= BEL_WARN) { // arrives under the first quickdraw faster than a brisk walk
     const i = r.belayerAlong.findIndex((al) => al >= D.reach - 1e-3);
-    ranIn = { speed_m_s: r.belayerRanIn, t_s: Math.max(0, i) * r.dt,
+    ranIn = { level: r.belayerRanIn >= BEL_RED ? 'red' : 'amber', speed_m_s: r.belayerRanIn, t_s: Math.max(0, i) * r.dt,
       text: 'the belayer is pulled ' + f1(D.reach) + ' m, to below the first quickdraw, at ' + kmh(r.belayerRanIn) + ' km/h. In the model they stop there' };
   }
-  const warnings = [ground, swung && swung.speed_m_s >= WALL_HARD && !ground ? swung : null, hitDraw, hitWall, ranIn].filter(Boolean).map((w) => w.text);
-  if (r.unsettled > r.steps / 1000) warnings.push('the rope went slack again during the fall. The model is rough there, so these numbers are approximate');
+  // every warning of the fall with its kind, the red ones first; the fall itself is of the worst kind among them
+  const alerts = [ground, swung && swung.level && !ground ? swung : null, hitDraw, hitWall, ranIn].filter(Boolean).map((w) => ({ level: w.level, text: w.text }));
+  if (r.unsettled > r.steps / 1000) alerts.push({ level: 'amber', text: 'the rope went slack again during the fall. The model is rough there, so these numbers are approximate' });
+  alerts.sort((a, b) => (a.level === 'red' ? 0 : 1) - (b.level === 'red' ? 0 : 1));
+  const warnings = alerts.map((w) => w.text), warning_level = alerts.length ? alerts[0].level : '';
   const two = (a) => (a.length > 1 ? a : [a[0], a[0]]); // a fall that lands in free fall has a single sample
   const tff = ground && ground.before ? Math.sqrt(2 * (D.yh - HARNESS_M) / G) : Math.sqrt(2 * r.freeFall / G);
   return {
@@ -261,7 +268,7 @@ function modelRun(set, kind) {
       belayer_travel_m: r.belayerTravel, belayer_lift_m: r.belayerLift, belayer_dragged_m: r.belayerDragged, belayer_travel_min_m: Math.min(...r.belayerAlong), belayer_drop_start_m: -Math.min(0, r.belayerUp[0]), belayer_drop_m: -Math.min(0, ...r.belayerUp),
       ledge_m: kind === 'rescue' ? set.ledge : 0,
       climber_swings: r.swings, climber_wall_hit: ground ? null : swung, climber_wall_km_h: swung && !ground ? swung.speed_m_s * 3.6 : 0, push_off_m_s: set.push,
-      device_slip_m: r.deviceSlip, rope_out_m: r.ropeOut, ground_hit: ground, belayer_hit: hitDraw, belayer_hit_wall: hitWall, belayer_ran_in: ranIn, warnings, notes: [],
+      device_slip_m: r.deviceSlip, rope_out_m: r.ropeOut, ground_hit: ground, belayer_hit: hitDraw, belayer_hit_wall: hitWall, belayer_ran_in: ranIn, alerts, warning_level, warnings, notes: [],
     },
     series: { dt_s: r.dt, climber_height_m: two(r.height), belayer_along_m: two(r.belayerAlong), belayer_up_m: two(r.belayerUp), climber_force_kN: two(r.climberForce),
       belayer_force_kN: two(r.belayerForce), top_draw_load_kN: two(r.topDrawLoad), device_slip_m: two(r.slipSeries), climber_out_m: two(r.climberOut),

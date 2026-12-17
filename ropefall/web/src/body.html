@@ -56,13 +56,14 @@
         <dt>Set</dt><dd>One complete list of settings: rope, belay device, weights, slack, friction. Every set is simulated on the same wall, one fall for each of its catches.</dd>
         <dt>Catch</dt><dd>What the belayer does when the climber falls. <b>Static belayer</b>: stands still and is moved only by the rope. <b>Soft catch</b>: jumps as the rope comes tight. <b>Hard catch</b>: sits down just before the rope comes tight. <b>Rescue catch</b>: drops off their stance to shorten the fall. Hard and rescue catch rest on guesses.</dd>
         <dt>Free fall</dt><dd>How far the climber falls before the rope comes tight: twice the height above the last carabiner, plus the slack.</dd>
-        <dt>Fall</dt><dd>How far the climber drops in all: free fall, rope stretch and what the belayer gives.</dd>
+        <dt>Fall distance</dt><dd>How far the climber drops in all: free fall, rope stretch and what the belayer gives.</dd>
+        <dt>Ground clearance</dt><dd>The lowest height above the ground the climber reaches.</dd>
         <dt>Fall factor</dt><dd>Free fall divided by rope paid out. The higher it is, the harder the catch on the same rope.</dd>
         <dt>kN</dt><dd>Force. 1 kN is about the weight of 100 kg.</dd>
-        <dt>On the climber, on the belayer</dt><dd>The hardest the rope pulls on each of them during the fall.</dd>
-        <dt>× weight</dt><dd>The highest pull on the climber as a multiple of their own weight.</dd>
+        <dt>Peak force</dt><dd>The hardest the rope pulls on the climber, the belayer or the last quickdraw during the fall.</dd>
+        <dt>Peak g-force</dt><dd>The peak force on the climber divided by their own weight. At 3 g the rope pulls with three times the climber’s weight; hanging still is 1 g.</dd>
         <dt>Rope turns, can hold back</dt><dd>How far the loaded rope bends at a quickdraw, and the share of the pull that friction can take there.</dd>
-        <dt>Into the wall</dt><dd>How fast the climber swings back into the wall.</dd>
+        <dt>Impact speed into the wall</dt><dd>How fast the climber is moving when they swing back into the wall.</dd>
         <dt>Slack</dt><dd>Rope paid out beyond a tight line from belayer to climber.</dd>
       </dl>
     </section>
@@ -74,14 +75,16 @@
           <tr><td>Rope</td><td>Stretch and inner friction follow Leuthäusser’s rope model, fitted to each of the two ropes</td><td>One drop test per rope</td></tr>
           <tr><td>Carabiner friction</td><td>0.17 at 2 kN of pull, more on a lightly loaded rope</td><td>Measured fall tests</td></tr>
           <tr><td>Rope on rock</td><td>Limestone 0.30, gneiss 0.38, granite 0.45</td><td>Rough values; gneiss not measured</td></tr>
-          <tr><td>Bodies</td><td>Climber and belayer give in the harness, the same for everyone</td><td>Three measured falls</td></tr>
+          <tr><td>Bodies</td><td>Climber and belayer give in the harness, the same for everyone. As rigid weights the forces come out a quarter to a half higher</td><td>Three measured falls</td></tr>
           <tr><td>Belay device</td><td>An assisted-braking device holds. A tube lets the rope slip above 1.5 kN</td><td>Guess</td></tr>
           <tr><td>Belayer</td><td>Device 1.0 m above the ground, not anchored; stops 0.3 m short of the first quickdraw</td><td>Guess</td></tr>
           <tr><td>Soft catch</td><td>Jumps 0.5 m, starting exactly as the rope comes tight</td><td>Experience</td></tr>
           <tr><td>Hard catch</td><td>Sits down 0.5 m, starting 0.1 s before the rope comes tight</td><td>Guess</td></tr>
-          <tr><td>Rescue catch</td><td>Drops off their stance 0.5 s after the climber comes off</td><td>Experience and guesses</td></tr>
-          <tr><td>Climber</td><td>Comes off at 2 km/h away from the wall, harness 0.34 m off the rock; on the ground when the harness is 1.0 m up</td><td>Guess</td></tr>
-          <tr><td>Into the wall</td><td>The wall stops the swing dead and the legs absorb nothing, so a real hit is softer. Warning from 13 km/h</td><td>Guess</td></tr>
+          <tr><td>Rescue catch</td><td>Drops off their stance 0.5 s after the climber comes off and falls as far as the drop that is set; with no drop, backs away from the wall at up to 11 km/h</td><td>Experience and guesses</td></tr>
+          <tr><td>Climber</td><td>Comes off at 2 km/h away from the wall, harness 0.34 m off the rock</td><td>Guess</td></tr>
+          <tr><td>Heights</td><td>Measured at the harness; the climber is on the ground when it is 1.0 m up</td><td>Simplification</td></tr>
+          <tr><td>Into the wall</td><td>The wall stops the swing dead and the legs absorb nothing, so a real hit is softer</td><td>Guess</td></tr>
+          <tr><td>Warnings</td><td>Amber when the climber meets the wall at 13 km/h or more, or the belayer is pulled into the wall at 9 km/h or more or into the first quickdraw at any speed. Red from 20 km/h for the climber and 15 km/h for the belayer, and for every fall that reaches the ground</td><td>Judgement</td></tr>
           <tr><td>Quickdraws</td><td>25 cm, hang freely, point where the rope pulls them</td><td>Usual gear</td></tr>
           <tr><td>Wall</td><td>A flat face with the bulges and dimples you draw</td><td>Simplification</td></tr>
           <tr><td>Left out</td><td>Gear or bolts failing, a rope damaged on an edge, a belayer who lets go, injuries</td><td></td></tr>

@@ -10,11 +10,11 @@ const signed = (v, d) => (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v).toFi
 let CH = [], hoverS = null;
 /* ---------- the numbers of a fall, in the order they are listed ---------- */
 const MEAS = [
-  { k: 'total_fall_m', t: 'Length of the fall', s: 'Fall', u: 'm', d: 1 },
-  { k: 'peak_climber_kN', t: 'Highest pull on the climber', s: 'Climber', u: 'kN', d: 1 },
-  { k: 'peak_climber_g', t: 'Highest pull on the climber ÷ their own weight', s: '× weight', u: '× weight', us: '', d: 1 }, // how hard the catch is for this climber: 70 kg and 90 kg feel the same kN differently
-  { k: 'peak_belayer_kN', t: 'Highest pull on the belayer', s: 'Belayer', u: 'kN', d: 1 },
-  { k: 'wall_km_h', t: 'Speed into the wall', s: 'Into the wall', u: 'km/h', d: 0, get: (s) => (s.climber_wall_hit ? s.climber_wall_hit.speed_m_s * 3.6 : null), none: (s) => (s.climber_swings === false ? 'slab' : s.ground_hit ? 'ground' : 'none') }];
+  { k: 'total_fall_m', t: 'Fall distance', s: 'Fall', u: 'm', d: 1 },
+  { k: 'peak_climber_kN', t: 'Peak force on the climber', s: 'Climber', u: 'kN', us: 'peak kN', d: 1 },
+  { k: 'peak_climber_g', t: 'Peak g-force on the climber: the peak force ÷ their own weight', s: 'G-force', u: 'g', us: 'peak g', d: 1 }, // how hard the catch is for this climber: 70 kg and 90 kg feel the same kN differently
+  { k: 'peak_belayer_kN', t: 'Peak force on the belayer', s: 'Belayer', u: 'kN', us: 'peak kN', d: 1 },
+  { k: 'wall_km_h', t: 'Impact speed into the wall', s: 'Wall impact', u: 'km/h', d: 0, get: (s) => (s.climber_wall_hit ? s.climber_wall_hit.speed_m_s * 3.6 : null), none: (s) => (s.climber_swings === false ? 'slab' : s.ground_hit ? 'ground' : 'none') }];
 const WALLM = MEAS.find((m) => m.k === 'wall_km_h'), LOADM = MEAS.find((m) => m.k === 'peak_climber_g'), ABOVE = { k: 'lowest_height_m', u: 'm', d: 1 };
 const measList = () => (ALL.some((r) => r.sc && r.sc.summary.climber_wall_hit) ? MEAS : MEAS.filter((m) => m !== WALLM)); // into the wall only when some fall gets there
 const mv = (m, r) => (m.get ? m.get(r.sc.summary) : r.sc.summary[m.k]);
@@ -55,17 +55,15 @@ function headHTML(g, cls) {
   return `<button class="${cls}" data-act="show" data-v="${g.show}" aria-pressed="${on}" aria-label="Set ${g.chip}: ${esc(g.title)}${on ? ', on the wall' : ''}" title="${on ? 'On the wall' : 'Show this set on the wall'}"><b class="sl">${g.chip}</b><span>${esc(g.title)}</span></button>`;
 }
 const segHTML = (act, what, opts, now) => `<div class="ct"><span>${what}</span><div class="seg sm" role="group" aria-label="${what}">${opts.map(([v, t]) => `<button data-act="${act}" data-v="${v}" aria-pressed="${v === now}">${esc(t)}</button>`).join('')}</div></div>`;
-/* One line per thing that went wrong in the fall that is selected; the other falls carry a small red mark.
-   The whole sentence is the tooltip, and is written out under the fold. */
-function alertsHTML(f) {
-  let h = '';
-  [f].forEach((r) => r.sc.summary.warnings.forEach((w) => {
-    const short = w.split('. ')[0];
-    h += `<div class="al" title="${esc(w)}." style="--c:${r.color}">${IC.crit}<span><b>${esc(r.name)}:</b> ${esc(short)}</span></div>`;
-  }));
-  return h ? `<div class="als">${h}</div>` : '';
+/* Every fall with a warning carries a mark, amber or red after its worst warning; pointing at the mark or pressing it
+   shows the warnings (warnTip in 4_ui.js). They are written nowhere else. */
+const hasAlert = (r) => !!r.sc && r.sc.summary.alerts.length > 0;
+const markHTML = (r) => (hasAlert(r) ? `<span class="wi ${r.sc.summary.warning_level}" role="button" tabindex="0" title="" data-warn="${r.id}" aria-label="${esc((r.sc.summary.warning_level === 'red' ? 'Warning: ' : 'Note: ') + r.sc.summary.warnings.join('. '))}.">${r.sc.summary.warning_level === 'red' ? IC.crit : IC.amber}</span>` : '');
+const wallCls = (kmhv) => { const l = wallLevel(kmhv / 3.6); return l === 'red' ? 'bad' : l === 'amber' ? 'amb' : ''; };
+function warnTipHTML(id) {
+  const r = ALL.find((x) => x.id === id); if (!r || !hasAlert(r)) return '';
+  return r.sc.summary.alerts.map((w) => `<p class="wl ${w.level}">${esc(w.text[0].toUpperCase() + w.text.slice(1))}.</p>`).join('');
 }
-const hasAlert = (r) => !!r.sc && r.sc.summary.warnings.length > 0;
 /* One fall as a bar drawn to scale: light while falling free, solid while the rope brakes, a white
    dot where the climber comes to rest, and the belayer as a dot lifted off the ground beside it. */
 function fallBar(r, cx, y, wd, on) {
@@ -83,8 +81,8 @@ function fallBar(r, cx, y, wd, on) {
    first fall on the page: set A's first catch. */
 /* one word per number, so that four cards fit side by side; the whole of it is the tooltip */
 const two = (long, short) => `<span class="lg">${long}</span><span class="sh">${short}</span>`; // a card with room says it in full
-const NUMS = [['total_fall_m', 'Fall', 'm', 'Length of the fall'], ['lowest_height_m', two('Above ground', 'Ground'), 'm', 'Lowest point above the ground'], ['peak_climber_kN', 'Climber', 'kN', 'Highest pull on the climber'], ['peak_climber_g', '× weight', '', 'Highest pull on the climber ÷ their own weight'], ['peak_belayer_kN', 'Belayer', 'kN', 'Highest pull on the belayer']];
-const WALL_T = 'Speed into the wall';
+const NUMS = [['total_fall_m', two('Fall distance', 'Fall'), 'm', 'Fall distance: free fall, rope stretch and what the belayer gives'], ['lowest_height_m', two('Ground clearance', 'Ground'), 'm', 'Ground clearance: the lowest height above the ground'], ['peak_climber_kN', two('Peak force, climber', 'Climber'), 'kN', 'Peak force on the climber'], ['peak_climber_g', two('Peak g-force, climber', 'G-force'), 'g', 'Peak g-force on the climber: the peak force ÷ their own weight'], ['peak_belayer_kN', two('Peak force, belayer', 'Belayer'), 'kN', 'Peak force on the belayer']];
+const WALL_T = 'Impact speed into the wall';
 const swings = (r) => r.sc.summary.climber_swings && !r.sc.summary.ground_hit;
 /* how x differs from y as the two are shown, with d decimals; nothing when they read the same */
 const shownDelta = (x, y, d) => { const p = 10 ** d, v = (Math.round(x * p) - Math.round(y * p)) / p; return v ? signed(v, d) : ''; };
@@ -111,28 +109,28 @@ function cardsHTML(G, f) {
     if (!r.sc) return `<div class="fc wait" style="--c:${r.color}">${fh}</div><p>${r.error ? 'Not simulated' : 'Simulating'}</p></div>`;
     const s = r.sc.summary, cmp = b && r !== b;
     let rows = NUMS.map(([k, label, unit, tip]) => (k === 'lowest_height_m' && s.ground_hit ? row(label, tip, 'hits it', '', '', 'bad') : row(label, tip, f1(s[k]), unit, cmp ? shownDelta(s[k], b.sc.summary[k], 1) : ''))).join('');
-    if (wallRow) rows += swings(r) ? row(two('Into wall', 'Wall'), WALL_T, Math.round(s.climber_wall_km_h), 'km/h', cmp && swings(b) ? shownDelta(s.climber_wall_km_h, b.sc.summary.climber_wall_km_h, 0) : '', s.climber_wall_km_h >= WALL_HARD * 3.6 ? 'bad' : '') : row(two('Into wall', 'Wall'), WALL_T, '–', '', '', 'na');
+    if (wallRow) rows += swings(r) ? row(two('Wall impact speed', 'Wall'), WALL_T, Math.round(s.climber_wall_km_h), 'km/h', cmp && swings(b) ? shownDelta(s.climber_wall_km_h, b.sc.summary.climber_wall_km_h, 0) : '', wallCls(s.climber_wall_km_h)) : row(two('Wall impact speed', 'Wall'), WALL_T, '–', '', '', 'na');
     return `<div class="fc${r === f ? ' on' : ''}" role="button" tabindex="0" aria-pressed="${r === f}" data-act="focus" data-v="${r.id}" style="--c:${r.color}">
-      ${fh}${hasAlert(r) ? `<span class="wi" title="${esc(s.warnings.join('. '))}.">${IC.crit}</span>` : ''}</div>
+      ${fh}${markHTML(r)}</div>
       <div class="fb"><svg viewBox="0 0 24 ${Hc}" width="24" height="${Hc}" aria-hidden="true">${fallBar(r, 7, y, 10, true)}<path d="M1 ${Hc - 2}H23" stroke="#171a4a" stroke-width="2" stroke-linecap="round"/></svg><dl>${rows}</dl></div>${sparkHTML(r, fmax)}
     </div>`;
   };
   const n = clamp(Math.max(...G.groups.map((g) => g.falls.length)), 2, 4); // cards across: as many as the fullest group has, four at most
   let h = `<div class="frs n${n}${diffs ? '' : ' nod'}" style="--n:${n}">`;
   G.groups.forEach((g) => { h += `<div class="fr" role="group" aria-label="${esc(g.title)}">${headHTML(g, 'fl')}<div class="fcs">${g.falls.map(card).join('')}</div></div>`; });
-  return h + `</div><p class="cap">The light bar is the free fall, the solid bar the fall on the rope. The curve is the pull on the climber in the first 2 s.${diffs ? ` Small numbers are the difference from set A, ${esc(b.name.toLowerCase())}.` : ''}</p>`;
+  return h + `</div><p class="cap">The light bar is the free fall, the solid bar the fall on the rope. The curve is the force on the climber in the first 2 s.${diffs ? ` Small numbers are the difference from set A, ${esc(b.name.toLowerCase())}.` : ''}</p>`;
 }
 /* ---------- bars: one block per number ----------
    Every number has a small block of its own, and in it every fall is one slim line: a bar on a scale the lines of the
    block share, in the colour of its catch, with the value at its end. The lines stand under their group's heading. */
-const BLOCKS = [[MEAS.find((m) => m.k === 'peak_climber_kN'), 'On the climber'], [LOADM, 'On the climber'], [MEAS.find((m) => m.k === 'peak_belayer_kN'), 'On the belayer'], [MEAS[0], 'Fall'], [ABOVE, 'Above the ground'], [WALLM, 'Into the wall']];
+const BLOCKS = [[MEAS.find((m) => m.k === 'peak_climber_kN'), 'Peak force on the climber'], [LOADM, 'Peak g-force on the climber'], [MEAS.find((m) => m.k === 'peak_belayer_kN'), 'Peak force on the belayer'], [MEAS[0], 'Fall distance'], [ABOVE, 'Ground clearance'], [WALLM, 'Impact speed into the wall']];
 /* one fall in one block; mark: this block carries the red mark of a fall with a warning */
 function lineHTML(m, what, r, lab, f, mx, mark) {
-  const lb = `<span class="lb">${lab}${mark && hasAlert(r) ? `<span class="wi">${IC.crit}</span>` : ''}</span>`;
+  const lb = `<span class="lb">${lab}${mark ? markHTML(r) : ''}</span>`;
   if (!r.sc) return `<div class="ln wait">${lb}<span class="bw"><em>${r.error ? 'Not simulated' : 'Simulating'}</em></span></div>`;
   const s = r.sc.summary, v = mv(m, r), no = m === ABOVE && s.ground_hit ? 'hits it' : v == null ? m.none(s) : '';
   return `<button class="ln${r === f ? ' on' : ''}" data-act="focus" data-v="${r.id}" aria-pressed="${r === f}" aria-label="${esc(r.title)}: ${what.toLowerCase()} ${no || fm(m, v) + ' ' + m.u}" style="--c:${r.color}">${lb}<span class="bw">` +
-    (no ? `<em${s.ground_hit ? ' class="bad"' : ''}>${no}</em>` : `<i style="--p:${(v / mx).toFixed(3)}"></i><b${m === WALLM && v >= WALL_HARD * 3.6 ? ' class="bad"' : ''}>${fm(m, v)}</b>`) + '</span></button>';
+    (no ? `<em${s.ground_hit ? ' class="bad"' : ''}>${no}</em>` : `<i style="--p:${(v / mx).toFixed(3)}"></i><b${m === WALLM && wallCls(v) ? ` class="${wallCls(v)}"` : ''}>${fm(m, v)}</b>`) + '</span></button>';
 }
 function barsHTML(G, f) {
   const heads = G.groups.length > 1, wall = measList().includes(WALLM), done = ALL.filter((r) => r.sc), labs = new Map(ALL.map((r) => [r, labHTML(G.label(r))]));
@@ -158,19 +156,13 @@ function tableHTML(G, f) {
       const L = G.label(r), cur = G.by !== 'set' && r.si === S.cur ? ' cur' : '', lab = `<span class="tl" title="${esc(r.title)}">${L.chip ? '' : '<i></i>'}${labHTML(L, true)}</span>`;
       if (!r.sc) { h += `<div class="tr wait${cur}" style="--c:${r.color}">${lab}<span class="w">${r.error ? 'Not simulated' : 'Simulating'}</span></div>`; return; }
       const s = r.sc.summary;
-      h += `<button class="tr${cur}${r === f ? ' on' : ''}" data-act="focus" data-v="${r.id}" aria-pressed="${r === f}" aria-label="${esc(r.title + ': ' + cols.map((m) => (m === LOADM ? '' : m.s.toLowerCase() + ' ') + fmu(m, r)).join(', '))}" style="--c:${r.color}">${lab}` +
-        cols.map((m) => { const v = mv(m, r); return `<span class="n${v == null ? ' na' + (s.ground_hit ? ' bad' : '') : m === WALLM && v >= WALL_HARD * 3.6 ? ' bad' : ''}">${v == null ? esc(m.none(s)) : fm(m, v)}</span>`; }).join('') +
-        `<span class="wi"${hasAlert(r) ? ` title="${esc(s.warnings.join('. '))}.">${IC.crit}` : '>'}</span><span class="bar"><i style="width:${Math.max(2, s.peak_climber_kN / mx * 100).toFixed(1)}%"></i></span></button>`;
+      h += `<button class="tr${cur}${r === f ? ' on' : ''}" data-act="focus" data-v="${r.id}" aria-pressed="${r === f}" aria-label="${esc(r.title + ': ' + cols.map((m) => m.s.toLowerCase() + ' ' + fmu(m, r)).join(', '))}" style="--c:${r.color}">${lab}` +
+        cols.map((m) => { const v = mv(m, r); return `<span class="n${v == null ? ' na' + (s.ground_hit ? ' bad' : '') : m === WALLM && wallCls(v) ? ' ' + wallCls(v) : ''}">${v == null ? esc(m.none(s)) : fm(m, v)}</span>`; }).join('') +
+        (markHTML(r) || '<span class="wi"></span>') + `<span class="bar"><i style="width:${Math.max(2, s.peak_climber_kN / mx * 100).toFixed(1)}%"></i></span></button>`;
     });
     h += '</div>';
   });
-  return h + `</div><p class="cap">The bar is the pull on the climber.</p>`;
-}
-function notesHTML(list, f) {
-  let h = '<div class="warns">';
-  [f].forEach((r) => (r.sc.summary.warnings || []).forEach((w) => { h += `<div class="warn">${IC.crit}<div><b>Warning, ${esc(r.name.toLowerCase())}:</b> ${esc(w)}.</div></div>`; }));
-  if (list.some((r) => r.prov)) h += `<div class="warn note">${IC.warn}<div><b>Hard and rescue catch rest on guesses,</b> not checked against measured falls. In a hard catch the belayer sits down half a metre. In a rescue catch the belayer drops off their stance ${f2(f.set.reaction)} s after the climber comes off${f.set.ledge > 0 ? ' and falls up to ' + f1(f.set.ledge) + ' m' : '. With no drop they back away from the wall instead, at up to 11 km/h'}.</div></div>`;
-  return h + `<div class="warn cav">${IC.info}<div>${esc(caveat())}</div></div></div>`;
+  return h + `</div><p class="cap">The bar is the peak force on the climber.</p>`;
 }
 
 /* ---------- detailed: strip charts that share one time axis ---------- */
@@ -258,7 +250,7 @@ function drawLoadsHTML(list, f) {
   }
   return h + '</svg>';
 }
-const CMP = [['peak_climber_kN', 'On the climber', 'kN', 1], ['peak_climber_g', 'On the climber', '× weight', 1], ['climber_wall_km_h', 'Into the wall', 'km/h', 0], ['peak_top_draw_kN', 'On the last quickdraw', 'kN', 1], ['peak_belayer_kN', 'On the belayer', 'kN', 1], ['total_fall_m', 'Fall', 'm', 1], ['lowest_height_m', 'Above the ground', 'm', 1], ['belayer_lift_m', 'Belayer lifted', 'm', 1]];
+const CMP = [['peak_climber_kN', 'Peak force on the climber', 'kN', 1], ['peak_climber_g', 'Peak g-force on the climber', 'g', 1], ['peak_belayer_kN', 'Peak force on the belayer', 'kN', 1], ['peak_top_draw_kN', 'Peak force on the last quickdraw', 'kN', 1], ['climber_wall_km_h', 'Impact speed into the wall', 'km/h', 0], ['total_fall_m', 'Fall distance', 'm', 1], ['lowest_height_m', 'Ground clearance', 'm', 1], ['belayer_lift_m', 'Belayer lift', 'm', 1]];
 function cmpTableHTML(list, f, b) {
   let h = '<div class="scrollx"><table class="t"><thead><tr><th>Catch</th>' + CMP.map((c) => `<th>${c[1]}<span class="u">${c[2]}</span></th>`).join('') + '</tr></thead><tbody>';
   list.forEach((r) => {
@@ -287,7 +279,7 @@ function fallsCSV(list) {
   for (let i = 0; i < nd; i++) C.push(['peak_quickdraw_' + (i + 1) + '_kN', (r) => r.sc.summary.peak_draw_loads_kN[i]]);
   C.push(['rope_on_rock_places', (r) => r.sc.summary.peak_rock_loads_kN.length], ['rope_on_rock_peak_kN', (r) => (r.sc.summary.peak_rock_loads_kN.length ? Math.max(...r.sc.summary.peak_rock_loads_kN) : '')], ['rock', (r) => r.sc.summary.rock || '']);
   sm('belayer_dragged_m', 'belayer_pulled_to_wall_m'); sm('belayer_lift_m', 'belayer_lifted_m'); C.push(['belayer_steps_back_m', (r) => -r.sc.summary.belayer_travel_min_m]); sm('device_slip_m'); sm('rope_out_m');
-  C.push(['warnings', (r) => r.sc.summary.warnings.join('; ')]);
+  C.push(['warning_level', (r) => r.sc.summary.warning_level]); C.push(['warnings', (r) => r.sc.summary.warnings.join('; ')]);
   return csvText([C.map((c) => c[0])].concat(list.map((r) => C.map((c) => c[1](r)))));
 }
 function seriesCSV(list) {
@@ -319,7 +311,7 @@ function downloadCSV(which) {
 }
 const dataHTML = () => { const n = dataList().length; return `<div class="card data"><h4>Downloads</h4><div class="sub">${n === 1 ? 'This fall' : (n === 2 ? 'Both' : 'All ' + n) + ' falls'} as CSV files, for a spreadsheet.</div><div class="dls"><button class="btn ghost" data-act="csv" data-v="falls">${IC.down}Peaks and distances<small>.csv</small></button><button class="btn ghost" data-act="csv" data-v="series">${IC.down}Forces and height over time<small>.csv</small></button></div></div>`; };
 function seriesTableHTML(f) {
-  const a = f.sc.series; let h = '<div class="scrollx"><table class="t"><thead><tr><th>After the rope comes tight</th><th>Climber height<span class="u">m</span></th><th>On the climber<span class="u">kN</span></th><th>On the belayer<span class="u">kN</span></th><th>On the last quickdraw<span class="u">kN</span></th><th>Belayer towards the wall<span class="u">m</span></th><th>Belayer lifted<span class="u">m</span></th><th>Device slip<span class="u">m</span></th></tr></thead><tbody>';
+  const a = f.sc.series; let h = '<div class="scrollx"><table class="t"><thead><tr><th>After the rope comes tight</th><th>Climber height<span class="u">m</span></th><th>Force on the climber<span class="u">kN</span></th><th>Force on the belayer<span class="u">kN</span></th><th>Force on the last quickdraw<span class="u">kN</span></th><th>Belayer towards the wall<span class="u">m</span></th><th>Belayer lift<span class="u">m</span></th><th>Rope slip through the device<span class="u">m</span></th></tr></thead><tbody>';
   for (let i = 0; i < a.climber_height_m.length; i += 10) h += `<tr><td>${(i * DT).toFixed(1)} s</td><td>${f2(a.climber_height_m[i])}</td><td>${f2(a.climber_force_kN[i])}</td><td>${f2(a.belayer_force_kN[i])}</td><td>${f2(a.top_draw_load_kN[i])}</td><td>${f2(a.belayer_along_m[i])}</td><td>${f2(a.belayer_up_m[i])}</td><td>${f2(a.device_slip_m[i])}</td></tr>`;
   return h + '</tbody></table></div>';
 }
@@ -328,9 +320,9 @@ function detailedHTML(list, f, b) {
   return `<div class="card"><h4>Forces and height over time</h4><div class="sub">Drag across a chart to move through the fall.</div>${lg}
     <div class="strip" data-c="h"></div><div class="strip" data-c="t"></div><div class="strip" data-c="c"></div><div class="strip" data-c="b"></div>
     <details class="more"><summary>Show ${esc(f.name.toLowerCase())} as a table, every 0.1 s</summary>${seriesTableHTML(f)}</details></div>
-  <div class="card"><h4>Highest load on each quickdraw${csvBtn('draws', 'the highest load on each quickdraw')}</h4><div class="sub">From the last quickdraw down to the first.</div>${'<div class="legend">' + list.map((r) => `<span style="--c:${r.color}"><i class="sq"></i>${r === f ? '<b>' + esc(r.name) + '</b>' : esc(r.name)}</span>`).join('') + '</div>'}${drawLoadsHTML(list, f)}</div>
+  <div class="card"><h4>Peak force on each quickdraw${csvBtn('draws', 'the peak force on each quickdraw')}</h4><div class="sub">From the last quickdraw down to the first.</div>${'<div class="legend">' + list.map((r) => `<span style="--c:${r.color}"><i class="sq"></i>${r === f ? '<b>' + esc(r.name) + '</b>' : esc(r.name)}</span>`).join('') + '</div>'}${drawLoadsHTML(list, f)}</div>
   <div class="card"><h4>Side by side</h4><div class="sub">${list.length > 1 ? 'Small numbers are the difference from the ' + esc(b.name.toLowerCase()) + '. ' : ''}Press a row to select that fall.</div>${cmpTableHTML(list, f, b)}</div>
-  ` + dataHTML() + notesHTML(list, f);
+  ` + dataHTML();
 }
 /* the charts under the fold are drawn once they are in the page, since they take its width */
 function drawStrips(el, list, f) {
@@ -341,9 +333,9 @@ function drawStrips(el, list, f) {
   const lastQ = derive(S.geo).P3[S.geo.draws.length - 1][1];
   const cf = {
     h: { key: 'climber_height_m', title: 'Climber height above the ground', unitLabel: 'm', unit: 'm', max: 16, step: 4, h: 168, first: true, refs: [[lastQ, 'last quickdraw ' + f1(lastQ) + ' m']] },
-    t: { key: 'top_draw_load_kN', title: 'Load on the last quickdraw', unitLabel: 'kN', unit: 'kN', max: cap('top_draw_load_kN'), step: 2, peak: true },
-    c: { key: 'climber_force_kN', title: 'Pull on the climber', unitLabel: 'kN', unit: 'kN', max: cap('climber_force_kN'), step: 2, peak: true },
-    b: { key: 'belayer_force_kN', title: 'Pull on the belayer', unitLabel: 'kN', unit: 'kN', max: cap('belayer_force_kN'), step: 1, peak: true },
+    t: { key: 'top_draw_load_kN', title: 'Force on the last quickdraw', unitLabel: 'kN', unit: 'kN', max: cap('top_draw_load_kN'), step: 2, peak: true },
+    c: { key: 'climber_force_kN', title: 'Force on the climber', unitLabel: 'kN', unit: 'kN', max: cap('climber_force_kN'), step: 2, peak: true },
+    b: { key: 'belayer_force_kN', title: 'Force on the belayer', unitLabel: 'kN', unit: 'kN', max: cap('belayer_force_kN'), step: 1, peak: true },
   };
   const hi = Math.max(...list.map(seriesStart)), low = Math.min(...list.map((r) => r.sc.summary.lowest_height_m));
   if (hi > 16) { // higher up than the ordinary wall: the axis covers the stretch the falls happen on, not all the way from the ground
@@ -356,7 +348,7 @@ function drawStrips(el, list, f) {
     stripSVG(s, list, f, c, !s.nextElementSibling || !s.nextElementSibling.classList.contains('strip'));
   });
   el.querySelectorAll('.dl').forEach((g) => {
-    g.addEventListener('pointermove', (e) => { const i = +g.dataset.i; showTip(e, `<div class="hd">${i === S.geo.draws.length - 1 ? 'Last' : i === 0 ? 'First' : 'No. ' + (i + 1)} quickdraw, peak load</div>` + list.map((r) => `<div class="r" style="--c:${r.color}"><i></i><b>${f2(r.sc.summary.peak_draw_loads_kN[i])} kN</b><span>${esc(r.name)}</span></div>`).join('')); });
+    g.addEventListener('pointermove', (e) => { const i = +g.dataset.i; showTip(e, `<div class="hd">${i === S.geo.draws.length - 1 ? 'Last' : i === 0 ? 'First' : 'No. ' + (i + 1)} quickdraw, peak force</div>` + list.map((r) => `<div class="r" style="--c:${r.color}"><i></i><b>${f2(r.sc.summary.peak_draw_loads_kN[i])} kN</b><span>${esc(r.name)}</span></div>`).join('')); });
     g.addEventListener('pointerleave', hideTip);
   });
 }
@@ -373,7 +365,7 @@ function renderResults() {
   if (!ALL.some((r) => r.sc || r.pending)) h += `<div class="pan" style="margin-top:12px"><b style="font:700 18px var(--display)">No fall was simulated</b><p style="margin:6px 0 0">Change the settings or the wall and simulate again.</p><div class="acts" style="margin-top:12px"><button class="btn ghost" data-act="tab" data-v="setup">${IC.edit}Edit the wall</button></div></div>`;
   else {
     const G = groupsNow(), look = LOOKS.some((l) => l[0] === S.look) ? S.look : (S.look = 'cards');
-    h += `<div class="ctl">${segHTML('by', 'Group by', G.choices, G.by)}${segHTML('look', 'View', LOOKS, look)}</div>` + (f ? alertsHTML(f) : '') +
+    h += `<div class="ctl">${segHTML('by', 'Group by', G.choices, G.by)}${segHTML('look', 'View', LOOKS, look)}</div>` +
       (look === 'bars' ? barsHTML(G, f) : look === 'table' ? tableHTML(G, f) : cardsHTML(G, f));
     if (list.length) h += `<button class="fold" data-act="depth" data-v="${open ? 'simple' : 'detailed'}" aria-expanded="${open}">${open ? 'Hide charts and downloads' : 'Charts and downloads'}<svg viewBox="0 0 12 12"><path d="${open ? 'M2 8l4-4 4 4' : 'M2 4l4 4 4-4'}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` +
       (open ? (many ? `<p class="cap fcap">Charts and tables show set <b>${LETTER[S.cur]}</b>. The downloads hold all ${dataList().length} falls.</p>` : '') + detailedHTML(list, f, list[0]) : '');

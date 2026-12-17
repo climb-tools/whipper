@@ -172,7 +172,22 @@ function setView(v) {
 }
 /* A press anywhere outside the bar folds the open settings away. On the way down, since a press on the picture starts a drag and never becomes a click. */
 document.addEventListener('pointerdown', (e) => { if (S.facet && !e.target.closest('#bar')) { S.facet = null; renderBar(); } }, true);
+/* A fall's warnings open at its mark: while the pointer is on it, or pinned by a press (a tap on a phone, Enter or
+   Space on a keyboard) until the next press anywhere. The press does not select the fall. */
+let warnPinned = null;
+function warnTip(el) {
+  const html = el && warnTipHTML(el.dataset.warn); if (!html) { tipEl.classList.remove('on', 'warnt'); return; }
+  tipEl.innerHTML = html; tipEl.classList.add('on', 'warnt');
+  const m = el.getBoundingClientRect(), t = tipEl.getBoundingClientRect();
+  const y = m.bottom + 8 + t.height > window.innerHeight - 8 ? m.top - t.height - 8 : m.bottom + 8;
+  tipEl.style.left = clamp(m.right - t.width + 6, 8, window.innerWidth - t.width - 8) + 'px'; tipEl.style.top = Math.max(8, y) + 'px';
+}
+document.addEventListener('pointerover', (e) => { const el = e.pointerType === 'mouse' && e.target.closest && e.target.closest('[data-warn]'); if (el && !warnPinned) warnTip(el); });
+document.addEventListener('pointerout', (e) => { if (e.pointerType === 'mouse' && !warnPinned && e.target.closest && e.target.closest('[data-warn]')) warnTip(null); });
+window.addEventListener('scroll', () => { if (warnPinned) { warnPinned = null; warnTip(null); } }, { passive: true, capture: true });
 document.addEventListener('click', (e) => {
+  const w = e.target.closest('[data-warn]');
+  if (w || warnPinned) { const again = w && warnPinned === w.dataset.warn; warnPinned = w && !again ? w.dataset.warn : null; warnTip(warnPinned ? w : null); if (w) return; }
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, d = +b.dataset.d || 0;
   if (a === 'tab') { S.tab = b.dataset.v; S.playing = false; if (S.tab === 'setup' && barAuto) { S.bar = true; barAuto = false; } if (S.tab === 'results' && !S.hasRun && !reduced) { S.hasRun = true; S.s = -0.4; refreshAll(); play(); } else refreshAll(); window.scrollTo({ top: 0 }); }
@@ -210,7 +225,9 @@ document.addEventListener('click', (e) => {
 /* R runs the falls from anywhere, Escape goes back to the wall. */
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
-  if (e.key === 'r' || e.key === 'R') { e.preventDefault(); doRun(); }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset && e.target.dataset.warn) { e.preventDefault(); e.stopPropagation(); e.target.click(); }
+  else if (e.key === 'Escape' && warnPinned) { warnPinned = null; warnTip(null); }
+  else if (e.key === 'r' || e.key === 'R') { e.preventDefault(); doRun(); }
   else if (e.key === 'Escape' && S.facet) { S.facet = null; renderBar(); }
   else if (e.key === 'Escape' && S.tab === 'results') { S.tab = 'setup'; S.playing = false; refreshAll(); }
   else if (e.key === 's' || e.key === 'S') { S.bar = !S.bar; S.facet = null; barAuto = false; saveBar(); renderBar(); }
