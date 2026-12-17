@@ -781,10 +781,11 @@ Each of these was asked for by the user in so many words; do not change them bac
   rope); a label about a warning has the warning's colour (`lvl()` in
   `2_scene.js`); tinted boxes use `--crit-bg` and `--warn-bg`; numbers in results
   are weight 800, column heads 600, units 500; one decimal for kN, m and g in
-  charts and tooltips too. Left for the user to decide: the static belayer's red
-  (close to the warning red), the dark Settings button while the sets are open,
-  two looks of segmented controls (ink-filled Side/Front, white raised elsewhere),
-  labels in the picture that can end up under Side/Front on a tall wall.
+  charts and tooltips too. The user was asked about four more and said to leave
+  them as they are for now: the static belayer's red (close to the warning red),
+  the dark Settings button while the sets are open, two looks of segmented
+  controls (ink-filled Side/Front, white raised elsewhere), labels in the picture
+  that can end up under Side/Front on a tall wall.
 - **The results wait for the fall** (17 December 2026; the user chose it from four
   drafts). After Simulate the results panel stands there in its real layout, every
   box under its name, but with shimmering lines in place of what it says; when the
@@ -793,9 +794,10 @@ Each of these was asked for by the user in so many words; do not change them bac
   takes numbers, marks and drawings out of the page while waiting; `reveal()` in
   `6_player.js` ends the wait. Pausing keeps the results hidden. A setting changed
   while the results are shown updates them at once. With reduced motion, and with
-  `#tab=results` in the address, the results are shown at once. Not decided by the
-  user: whether the kN labels in the picture should wait too, and whether a phone
-  should scroll down to the results when the fall ends.
+  `#tab=results` in the address, the results are shown at once. Decided by the
+  user the same day: the kN labels in the picture stay visible during the fall;
+  a phone should scroll down to the results when the fall ends (not built yet,
+  see "Next").
 - **A rope of the user's own: looked into, not built** (16 December 2026; the user:
   "leave it with these two ropes for now"). `examples/rope_fit.rs` shows what was
   found. A rope can be rebuilt from its data-sheet impact force alone, holding the
@@ -857,6 +859,12 @@ These two come first, in a fresh session.
    as much as the drawing: the swing into the wall, the ground and rope on rock
    all assume one plane today, and item 4 below (rock the rope can touch away
    from the quickdraws: edges, roofs) becomes part of this.
+
+3. **On a phone, scroll to the results when the fall ends.** The user said yes
+   to this on 17 December 2026. The results are below the picture there, so the
+   numbers coming in are not seen. In `reveal()` (`6_player.js`): when the top of
+   `#results` is below the screen, scroll it into view, softly unless motion is
+   reduced. Not on desk, where both are side by side.
 
 ## Suggested next steps
 
