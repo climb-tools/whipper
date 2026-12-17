@@ -1590,6 +1590,19 @@ literals; `sweep.js` copies `BASE`/`BODY`/`EXPONENT`.
 5. Ask the user whether the body should scale with the person's weight, and whether
    their half-metre jump is the flight or the whole rise.
 
+## The user's answers on the friction model (17 December, evening)
+
+- Sharp 69° lip holding 29 %: "keep for now but add to the list of
+  assumptions" → before the friction merge, add a line to the page's
+  assumptions (footer) that rope over a sharp rock edge holds with the rock's
+  coefficient only, a guess not checked against measurements.
+- The 1 m cap: the user asked "but then it can be 1 m in many spots?" (answer
+  given: yes, per contact; several contacts each up to ×1.93, compounding along
+  the rope). Their decision on the cap is still open.
+- Repo/folder rename to whipper: "i will rename this later" (the user does it;
+  the tidy-up leaves `fall-simulator`).
+- Wall page texts: ask later.
+
 ## After the pipeline: texts on the wall configuration page
 
 The user (17 December): "we'll also need to change some of the text on the wall
