@@ -75,4 +75,49 @@ api.loadModel().then(() => {
   show('swing, 10 deg, rescue catch', { ...base, ...wall(10, std, null, 1.5), standoff: 0.34, pushOff: 0.5, catch: 3 });
   show('swing asked for on a slab: left out', { ...base, ...wall(-10, std, null, 1.5), standoff: 0.34, pushOff: 0.5 });
   show('swing, zigzag route', { ...base, ...wall(10, std, std.map((_, i) => (i % 2 ? 1 : -1)), 1.5), standoff: 0.34, pushOff: 0.5 });
+  return require('./pagecore')().then(ropeOnRock);
 });
+/* Rope on rock through the page's own code: where it finds contacts and what they hold (ROCK_CONTACT in 1_core.js). The
+   walls are those of web/friction-study.js, which prints the whole comparison. One line per check, ok or FAIL. */
+function ropeOnRock(pg) {
+  console.log('--- rope on rock: the page\'s contact search and friction, old (the rock\'s coefficient everywhere) against new');
+  const T = require('./friction-study').setup(pg), q = pg.EXPONENT, fails = [];
+  const ok = (good, text) => { console.log((good ? 'ok   ' : 'FAIL ') + text); if (!good) fails.push(text); };
+  const nums = (r) => Object.values(r.falls).map((x) => [x.summary.peak_climber_kN, x.summary.peak_belayer_kN, x.summary.total_fall_m, x.summary.rope_out_m, x.raw.unsettled]).flat();
+  const same = (a, b) => { const x = nums(a), y = nums(b); return x.length === y.length && x.every((v, i) => Math.abs(v - y[i]) < 1e-9); };
+  const fmt = (r) => r.D.contacts.map((c) => `${c.turn.toFixed(1)}° L ${c.len.toFixed(2)} m mu ${c.mu.toFixed(3)} hold ${c.hold.toFixed(3)}`).join(' + ') || 'no contact';
+  const run = (id, opt) => T.simulate(T.byId(id), opt);
+  const straightOld = run('1', { model: T.OLD }), straight = run('1');
+  ok(!straight.D.contacts.length && same(straightOld, straight), 'straight wall: no contact, old and new the same');
+  const sharpOld = run('2', { model: T.OLD }), sharp = run('2');
+  ok(sharp.D.contacts.length === 1 && sharp.D.contacts[0].mu === pg.rockById('limestone').mu && same(sharpOld, sharp), `one sharp kink: old and new the same (${fmt(sharp)})`);
+  ok(sharp.falls.braced.summary.total_fall_m < straight.falls.braced.summary.total_fall_m, `and it shortens the fall against the straight wall (${straight.falls.braced.summary.total_fall_m.toFixed(2)} -> ${sharp.falls.braced.summary.total_fall_m.toFixed(2)} m)`);
+  for (const [id, a, u, what] of [['3d', 3, 0.5, 'between two touched kinks of a crown'], ['4', 2, 0.6, 'under a roof'], ['4', 1, 0.5, 'on the wall below a roof']]) {
+    const was = run(id), more = run(id, { edit: T.addKink(a, a + 1, u) });
+    ok(same(was, more) && fmt(was) === fmt(more), `a kink ${what} that does not bend the wall changes nothing (${fmt(more)})`);
+  }
+  for (const id of ['3a', '3b', '3d', '5', '9']) {
+    const r = run(id), o = run(id, { model: T.OLD }), c = r.D.contacts[0], mu = pg.rockById('limestone').mu, sharpHold = Math.pow(1 + q * mu * Math.PI / 180 * c.turn, 1 / q);
+    ok(c.hold > sharpHold + 0.01 && r.falls.braced.summary.total_fall_m < o.falls.braced.summary.total_fall_m, `${id}: a rounded contact holds more than a sharp one of the same turn (${c.hold.toFixed(3)} against ${sharpHold.toFixed(3)}), and the fall is shorter`);
+  }
+  const lip = run('4b'), lip2 = run('4c');
+  ok(lip.D.contacts.length === 1 && lip2.D.contacts.length === 1, `shape=lip: the rope lies on the lip's tip (${fmt(lip)}; without the quickdraw on the lip: ${fmt(lip2)})`);
+  ok(!run('6').D.contacts.length, 'quickdraws only below a roof: no rope on rock');
+  // smooth: a kink moved by 1 cm, a quickdraw by 5 cm
+  for (const [id, edit, step, what] of [['3a', (d) => T.moveKink(3, d / 100), 1, 'middle kink of 3, 1 cm steps'], ['3b', (d) => T.moveKink(4, d / 100), 1, 'a kink of 6, 1 cm steps'], ['9', (d) => T.moveKink(3, d / 100), 1, 'a gentle kink, 1 cm steps'], ['3d', (d) => T.moveDraw(6, d / 100), 5, 'quickdraw above the bulge, 5 cm steps'], ['3b', (d) => T.moveDraw(5, d / 100), 5, 'quickdraw below the bulge, 5 cm steps']]) {
+    const rs = [-3, -2, -1, 0, 1, 2, 3].map((k) => T.simulate(T.byId(id), { edit: edit(k * step), catches: ['braced'] }));
+    const hold = rs.map((r) => r.D.contacts.reduce((a, c) => a * c.hold, 1)), fall = rs.map((r) => r.falls.braced.summary.total_fall_m);
+    const dh = Math.max(...hold.slice(1).map((h, i) => Math.abs(h - hold[i]))), df = Math.max(...fall.slice(1).map((v, i) => Math.abs(v - fall[i])));
+    ok(dh < 0.03 && df < 0.03 && rs.every((r) => r.falls.braced.raw.unsettled === 0), `${id}, ${what}: largest step ${dh.toFixed(3)} in what the rock holds, ${(df * 100).toFixed(1)} cm in the fall, no unsettled steps`);
+  }
+  let less = 0, uns = 0;
+  for (const cs of T.CASES) {
+    if (cs.id === '8') continue; // shape=tall's soft catch has unsettled steps with either model (see the study)
+    const o = run(cs.id, { model: T.OLD }), r = run(cs.id);
+    r.D.contacts.forEach((c, i) => { if (c.hold < o.D.contacts[i].hold - 1e-9) less++; });
+    uns += Object.values(r.falls).reduce((a, x) => a + x.raw.unsettled, 0);
+  }
+  ok(!less, 'no contact holds less than before'); ok(!uns, 'no unsettled steps in the study\'s walls but the tall one');
+  console.log(fails.length ? fails.length + ' rope-on-rock check(s) FAILED' : 'all rope-on-rock checks passed');
+  if (fails.length) process.exitCode = 1;
+}

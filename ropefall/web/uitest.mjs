@@ -118,7 +118,10 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   // the rope on the rock: a roof, where the loaded rope lies on its corners; the table names the rock
   await send('Page.navigate', { url: URL_ + '?' + name + 'k#shape=roof&bar=1' }); await sleep(2500);
   const rubs = await js(`document.querySelectorAll('#lLive .rub').length`), rockRows = await js(`document.querySelectorAll('#qd tr.rk').length`);
-  check(rubs >= 1 && rockRows === rubs, `on a roof the loaded rope lies on the rock at its corners (${rubs} place(s), ${rockRows} in the table)`);
+  const derivedRock = await js(`[window.ropefall.derived().rocks.length, window.ropefall.derived().contacts.length]`);
+  check(rubs >= 1 && rubs === derivedRock[0] && rockRows === derivedRock[1], `on a roof the loaded rope lies on the rock at its corners (${rubs} corner(s), ${rockRows} contact(s) in the table)`);
+  check(/^Rope on rock · 0\.06 m$/.test(await js(`document.querySelector('#qd tr.rk td').textContent`)) && await js(`[...document.querySelectorAll('#lLive text')].some((t) => /^rope on rock 0\.06 m, turns 69°$/.test(t.textContent))`),
+    `the table and the picture give the contact's length: a sharp lip, 5 cm rounding times its turn (${await js(`document.querySelector('#qd tr.rk td').textContent`)})`);
   const holdRock = await js(`parseFloat(document.querySelector('#qd tr.rk td:last-child').title.replace(/^\\D+/, ''))`);
   await group('fine');
   await pick('rock', 2);
@@ -126,6 +129,14 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   check(holdGranite > holdRock + 0.005, `granite holds the rope back harder than limestone (tension ratio ${holdRock} -> ${holdGranite})`);
   check((await js(`document.querySelector('#qd tr.rk').textContent`)).includes('granite'), 'and the table names the rock');
   await press('#fbar .sset.on');
+  // a lip that hangs below both quickdraws: the rope goes round its tip
+  await send('Page.navigate', { url: URL_ + '?' + name + 'p#shape=lip&bar=1' }); await sleep(2500);
+  check(await js(`document.querySelectorAll('#qd tr.rk').length`) === 1 && await js(`document.querySelectorAll('#lLive .rub').length`) === 1, 'shape=lip: the rope lies on the tip of the lip');
+  // a lip rounded by kinks: a longer contact that holds more than the sharp roof's
+  const roundLip = '4.287,16;6.035,16;6.138,16.018;6.228,16.07;6.295,16.15;6.331,16.248;7.874,25'; // shape=roof with its lip on a 0.3 m radius (web/friction-study.js, case 5)
+  await send('Page.navigate', { url: URL_ + '?' + name + 'q#kinks=' + roundLip + '&bar=1' }); await sleep(2500);
+  const roundRow = await js(`document.querySelector('#qd tr.rk') ? [document.querySelector('#qd tr.rk td').textContent, parseFloat(document.querySelector('#qd tr.rk td:last-child').title.replace(/^\\D+/, ''))] : null`);
+  check(roundRow && parseFloat(roundRow[0].replace(/^\D+/, '')) > 0.2 && roundRow[1] > holdRock + 0.1, `a rounded lip: a longer contact that holds more than the sharp one (${roundRow && roundRow[0]}, tension ratio ${roundRow && roundRow[1]} against ${holdRock})`);
   await send('Page.navigate', { url: URL_ + '?' + name + 'b#catches=braced,soft,hard&bar=1' }); await sleep(2500); // the example again for what follows
   // quickdraw lengths: one of them, then all of them
   const lenOf = (i) => js(`document.querySelector('#qd [data-act="qlen"][data-i="${i}"]').parentNode.querySelector('output').textContent`);
