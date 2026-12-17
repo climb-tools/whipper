@@ -354,25 +354,38 @@ function drawStrips(el, list, f) {
   });
 }
 /* The results: every fall of every set, grouped by set, by catch or by a setting the sets differ in, and drawn as cards,
-   as bars or as a table. The selected fall's warnings are above them, the charts of the set on the wall under the fold. */
+   as bars or as a table. The charts of the set on the wall are under the fold.
+   While the fall plays (S.shown is false) the same results stand there without what they say: every box in its place
+   under its name, and in it lines that shimmer (app.css, #results.wait). stripResults takes the numbers, the marks and
+   the drawings out of the page, so that nothing can read them before the fall has ended. */
+function stripResults(el) {
+  el.querySelectorAll('.wi[data-warn]').forEach((x) => { if (x.closest('.tr')) x.replaceWith(Object.assign(document.createElement('span'), { className: 'wi' })); else x.remove(); });
+  el.querySelectorAll('.fb dl > div').forEach((row) => { row.className = ''; row.querySelector('dd').textContent = ''; });
+  el.querySelectorAll('.fb > svg, .spw, .bw').forEach((x) => { x.textContent = ''; });
+  el.querySelectorAll('.tr .n').forEach((n) => { n.className = 'n'; n.textContent = ''; });
+  el.querySelectorAll('.tr .bar i').forEach((i) => i.remove());
+  el.querySelectorAll('[data-act="focus"][aria-label]').forEach((x) => x.removeAttribute('aria-label'));
+}
 function renderResults() {
-  const el = $('#results'), list = ready(), f = list.find((r) => r.id === S.focus) || list[0], many = S.sets.length > 1, open = S.depth === 'detailed';
+  const wait = !S.shown, el = $('#results'), list = ready(), f = list.find((r) => r.id === S.focus) || list[0], many = S.sets.length > 1, open = !wait && S.depth === 'detailed';
   const n = ALL.length, done = ALL.filter((r) => !r.pending).length;
-  let h = `<div class="rhead"><h2 class="h">Results</h2><span class="rmeta">${many ? S.sets.length + ' sets, ' : ''}${n === 1 ? '1 fall' : n + ' falls'}</span></div>`;
+  let h = `<div class="rhead"><h2 class="h">Results</h2><span class="rmeta">${wait ? 'simulating ' : ''}${many ? S.sets.length + ' sets, ' : ''}${n === 1 ? '1 fall' : n + ' falls'}</span></div>`;
   if (done < n) h += `<div class="prog" role="status"><i style="width:${Math.round(done / n * 100)}%"></i><span>${done} of ${n} falls done</span></div>`;
   const bad = new Map(); // one line per reason, however many falls it stopped
   ALL.filter((r) => r.error).forEach((r) => { if (!bad.has(r.error)) bad.set(r.error, []); bad.get(r.error).push(many ? r.title : r.name); });
-  bad.forEach((names, why) => { h += `<div class="als"><div class="al">${IC.warn}<span><b>${esc(names.length > 2 ? names.slice(0, 2).join(', ') + ' and ' + (names.length - 2) + ' more' : names.join(' and '))}</b> could not be simulated: ${esc(why)}</span></div></div>`; });
+  if (!wait) bad.forEach((names, why) => { h += `<div class="als"><div class="al">${IC.warn}<span><b>${esc(names.length > 2 ? names.slice(0, 2).join(', ') + ' and ' + (names.length - 2) + ' more' : names.join(' and '))}</b> could not be simulated: ${esc(why)}</span></div></div>`; });
   if (!ALL.some((r) => r.sc || r.pending)) h += `<div class="pan" style="margin-top:12px"><b style="font:700 18px var(--display)">No fall was simulated</b><p style="margin:6px 0 0">Change the settings or the wall and simulate again.</p><div class="acts" style="margin-top:12px"><button class="btn ghost" data-act="tab" data-v="setup">${IC.edit}Edit the wall</button></div></div>`;
   else {
     const G = groupsNow(), look = LOOKS.some((l) => l[0] === S.look) ? S.look : (S.look = 'cards');
     h += `<div class="ctl">${segHTML('by', 'Group by', G.choices, G.by)}${segHTML('look', 'View', LOOKS, look)}</div>` +
       (look === 'bars' ? barsHTML(G, f) : look === 'table' ? tableHTML(G, f) : cardsHTML(G, f));
-    if (list.length) h += `<button class="fold" data-act="depth" data-v="${open ? 'simple' : 'detailed'}" aria-expanded="${open}">${open ? 'Hide charts and downloads' : 'Charts and downloads'}<svg viewBox="0 0 12 12"><path d="${open ? 'M2 8l4-4 4 4' : 'M2 4l4 4 4-4'}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` +
+    if (list.length) h += `<button class="fold" data-act="depth" data-v="${open ? 'simple' : 'detailed'}" aria-expanded="${open}"${wait ? ' disabled' : ''}>${open ? 'Hide charts and downloads' : 'Charts and downloads'}<svg viewBox="0 0 12 12"><path d="${open ? 'M2 8l4-4 4 4' : 'M2 4l4 4 4-4'}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` +
       (open ? (many ? `<p class="cap fcap">Charts and tables show set <b>${LETTER[S.cur]}</b>. The downloads hold all ${dataList().length} falls.</p>` : '') + detailedHTML(list, f, list[0]) : '');
   }
-  const key = el.clientWidth + '|' + h;
+  el.classList.toggle('wait', wait); el.toggleAttribute('aria-busy', wait);
+  const key = wait + '|' + el.clientWidth + '|' + h;
   if (el._key === key) return; // nothing is new: the charts stay as they are, with the cursor on them
   el._key = key; CH = []; el.innerHTML = h;
+  if (wait) { stripResults(el); return; }
   if (list.length) { drawStrips(el, list, f); paintCharts(); } // the charts' time line stands at the fall's time from the first drawing
 }

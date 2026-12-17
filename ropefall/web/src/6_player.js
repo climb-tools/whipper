@@ -6,13 +6,20 @@ function frame(now) {
   if (!S.playing) return;
   const tl = timeline(), dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
   S.s += dt * S.speed;
-  if (S.s >= tl.max) { S.s = tl.max; S.playing = false; renderDockWatch(); }
+  if (S.s >= tl.max) { S.s = tl.max; S.playing = false; renderDockWatch(); reveal(); }
   paintPlayhead();
   if (S.playing) requestAnimationFrame(frame);
 }
 function play() { const tl = timeline(); if (S.s >= tl.max - 1e-3) S.s = tl.min; S.playing = true; lastT = performance.now(); renderDockWatch(); renderOver(); requestAnimationFrame(frame); }
 function pause() { if (!S.playing) return; S.playing = false; renderDockWatch(); }
-function seek(s) { const tl = timeline(); S.s = clamp(s, tl.min, tl.max); paintPlayhead(); }
+function seek(s) { const tl = timeline(); S.s = clamp(s, tl.min, tl.max); paintPlayhead(); if (S.s >= tl.max - 1e-3) reveal(); }
+/* The fall has played to its end, or the time line was dragged there: the results get their numbers, which come in softly. */
+function reveal() {
+  if (S.shown) return;
+  S.shown = true;
+  const el = $('#results'); el.classList.add('in'); setTimeout(() => el.classList.remove('in'), 900);
+  refreshAll();
+}
 function paintPlayhead() {
   if (stageEl.dataset.mode !== 'watch') return;
   watchLive(); paintCharts(); renderOver();
@@ -70,7 +77,7 @@ function boot() {
   const ns = num('sets'); if (ns > 1) EXAMPLE_SETS.slice(0, Math.min(ns, MAX_SETS) - 1).forEach((d) => S.sets.push(Object.assign(newSet(A), d)));
   const st = q.match(/[#&]set=([A-F])/); if (st) S.cur = Math.min(LETTER.indexOf(st[1]), S.sets.length - 1);
   if (num('angle') != null) setAngle(num('angle')); else fixGeo(S.geo);
-  if (/tab=results/.test(q)) { S.tab = 'results'; S.hasRun = true; }
+  if (/tab=results/.test(q)) { S.tab = 'results'; S.hasRun = true; S.shown = true; }
   if (/detailed/.test(q)) S.depth = 'detailed';
   // look=bars: how the results are drawn (cards, bars or table); group=catch: what they are grouped by (set, catch or a setting's key, as rope)
   const lk = q.match(/[#&]look=(cards|bars|table)/); if (lk) S.look = lk[1];

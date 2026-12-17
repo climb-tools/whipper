@@ -33,6 +33,8 @@ const mouse = (type, x, y, extra = {}) => send('Input.dispatchMouseEvent', { typ
 const click = async (x, y) => { await mouse('mousePressed', x, y); await mouse('mouseReleased', x, y); await sleep(60); };
 const centre = (sel) => js(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r.width, r.height]; })()`);
 const mid = (sel) => js(`document.querySelector(${JSON.stringify(sel)})?.scrollIntoView({ block: 'center' })`); // clear of the bar that stays at the top
+// the results say what they hold once the fall has played to its end
+const ended = async () => { for (let i = 0; i < 80; i++) { if (await js(`!document.getElementById('results').classList.contains('wait')`)) return true; await sleep(250); } return false; };
 const press = async (sel) => { await js(`document.querySelector(${JSON.stringify(sel)})?.scrollIntoView({ inline: 'center', block: 'nearest' })`); const c = await centre(sel); if (!c) throw new Error('nothing matches ' + sel); await click(c[0], c[1]); };
 const drag = async (from, to) => { await mouse('mousePressed', from[0], from[1]); for (let i = 1; i <= 8; i++) await mouse('mouseMoved', from[0] + (to[0] - from[0]) * i / 8, from[1] + (to[1] - from[1]) * i / 8); await mouse('mouseReleased', to[0], to[1]); await sleep(120); };
 await send('Runtime.enable'); await send('Page.enable');
@@ -158,8 +160,18 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   await press('[data-act="view"][data-v="side"]'); await sleep(600);
 
   // run
-  await press('#barRun button'); await sleep(2500);
-  check(await js(`!document.getElementById('results').hidden && document.querySelectorAll('#results .fc').length >= 1`), 'Run shows results, one card per fall');
+  await press('#barRun button'); await sleep(900);
+  // while the fall plays, the results stand there without what they say
+  const waiting = await js(`(() => { const el = document.getElementById('results'), t = el.innerText.replace(/\\d+ sets?|\\d+ falls?|\\d+ kg|first 2 s/g, ''); return [el.classList.contains('wait'), el.querySelectorAll('.fc').length, (t.match(/\\d/g) || []).length, el.querySelectorAll('.wi[data-warn]').length, getComputedStyle(el.querySelector('.fb dl > div'), '::after').animationName, el.querySelector('.fold').disabled, /^simulating/.test(el.querySelector('.rmeta').textContent)].join(' | '); })()`);
+  check(/^true \| [1-9]\d* \| 0 \| 0 \| wshim \| true \| true$/.test(waiting), `while the fall plays the cards stand there shimmering, with no number and no mark (${waiting})`);
+  await press('[data-act="look"][data-v="bars"]'); await sleep(200);
+  const waitB = await js(`[document.getElementById('results').classList.contains('wait'), document.querySelectorAll('#results .bw').length > 0, [...document.querySelectorAll('#results .bw')].every((b) => b.textContent === '')].join(' ')`);
+  await press('[data-act="look"][data-v="table"]'); await sleep(200);
+  const waitT = await js(`[document.getElementById('results').classList.contains('wait'), document.querySelectorAll('#results .tr .n').length > 0, [...document.querySelectorAll('#results .tr .n')].every((b) => b.textContent === '')].join(' ')`);
+  await press('[data-act="look"][data-v="cards"]'); await sleep(200);
+  check(waitB === 'true true true' && waitT === 'true true true', `and so do the bars and the table (${waitB}; ${waitT})`);
+  check(await ended(), 'the fall plays to its end');
+  check(await js(`!document.getElementById('results').hidden && document.querySelectorAll('#results .fc').length >= 1 && /\\d\\.\\d/.test(document.querySelector('#results .fb dd b').textContent) && !document.querySelector('#results .fold').disabled`), 'then the results have their numbers, one card per fall');
   check(await js(`document.getElementById('bar').classList.contains('folded')`), 'running folds the settings away');
   await press('#setbtn'); await sleep(300);
   check(await js(`!document.getElementById('bar').classList.contains('folded') && !!document.querySelector('#fbar .sset')`), 'and the Settings button brings the same row back on the results');
@@ -271,7 +283,8 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   await press('#barRun button'); await sleep(400);
   check(await mainBtn() === 'Simulate | 1 | 0 | true', `it goes to the wall, where the one button is Simulate (${await mainBtn()})`);
   await press('#barRun button'); await sleep(600);
-  check(await mainBtn() === 'Edit the wall | 0 | 1 | false', 'and Simulate shows the results again');
+  check(await mainBtn() === 'Edit the wall | 0 | 1 | false' && await js(`document.getElementById('results').classList.contains('wait')`), 'and Simulate shows the results again, waiting for the fall once more');
+  check(await ended(), 'until it has played');
   await js(`window.scrollTo(0, 0)`); await sleep(2500);
   await press('#results .fc:nth-child(1) .fh'); await sleep(300);
   check(await js(`document.querySelectorAll('#results .al').length`) === 0, 'and selecting the first again hides it');
@@ -318,7 +331,7 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   for (let i = 5; i >= 2; i--) { await press(`#fbar .sset[data-v="${i}"]`); if (await js(`document.getElementById('fpanel').hidden`)) await press(`#fbar .sset[data-v="${i}"]`); await mid('#fpanel .sdrop'); await press('#fpanel .sdrop'); }
   ss = await sets();
   check(ss.length === 2 && /^Set B: Joker/.test(ss[1]) && await runN() === 5, `removing four leaves A and B (${ss.join(' | ')})`);
-  await press('#barRun button'); await sleep(2500);
+  await press('#barRun button'); await ended(); await sleep(400);
   // the results: one row per set, in it one card per fall of that set; the same panel for one set and for several
   const rowsOf = () => js(`[...document.querySelectorAll('#results .fr')].map((r) => r.querySelectorAll('.fc').length).join(' ')`);
   check(await rowsOf() === '3 2' && await js(`document.querySelectorAll('#results .fl[data-act="show"]').length`) === 2, `the results are a row of cards per set: three falls for A, two for B (${await rowsOf()})`);
@@ -380,6 +393,7 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   check(await js(`document.querySelectorAll('#lHandles .hd[data-h="draw"]').length`) === 30 && await js(`document.documentElement.scrollWidth <= innerWidth`), 'all thirty have a handle and nothing sticks out sideways');
   check(await js(`document.querySelector('[data-act="zoom"]').getAttribute('aria-label')`) === 'Zoom in on the fall', 'a tall wall is shown whole while it is set up, with a button to close in');
   const tRun = Date.now(); await press('#barRun button'); await sleep(2500);
+  await ended();
   const tall = await js(`[...document.querySelectorAll('#results .fc')].map((c) => c.textContent.replace(/\\s+/g, ' ')).join(' || ')`);
   const up = (tall.match(/Ground\s*([\d.]+)/) || [])[1], kn = (tall.match(/Climber\s*([\d.]+)/) || [])[1];
   check(+up > 75 && +up < 95 && +kn > 1.5 && +kn < 2.6 && !/NaN/.test(tall), `a fall from the top of it stops ${up} m above the ground with ${kn} kN on the climber`);

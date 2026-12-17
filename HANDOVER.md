@@ -785,6 +785,17 @@ Each of these was asked for by the user in so many words; do not change them bac
   (close to the warning red), the dark Settings button while the sets are open,
   two looks of segmented controls (ink-filled Side/Front, white raised elsewhere),
   labels in the picture that can end up under Side/Front on a tall wall.
+- **The results wait for the fall** (17 December 2026; the user chose it from four
+  drafts). After Simulate the results panel stands there in its real layout, every
+  box under its name, but with shimmering lines in place of what it says; when the
+  fall has played to its end (or the time line is dragged there) the numbers come
+  in. `S.shown` holds it; `renderResults` draws both states and `stripResults`
+  takes numbers, marks and drawings out of the page while waiting; `reveal()` in
+  `6_player.js` ends the wait. Pausing keeps the results hidden. A setting changed
+  while the results are shown updates them at once. With reduced motion, and with
+  `#tab=results` in the address, the results are shown at once. Not decided by the
+  user: whether the kN labels in the picture should wait too, and whether a phone
+  should scroll down to the results when the fall ends.
 - **A rope of the user's own: looked into, not built** (16 December 2026; the user:
   "leave it with these two ropes for now"). `examples/rope_fit.rs` shows what was
   found. A rope can be rebuilt from its data-sheet impact force alone, holding the
@@ -818,6 +829,34 @@ Each of these was asked for by the user in so many words; do not change them bac
 - Hash options `climber=` and `belayer=` set set A's weights (the UI test uses them
   with `wall=16&draws=…` for the old example, where only the soft catch warns).
   `window.ropefall.state()` gives tests the state.
+
+## Next, as the user asked on 17 December 2026
+
+These two come first, in a fresh session.
+
+1. **Friction looks too weak.** The user's words: "I believe the model is
+   underestimating the impact of friction. If I build the draws to zig zag a lot
+   they have hardly any effect on the actual fall depth, that is not my
+   experience." Nothing has been looked at yet. Where to start: a zigzag of
+   quickdraws on the wall, then compare fall distance, peak forces and the
+   belayer's lift against the same route in a straight line, with the "Friction
+   loss" column of the quickdraw table beside it. Things to check before
+   believing either side: the carabiner friction falls as the load rises
+   (`EXPONENT` 0.22, 0.17 at 2 kN), so in a hard catch it is at its lowest; a
+   quickdraw swings to where the loaded rope holds it, which straightens a
+   zigzag by the quickdraw's length; rope held back by friction stretches less
+   between belayer and last quickdraw, which should shorten the fall and raise
+   the force on the climber, and the user sees too little of that. Earlier
+   question still open: raise the default carabiner friction to 0.20?
+2. **A wall with more shape.** The user's words: "we want to make the wall even
+   more configurable. We want to be able to shape the side view even more. Start
+   from what we have now but be able to shape overhangs and roofs etc. We need
+   some drafts for that." Today the side view is one straight wall at one angle,
+   with a bulge or dimple of up to 0.3 m at each quickdraw. Show drafts first
+   (the user's standing rule), as separate HTML files. The engine side matters
+   as much as the drawing: the swing into the wall, the ground and rope on rock
+   all assume one plane today, and item 4 below (rock the rope can touch away
+   from the quickdraws: edges, roofs) becomes part of this.
 
 ## Suggested next steps
 

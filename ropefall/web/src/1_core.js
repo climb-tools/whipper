@@ -163,7 +163,7 @@ const S = {
   sets: [newSet()], cur: 0, // the settings sets, and which of them is on the wall
   focus: null, // the selected fall
   group: 'set', look: 'cards', // what the results are grouped by ('set', 'catch' or a setting's key), and how they are drawn ('cards', 'bars' or 'table')
-  s: -0.4, playing: false, speed: 1, hasRun: false, // speed: 1 is real time, down to a tenth of it
+  s: -0.4, playing: false, speed: 1, hasRun: false, shown: false, // shown: the fall has played to its end, so the results say what they hold // speed: 1 is real time, down to a tenth of it
 };
 const curSet = () => S.sets[S.cur];
 /* Has anything been changed from the example? Only decides whether "Reset" is offered. */

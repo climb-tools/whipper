@@ -157,7 +157,7 @@ let barAuto = false, lastGroup = 'catch'; // lastGroup: the group of settings th
 function doRun() {
   if (S.bar) { S.bar = false; S.facet = null; barAuto = true; }
   STAT.busy = false; // time this run from here
-  S.hasRun = true; S.tab = 'results'; S.s = -0.4; S.playing = false;
+  S.hasRun = true; S.tab = 'results'; S.s = -0.4; S.playing = false; S.shown = reduced; // the results wait until the fall has played
   refreshAll();
   window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
   if (!reduced) play(); else { S.s = timeline().max; refreshAll(); }
