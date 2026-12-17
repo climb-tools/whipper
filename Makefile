@@ -4,7 +4,7 @@
 
 PORT ?= 8081
 
-.PHONY: help build test lint uitest serve site bench fuzz clean
+.PHONY: help build test lint uitest serve site bench fuzz demo clean
 
 help:
 	@echo "make build    the model (native and wasm) and the page: out/whipper.html"
@@ -15,6 +15,7 @@ help:
 	@echo "make site     what is published to GitHub Pages: out/site"
 	@echo "make bench    engine speed: examples bench and stress"
 	@echo "make fuzz     random falls through the page's own code: out/fuzz.jsonl"
+	@echo "make demo     record docs/demo.gif (needs ffmpeg and gifsicle; the page on port 8088)"
 	@echo "make clean    remove out/ and target/"
 
 build:
@@ -47,6 +48,10 @@ bench:
 fuzz: build
 	rm -f out/fuzz.jsonl
 	node tests/web/fuzz.js --out out/fuzz.jsonl
+
+demo:
+	python3 web/build.py
+	python3 -m http.server 8088 --bind 127.0.0.1 --directory out >/dev/null 2>&1 & pid=$$!; sleep 1; node tools/demo.mjs; s=$$?; kill $$pid; exit $$s
 
 clean:
 	cargo clean
