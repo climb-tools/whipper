@@ -161,6 +161,7 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;bac
 .fold{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:46px;margin-top:14px;border-radius:14px;box-shadow:inset 0 0 0 2px var(--line);font:600 14.5px/1 var(--body);color:var(--ink2)}
 .fold:hover{background:var(--haze);color:var(--ink)}
 .fold svg{width:12px;height:12px}
+.fold:disabled{opacity:.45;cursor:default}
 .bad{color:var(--crit)}
 .amb{color:var(--amber-ink)}
 .wi[data-warn]{cursor:pointer;border-radius:50%}
@@ -197,7 +198,7 @@ button.fl .sl{background:var(--haze2);color:var(--ink)}
 .fl[aria-pressed="true"]{color:var(--ink)}
 .fl[aria-pressed="true"] .sl{background:var(--ink);color:#fff}
 .fcs{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:6px}
-.fc{position:relative;display:flex;flex-direction:column;min-width:0;background:var(--haze);border-radius:var(--r-m);padding:10px 10px 0;overflow:hidden;cursor:pointer;box-shadow:inset 0 0 0 2px transparent;transition:box-shadow .15s}
+.fc{container:card/inline-size;position:relative;display:flex;flex-direction:column;min-width:0;background:var(--haze);border-radius:var(--r-m);padding:10px 10px 0;overflow:hidden;cursor:pointer;box-shadow:inset 0 0 0 2px transparent;transition:box-shadow .15s}
 .fc:hover{box-shadow:inset 0 0 0 2px var(--line)}
 .fc.on,.fc.on:hover{background:#fff;box-shadow:inset 0 0 0 3px var(--c)}
 .fh{display:flex;align-items:center;gap:6px;min-width:0;font:700 14.5px/1.15 var(--display)}
@@ -212,7 +213,6 @@ button.fl .sl{background:var(--haze2);color:var(--ink)}
 .fb dl>div{display:flex;align-items:baseline;gap:4px;min-width:0}
 .fb dt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:500 11.5px/1.2 var(--body);color:var(--ink2)}
 .fb .sh{display:none}
-.fc{container:card/inline-size}
 @container card (max-width:250px){.fb .lg{display:none} .fb .sh{display:inline}}
 .fb dd{flex:none;display:flex;align-items:baseline;margin:0;white-space:nowrap}
 .fb dd b{font:800 15px/1.2 var(--display);font-variant-numeric:tabular-nums}
@@ -263,11 +263,10 @@ button.ln:hover{background:var(--haze2)}
 .tcs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));align-items:start;gap:10px;margin-top:12px}
 .tc{min-width:0;background:var(--haze);border-radius:var(--r-m);padding:12px 8px 8px}
 .tch{gap:8px;max-width:100%;min-height:26px;padding:0 8px;border-radius:9px;font:700 15.5px/1.15 var(--display)}
-button.tch{color:var(--ink2)}
-button.tch[aria-pressed=true]{color:var(--ink)}
 .tch>i{width:10px;height:10px}
-button.tch{padding:0 8px 0 4px;margin-left:4px}
+button.tch{padding:0 8px 0 4px;margin-left:4px;color:var(--ink2)}
 button.tch:hover{background:var(--haze2)}
+button.tch[aria-pressed=true]{color:var(--ink)}
 button.tch .sl{background:#fff;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--line)}
 .tch[aria-pressed="true"] .sl{background:var(--ink);color:#fff;box-shadow:none}
 .trh,.tr{display:grid;grid-template-columns:minmax(0,1.7fr) var(--g) 16px;column-gap:6px;align-items:center;text-align:right}
@@ -312,7 +311,6 @@ button.tr:hover{box-shadow:inset 0 0 0 2px var(--line)}
 #results.wait::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,#000 35%,#0c0c0c 50%,#000 65%);mix-blend-mode:color-dodge;transform:translateX(-100%);animation:wshim 1.4s linear infinite;will-change:transform}
 @keyframes wshim{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
 @media (prefers-reduced-motion:reduce){#results.wait::after{animation:none}}
-.fold:disabled{opacity:.45;cursor:default}
 #results.in .fb,#results.in .spw,#results.in .bw b,#results.in .bw em,#results.in .tr .n,#results.in .trh,#results.in .wi,#results.in .als{animation:wfade .6s ease-out both}
 #results.in .bw i,#results.in .tr .bar i{transform-origin:0 50%;animation:wgrow .7s cubic-bezier(.2,.8,.2,1) both}
 @keyframes wfade{from{opacity:0}}
@@ -447,7 +445,7 @@ table.t.as td:last-child{white-space:nowrap}
 /* scene pieces */
 .scene text{font-family:var(--body)}
 .scene .disp{font-family:var(--display)}
-.hd{cursor:grab;outline:none}
+.hd{cursor:grab;outline:none;touch-action:none}
 .hd:active,.hd.drag{cursor:grabbing}
 .hd .knob{transition:transform .16s cubic-bezier(.3,1.7,.5,1);transform-box:fill-box;transform-origin:center}
 .hd:hover .knob,.hd:focus-visible .knob{transform:scale(1.14)}
@@ -464,6 +462,76 @@ table.t.as td:last-child{white-space:nowrap}
   .col{padding:20px 14px 60px}
   .brand span{display:none}
 }
+@media (prefers-reduced-motion:reduce){
+  *,*:before,*:after{animation-duration:.01ms!important;transition-duration:.01ms!important}
+}
+
+/* which way the wall is turned */
+.tools{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.viewsw{display:inline-flex;gap:2px;padding:4px;background:#fff;border-radius:14px;box-shadow:0 6px 18px -8px rgba(10,14,60,.5)}
+.viewsw button{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 11px;border-radius:10px;font:700 13.5px/1 var(--display);color:var(--ink2)}
+.viewsw button svg{width:15px;height:15px}
+.viewsw button[aria-pressed="true"]{background:var(--ink);color:#fff}
+.btn.quick{height:44px;padding:0 16px 0 13px;font-size:15.5px;gap:8px}
+.btn.quick svg{width:15px;height:15px}
+.qdnote{font-size:13.5px;line-height:1.45;color:var(--ink2);margin-top:12px}
+.qdnote b{color:var(--ink)}
+.btn.ghost svg{width:16px;height:16px}
+
+/* every number, as files */
+.card.data .dls{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.card.data .btn small{font:600 12px/1 var(--body);color:var(--ink2);margin-left:-4px}
+.tbl{display:inline-flex;align-items:center;gap:4px;margin-left:10px;padding:3px 8px 3px 6px;border-radius:8px;box-shadow:inset 0 0 0 1.5px var(--line);font:600 12px/1 var(--body);color:var(--ink2);vertical-align:middle;background:#fff}
+.tbl:hover{color:var(--ink);background:var(--haze)}
+.tbl svg{width:12px;height:12px}
+.card h4 .tbl{float:right;margin-top:2px}
+.pill.zoomb{width:40px;padding:0;justify-content:center}
+.pill.zoomb svg{width:18px;height:18px;margin:0}
+/* while the wall is built: what you shape, the view, Reset and Scroll to zoom in one row on the right */
+.tools.build{flex-direction:row;flex-wrap:wrap;justify-content:flex-end;align-items:center;margin-left:auto}
+.pill.zoomb:disabled{opacity:.45;cursor:default}
+.stagetop .treset{position:absolute;left:0;top:0} /* the top row starts in the picture's top left corner, as far in from the side as from the top: Reset while the wall is built, the set and the falls once it is simulated (over the height scale, which gives way) */
+.viewsw button:disabled{opacity:.5;cursor:default}
+.pill.ztog[aria-pressed="true"]{background:var(--ink);color:#fff}
+.stage.panair svg.scene{touch-action:none;cursor:grab}
+.stage.panair.dragging svg.scene{cursor:grabbing}
+.hd.lbl{cursor:pointer}
+.hd.lbl:focus-visible rect{stroke:var(--sun);stroke-width:3}
+
+/* ---------- the settings as one list; a catch's dials sit indented under its own row ---------- */
+.fbody.lbody{display:block;max-width:780px}
+.lintro{font-size:13.5px;color:var(--ink2);margin:-2px 0 8px}
+.llist{border-bottom:1px solid var(--line)}
+.lrow{display:grid;grid-template-columns:190px minmax(0,1fr);gap:4px 22px;align-items:start;padding:11px 0;border-top:1px solid var(--line);width:100%;text-align:left}
+.llab{display:flex;align-items:center;gap:10px;min-width:0}
+.lrow>.llab{min-height:28px}
+.lrow:not(.ltick)>.llab:has(+.lctl>.lseg){min-height:36px}
+.llab b,.llab label{font:700 15.5px/1.25 var(--display)}
+.lctl{min-width:0}
+.lnote{font-size:13px;line-height:1.4;color:var(--ink2);margin-top:4px}
+.lctl.lnote{margin:0}
+.lline{display:flex;align-items:center;gap:14px}
+.lline input[type=range]{min-width:0}
+.lline output{flex:none;font:700 16px var(--display);min-width:4.2em;text-align:right}
+.lseg{display:flex;width:100%}
+.lseg button{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.lseg+.lnote{margin-top:6px}
+.seg button[aria-checked="true"]{background:#fff;color:var(--ink);box-shadow:0 2px 0 var(--line)}
+/* a catch: the whole row is its tick */
+.ltick{min-height:52px;border-radius:0;align-items:center}
+.ltick>.llab{min-height:0}
+.ltick:hover{background:var(--haze)}
+.ltick .box{flex:none;width:22px;height:22px;border-radius:8px;box-shadow:inset 0 0 0 2px #c3c9e6;display:grid;place-items:center;background:#fff;transition:background .15s}
+.ltick .box svg{width:14px;height:14px;opacity:0;transform:scale(.4);transition:transform .2s cubic-bezier(.3,1.7,.5,1),opacity .1s}
+.ltick[aria-pressed="true"] .box{background:var(--c);box-shadow:none}
+.ltick[aria-pressed="true"] .box svg{opacity:1;transform:none}
+.ltick:not([aria-pressed="true"]) b{color:var(--ink2);font-weight:600}
+/* its dials: indented under the tick, behind a line in the catch's colour; their controls line up with all the others */
+.ldials{margin:0 0 10px 10px;padding-left:23px;border-left:3px solid var(--c)}
+.ldials .lrow{grid-template-columns:154px minmax(0,1fr);border-top:0;padding:7px 0}
+.ldials .llab label{font:600 14.5px/1.25 var(--body)}
+
+/* ---------- small screens: a phone, then the smallest ---------- */
 @media (max-width:640px){
   .bar1{padding:8px 10px;gap:6px}
   .fbar{padding:0 10px 8px;gap:6px}
@@ -497,7 +565,18 @@ table.t.as td:last-child{white-space:nowrap}
   .playb{width:50px;height:50px}
   .spd{width:92px;padding:6px 8px 2px}
   .card{padding:16px 14px 14px}
-  .stagetop{top:8px;left:8px;right:8px}
+  .stagetop{top:8px;left:8px;right:8px;flex-direction:column;align-items:stretch}
+  .stagetop .tools.build{order:-1} /* on a phone the tools have the top rows, the falls and the set come below them */
+  .stagetop .sstep{position:relative}
+  .stagetop .sstep.second{top:0}
+  .stagetop .sstep.cstep{align-self:flex-start} /* as wide as its names, not as the picture */
+  .tools.build{margin-left:0;display:grid;grid-auto-flow:column;justify-content:center;gap:8px;width:100%}
+  .tools.build>*{grid-row:1}
+  .tools.build .toolsw{grid-row:2;grid-column:1/-1;justify-self:center}
+  .lrow,.ldials .lrow{grid-template-columns:minmax(0,1fr);gap:6px}
+  .ltick{gap:2px;padding:10px 0}
+  .ltick .lnote{padding-left:32px}
+  .ldials{margin-left:10px;padding-left:16px}
 }
 @media (max-width:359px){
   .brand b{display:none}
@@ -506,90 +585,3 @@ table.t.as td:last-child{white-space:nowrap}
   .btn.quick svg{display:none}
   .bar .btn.quick{padding:0 9px}
 }
-@media (prefers-reduced-motion:reduce){
-  *,*:before,*:after{animation-duration:.01ms!important;transition-duration:.01ms!important}
-}
-
-/* which way the wall is turned */
-.tools{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
-.viewsw{display:inline-flex;gap:2px;padding:4px;background:#fff;border-radius:14px;box-shadow:0 6px 18px -8px rgba(10,14,60,.5)}
-.viewsw button{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 11px;border-radius:10px;font:700 13.5px/1 var(--display);color:var(--ink2)}
-.viewsw button svg{width:15px;height:15px}
-.viewsw button[aria-pressed="true"]{background:var(--ink);color:#fff}
-.stage[data-view="front"] .facehit{cursor:copy}
-.btn.quick{height:44px;padding:0 16px 0 13px;font-size:15.5px;gap:8px}
-.btn.quick svg{width:15px;height:15px}
-.qdnote{font-size:13.5px;line-height:1.45;color:var(--ink2);margin-top:12px}
-.qdnote b{color:var(--ink)}
-.btn.ghost svg{width:16px;height:16px}
-
-/* every number, as files */
-.card.data .dls{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
-.card.data .btn small{font:600 12px/1 var(--body);color:var(--ink2);margin-left:-4px}
-.tbl{display:inline-flex;align-items:center;gap:4px;margin-left:10px;padding:3px 8px 3px 6px;border-radius:8px;box-shadow:inset 0 0 0 1.5px var(--line);font:600 12px/1 var(--body);color:var(--ink2);vertical-align:middle;background:#fff}
-.tbl:hover{color:var(--ink);background:var(--haze)}
-.tbl svg{width:12px;height:12px}
-.card h4 .tbl{float:right;margin-top:2px}
-.pill.zoomb{width:40px;padding:0;justify-content:center}
-.pill.zoomb svg{width:18px;height:18px;margin:0}
-/* while the wall is built: what you shape, the view, Reset and Scroll to zoom in one row on the right */
-.tools.build{flex-direction:row;flex-wrap:wrap;justify-content:flex-end;align-items:center;margin-left:auto}
-.pill.zoomb:disabled{opacity:.45;cursor:default}
-.stagetop .treset{position:absolute;left:0;top:0} /* the top row starts in the picture's top left corner, as far in from the side as from the top: Reset while the wall is built, the set and the falls once it is simulated (over the height scale, which gives way) */
-.viewsw button:disabled{opacity:.5;cursor:default}
-.pill.ztog[aria-pressed="true"]{background:var(--ink);color:#fff}
-.stage.panair svg.scene{touch-action:none;cursor:grab}
-.stage.panair.dragging svg.scene{cursor:grabbing}
-.hd.lbl{cursor:pointer}
-.hd.lbl:focus-visible rect{stroke:var(--sun);stroke-width:3}
-@media (max-width:640px){
-  .stagetop{flex-direction:column;align-items:stretch}
-  .stagetop .tools.build{order:-1} /* on a phone the tools have the top rows, the falls and the set come below them */
-  .stagetop .sstep{position:relative}
-  .stagetop .sstep.second{top:0}
-  .stagetop .sstep.cstep{align-self:flex-start} /* as wide as its names, not as the picture */
-  .tools.build{margin-left:0;display:grid;grid-auto-flow:column;justify-content:center;gap:8px;width:100%}
-  .tools.build>*{grid-row:1}
-  .tools.build .toolsw{grid-row:2;grid-column:1/-1;justify-self:center}
-}
-
-/* ---------- the settings as one list; a catch's dials sit indented under its own row ---------- */
-.fbody.lbody{display:block;max-width:780px}
-.lintro{font-size:13.5px;color:var(--ink2);margin:-2px 0 8px}
-.llist{border-bottom:1px solid var(--line)}
-.lrow{display:grid;grid-template-columns:190px minmax(0,1fr);gap:4px 22px;align-items:center;padding:11px 0;border-top:1px solid var(--line);width:100%;text-align:left}
-.llab{display:flex;align-items:center;gap:10px;min-width:0}
-.llab b,.llab label{font:700 15.5px/1.25 var(--display)}
-.lctl{min-width:0}
-.lnote{font-size:13px;line-height:1.4;color:var(--ink2);margin-top:4px}
-.lctl.lnote{margin:0}
-.lline{display:flex;align-items:center;gap:14px}
-.lline input[type=range]{min-width:0}
-.lline output{flex:none;font:700 16px var(--display);min-width:4.2em;text-align:right}
-.lseg{display:flex;width:100%}
-.lseg button{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.seg button[aria-checked="true"]{background:#fff;color:var(--ink);box-shadow:0 2px 0 var(--line)}
-/* a catch: the whole row is its tick */
-.ltick{min-height:52px;border-radius:0}
-.ltick:hover{background:var(--haze)}
-.ltick .box{flex:none;width:22px;height:22px;border-radius:8px;box-shadow:inset 0 0 0 2px #c3c9e6;display:grid;place-items:center;background:#fff;transition:background .15s}
-.ltick .box svg{width:14px;height:14px;opacity:0;transform:scale(.4);transition:transform .2s cubic-bezier(.3,1.7,.5,1),opacity .1s}
-.ltick[aria-pressed="true"] .box{background:var(--c);box-shadow:none}
-.ltick[aria-pressed="true"] .box svg{opacity:1;transform:none}
-.ltick:not([aria-pressed="true"]) b{color:var(--ink2);font-weight:600}
-/* its dials: indented under the tick, behind a line in the catch's colour; their controls line up with all the others */
-.ldials{margin:0 0 10px 10px;padding-left:23px;border-left:3px solid var(--c)}
-.ldials .lrow{grid-template-columns:154px minmax(0,1fr);border-top:0;padding:7px 0}
-.ldials .llab label{font:600 14.5px/1.25 var(--body)}
-@media (max-width:640px){
-  .lrow,.ldials .lrow{grid-template-columns:minmax(0,1fr);gap:6px}
-  .ltick{gap:2px;padding:10px 0}
-  .ltick .lnote{padding-left:32px}
-  .ldials{margin-left:10px;padding-left:16px}
-}
-.lrow{align-items:start}
-.lrow>.llab{min-height:28px}
-.lseg+.lnote{margin-top:6px}
-.ltick{align-items:center}
-.ltick>.llab{min-height:0}
-.lrow:not(.ltick)>.llab:has(+.lctl>.lseg){min-height:36px}
