@@ -118,6 +118,51 @@ function ropeOnRock(pg) {
     uns += Object.values(r.falls).reduce((a, x) => a + x.raw.unsettled, 0);
   }
   ok(!less, 'no contact holds less than before'); ok(!uns, 'no unsettled steps in the study\'s walls but the tall one');
+  cornerSweep(pg, ok);
   console.log(fails.length ? fails.length + ' rope-on-rock check(s) FAILED' : 'all rope-on-rock checks passed');
   if (fails.length) process.exitCode = 1;
+}
+/* A quickdraw moved past each outward corner of the ready-made walls in 1 cm steps (the user moving it back and forth): its
+   carabiner never ends in the rock, and the rope between the carabiners never goes through the rock without a contact
+   (5 mm allowed, as the search does not count less). The largest step of the contacts' turn and of the carabiner is
+   printed, not checked: where the bolt rounds the corner and where the carabiner passes the corner's height, the bend
+   moves at once between the carabiner and the rock (see HANDOVER.md). */
+function cornerSweep(pg, ok) {
+  const { W, S, loadShape, derive, inRock, noGo } = pg;
+  const deep = (prof, p, tol) => inRock(prof, p, 0) && pg.nearest(prof, p).dd > tol;
+  for (const shape of ['roof', 'lip', 'ledge', 'tall']) {
+    loadShape(shape);
+    const base = W.draws.slice(), prof = derive(S.geo).prof, P = prof.pts, ng = noGo(prof);
+    for (let j = 1; j < P.length - 1; j++) {
+      const u0 = [P[j][0] - P[j - 1][0], P[j][1] - P[j - 1][1]], u1 = [P[j + 1][0] - P[j][0], P[j + 1][1] - P[j][1]];
+      if (u0[0] * u1[1] - u0[1] * u1[0] <= 0) continue; // only edges the air wraps round
+      const Sj = prof.S[j];
+      let k = 0; base.forEach((s, i) => { if (Math.abs(s - Sj) < Math.abs(base[k] - Sj)) k = i; });
+      const lo = Math.max(Sj - 0.5, k ? base[k - 1] + 0.2 : 1), hi = Math.min(Sj + 0.5, k + 1 < base.length ? base[k + 1] - 0.2 : prof.L - 0.75);
+      const inside = [], cuts = [];
+      let prev = null, turnStep = [0, 0], move = [0, 0];
+      for (let s = Math.ceil(lo * 100) / 100; s <= hi + 1e-9; s += 0.01) {
+        if (ng.some((l) => s > l[0] && s < l[1])) { prev = null; continue; }
+        W.draws = base.slice(); W.draws[k] = +s.toFixed(4);
+        const D = derive(S.geo);
+        D.C3.forEach((c, i) => { if (deep(prof, [c[0], c[1]], 0.001)) inside.push(s.toFixed(2) + ' #' + (i + 1)); });
+        const way = D.route.draws.map((p, i) => { const q = D.qIdx.indexOf(i); return q >= 0 ? D.C3[q] : p; });
+        for (let i = 0; i + 1 < way.length; i++) {
+          const a = way[i], b = way[i + 1], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.005);
+          for (let t = 1; t < n; t++) { if (deep(prof, [a[0] + (b[0] - a[0]) * t / n, a[1] + (b[1] - a[1]) * t / n], 0.005)) { cuts.push(s.toFixed(2)); break; } }
+        }
+        const turn = D.contacts.reduce((x, c) => x + c.turn, 0), car = D.C3[k];
+        if (prev) {
+          const dt = Math.abs(turn - prev.turn), dm = Math.hypot(car[0] - prev.car[0], car[1] - prev.car[1]);
+          if (dt > turnStep[0]) turnStep = [dt, s]; if (dm > move[0]) move = [dm, s];
+        }
+        prev = { turn, car };
+      }
+      W.draws = base.slice();
+      const what = `shape=${shape}, quickdraw ${k + 1} past the corner at ${Sj.toFixed(2)} m`;
+      ok(!inside.length, `${what}: no carabiner in the rock${inside.length ? ' (' + inside.slice(0, 5).join(', ') + ')' : ''}`);
+      ok(!cuts.length, `${what}: no rope through the rock without a contact${cuts.length ? ' (at ' + cuts.slice(0, 5).join(', ') + ')' : ''}`);
+      console.log(`note ${what}: largest step per cm ${turnStep[0].toFixed(1)}° in the contacts' turn (at ${turnStep[1].toFixed(2)}), ${(move[0] * 100).toFixed(1)} cm of the carabiner (at ${move[1].toFixed(2)})`);
+    }
+  }
 }

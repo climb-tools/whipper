@@ -5,7 +5,7 @@
 const fs = require('fs'), path = require('path');
 const NAMES = ['loadModel', 'runLead', 'runRoute', 'W', 'S', 'SHAPES', 'loadShape', 'wprof', 'makeProf', 'at', 'nearest', 'derive', 'modelRun',
   'rockContacts', 'ropeOver', 'contactRuns', 'ROCK_CONTACT', 'TOUCH_DEG', 'ROCKS', 'rockById', 'BASE', 'newSet', 'EXPONENT', 'DERIVED', 'fitDraws',
-  'setDraws', 'validate'];
+  'setDraws', 'validate', 'inRock', 'noGo'];
 module.exports = function loadPage() {
   const here = __dirname, src = (f) => fs.readFileSync(path.join(here, 'src', f), 'utf8');
   const wasm = fs.readFileSync(path.join(here, 'ropefall.wasm')).toString('base64');
