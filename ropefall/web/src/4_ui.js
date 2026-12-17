@@ -196,7 +196,7 @@ function renderStageTop() {
 }
 function renderOver() {
   const o = $('#over'), tl = timeline();
-  const show = stageEl.dataset.mode === 'watch' && tl.preview && S.s >= tl.max - 1e-6;
+  const show = stageEl.dataset.mode === 'watch' && tl.preview && S.s >= tl.max - 1e-6 && !RUNS.some((r) => r.pending);
   o.hidden = !show;
   if (show && !o.innerHTML) o.innerHTML = `<b>This fall could not be simulated</b><p>Only the free fall is shown. The reason is in Results.</p>`;
 }
@@ -251,7 +251,7 @@ function doRun() {
   S.hasRun = true; S.tab = 'results'; S.s = -0.4; S.playing = false; S.shown = reduced; // the results wait until the fall has played
   refreshAll();
   window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
-  if (!reduced) play(); else { S.s = timeline().max; refreshAll(); toResults(); }
+  if (!reduced) play(); else { S.s = timeline().max; atEnd = true; refreshAll(); toResults(); }
 }
 /* Turn the wall between its two views. The picture folds flat and opens again, like a door. */
 let turning = 0;

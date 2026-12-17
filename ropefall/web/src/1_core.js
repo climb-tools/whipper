@@ -168,11 +168,16 @@ function removeSet(i) {
 /* ---------- running the model ---------- */
 const CATCH_N = { braced: 0, soft: 1, hard: 2, rescue: 3 };
 const kmh = (v) => Math.round(v * 3.6);
-function modelRun(set, kind) {
-  const g = S.geo, D = derive(g, set);
-  const r = runLead({ rope: ropeById(set.rope).n, climberKg: set.climber_kg, belayerKg: set.belayer_kg, catch: CATCH_N[kind],
+/* lead: runLead by default; runLeadOff to simulate the fall in the worker, and then a promise of the same result */
+function modelRun(set, kind, lead) {
+  const g = S.geo, D = derive(g, set), above = g.above;
+  set = Object.assign({}, set); // as it is now: it may change before the worker answers
+  const q = { rope: ropeById(set.rope).n, climberKg: set.climber_kg, belayerKg: set.belayer_kg, catch: CATCH_N[kind],
     slipN: set.device === 'tube' ? TUBE_SLIP_KN * 1000 : 0, above: g.above, slack: set.slack_m, friction: set.friction, exponent: EXPONENT, groundFriction: set.grip, drawLength: set.draw_m, jumpHeight: set.jumpHeight, jumpDelay: set.jumpDelay, reaction: set.reaction, ledge: set.ledge,
-    wall: g.ctrl, bodyK: set.body ? BODY.k : 0, bodyC: set.body ? BODY.c : 0, standoff: HX, pushOff: set.push, belay: D.belay3, draws: D.route.draws, drawLengths: D.route.drawLengths, rock: D.route.rock });
+    wall: g.ctrl, bodyK: set.body ? BODY.k : 0, bodyC: set.body ? BODY.c : 0, standoff: HX, pushOff: set.push, belay: D.belay3, draws: D.route.draws, drawLengths: D.route.drawLengths, rock: D.route.rock };
+  return lead ? lead(q).then((r) => leadResult(set, kind, D, above, r)) : leadResult(set, kind, D, above, runLead(q));
+}
+function leadResult(set, kind, D, above, r) {
   if (r.error) return { error: r.error };
   // the model counts every point the rope bends at; here the quickdraws and the places on the rock are told apart again
   const drawPeaks = D.qIdx.map((i) => r.drawPeaks[i]), rockPeaks = D.rocks.map((k) => r.drawPeaks[k.idx]);
@@ -214,7 +219,7 @@ function modelRun(set, kind) {
   const floor = HARNESS_M + (ground && ground.ledge_m != null ? ground.ledge_m : 0); // where a fall that lands before the rope comes tight stops
   const tff = ground && ground.before ? Math.sqrt(2 * (D.yh - floor) / G) : Math.sqrt(2 * r.freeFall / G);
   return {
-    setup: { rope: ropeById(set.rope).name, climber_kg: set.climber_kg, belayer_kg: set.belayer_kg, slack_m: set.slack_m, draw_m: set.draw_m, above_last_draw_m: g.above, catch: kind, device: set.device,
+    setup: { rope: ropeById(set.rope).name, climber_kg: set.climber_kg, belayer_kg: set.belayer_kg, slack_m: set.slack_m, draw_m: set.draw_m, above_last_draw_m: above, catch: kind, device: set.device,
       bodies: set.body ? 'people' : 'rigid', carabiner_friction: set.friction, grip: set.grip, jump_m: kind === 'soft' ? set.jumpHeight : null, jump_delay_s: kind === 'soft' ? set.jumpDelay : null, reaction_s: kind === 'rescue' ? set.reaction : null },
     summary: {
       free_fall_m: ground && ground.before ? D.yh - floor : r.freeFall, followed_s: r.followed ? r.tEnd : 0, free_fall_time_s: tff, impact_speed_m_s: r.impactSpeed,
@@ -243,12 +248,32 @@ const STAT = { t0: 0, busy: false, first_ms: 0, all_ms: 0, falls: 0 }; // how lo
 window.ropefall = { stat: STAT, state: () => S, all: () => ALL, derived: () => derive(S.geo), cam: () => cam, falls: () => ALL.map((r) => ({ id: r.id, name: r.full, set: r.si, catch: r.kind, pending: r.pending, error: r.error })) };
 /* what only one catch uses does not count for the others, so moving the soft catch's jump leaves the other falls as they are */
 const fallKey = (set, kind) => FIELDS.filter((f) => !f.only || f.only === kind).map((f) => set[f.k]).join('|') + '|' + kind;
+function keep(key, res) {
+  if (MEMO.size > 240) { let n = 0; for (const k of MEMO.keys()) { MEMO.delete(k); if (++n >= 100) break; } }
+  MEMO.set(key, res);
+}
 function solve(r) {
   if (!r.pending) return;
   const res = modelRun(r.set, r.kind);
-  if (MEMO.size > 240) { let n = 0; for (const k of MEMO.keys()) { MEMO.delete(k); if (++n >= 100) break; } }
-  MEMO.set(r.key, res);
+  keep(r.key, res);
   r.pending = false; r.sc = res.error ? null : res; r.error = res.error || null; STAT.falls++;
+}
+/* With the worker: one fall at a time, the one needed first: the fall drawn solid, the rest of the shown set, then the
+   sets next to it. The answer goes to every fall that is still waiting for it (ALL may have been made anew meanwhile). */
+let sent = null;
+function solveOff() {
+  if (sent) return;
+  const f = focusRun(), r = f && f.pending ? f : RUNS.find((x) => x.pending) || ALL.filter((x) => x.pending).sort((a, b) => Math.abs(a.si - S.cur) - Math.abs(b.si - S.cur) || a.si - b.si)[0];
+  const key = sent = r.key;
+  modelRun(r.set, r.kind, runLeadOff).then((res) => {
+    sent = null; keep(key, res); STAT.falls++;
+    let shown = false;
+    ALL.forEach((x) => { if (x.key === key && x.pending) { x.pending = false; x.sc = res.error ? null : res; x.error = res.error || null; shown = shown || x.si === S.cur; } });
+    if (STAT.busy && !STAT.first_ms && !RUNS.some((x) => x.pending)) STAT.first_ms = performance.now() - STAT.t0;
+    if (shown) focusOn(true);
+    fallIn(shown);
+    pump();
+  });
 }
 function computeRuns() {
   const live = S.tab === 'results', g = S.geo, t0 = performance.now();
@@ -266,17 +291,20 @@ function computeRuns() {
   RUNS = ALL.filter((r) => r.si === S.cur);
   if (live) {
     if (ALL.some((r) => r.pending) && !STAT.busy) Object.assign(STAT, { busy: true, t0, first_ms: 0, all_ms: 0 });
-    RUNS.forEach(solve);
-    if (STAT.busy && !STAT.first_ms) STAT.first_ms = performance.now() - STAT.t0;
+    if (!WORKER) RUNS.forEach(solve); // with the worker the shown set comes in while its free fall plays
+    if (STAT.busy && !STAT.first_ms && !RUNS.some((r) => r.pending)) STAT.first_ms = performance.now() - STAT.t0;
   }
-  if (!RUNS.some((r) => r.id === S.focus && (r.sc || !live))) S.focus = (RUNS.find((r) => r.sc) || RUNS[0]).id;
+  focusOn(live);
   if (live) pump();
 }
+/* the fall drawn solid: one that is simulated, or still on its way */
+const focusOn = (live) => { if (!RUNS.some((r) => r.id === S.focus && (r.sc || r.pending || !live))) S.focus = (RUNS.find((r) => r.sc) || RUNS[0]).id; };
 /* work out what is still missing between frames, the sets next to the shown one first */
 function pump() {
   clearTimeout(pumpT);
   if (S.tab !== 'results') return;
   if (!ALL.some((r) => r.pending)) { if (STAT.busy) { STAT.busy = false; STAT.all_ms = performance.now() - STAT.t0; } return; }
+  if (WORKER) { solveOff(); return; }
   pumpT = setTimeout(() => {
     if (S.tab !== 'results') return;
     const left = ALL.filter((r) => r.pending).sort((a, b) => Math.abs(a.si - S.cur) - Math.abs(b.si - S.cur) || a.si - b.si), t0 = performance.now();
@@ -397,7 +425,7 @@ function sample(sc, key, t) {
 const runTff = (run, D) => (run.sc ? run.sc.summary.free_fall_time_s : D.tff);
 function timeline() {
   const rd = ready();
-  if (!rd.length) { const D = derive(S.geo); return { min: -0.4, max: D.tff, preview: true }; }
+  if (!rd.length) { const D = derive(S.geo); return { min: -0.4, max: D.tff + (RUNS.some((r) => r.pending) ? T_END : 0), preview: true }; } // while the falls are on their way: about how long they will be
   let mx = 0;
   rd.forEach((r) => { mx = Math.max(mx, r.sc.summary.free_fall_time_s + (r.sc.series.climber_height_m.length - 1) * DT); });
   return { min: -0.4, max: mx, preview: false };
