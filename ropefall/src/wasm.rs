@@ -38,6 +38,45 @@
 //! quickdraw, then for every recorded instant `SAMPLE` numbers followed by
 //! the tension in every piece of rope, from the belayer up to the climber
 //! (one more piece than there are quickdraws).
+//!
+//! ## The wall as an outline, and following a sliding belayer
+//!
+//! Two settings that a caller who does not know them never sees. Both stay
+//! as they are set, for every later `rf_lead` and `rf_route`, until changed:
+//!
+//! * `rf_wall(n)` makes room for `n` numbers and returns where to write
+//!   them: the outline of the rock in the side view, `x y` for every point
+//!   (so `n` is twice the points), in m, from the foot of the wall on the
+//!   ground to the top; `x` out from the wall toward the belayer, `y` up,
+//!   rock on the left walking up it. 2 to 32 points, sections at least
+//!   10 cm, 10 to 100 m high, nothing below the ground, no crossing. While
+//!   one is set, input 18 (the overhang) is ignored, and a climber with a
+//!   standoff (input 21 not negative) swings unless the rock at their
+//!   height leans back. `rf_wall(0)` clears it: the plane of input 18 again.
+//!   As with `rf_input`, take `memory.buffer` only after the call.
+//! * `rf_follow(1)`: when the duration (input 16) is reached and the belayer
+//!   is still sliding over the ground faster than 0.1 m/s, keep simulating
+//!   while they slide and then while the climber still comes down faster
+//!   than that, up to 15 s from the moment the rope came taut. Samples keep
+//!   their spacing; header 0 counts them all. `rf_follow(0)` turns it off,
+//!   which is how it starts.
+//!
+//! After every call, `rf_extra()` / `rf_extra_len()` give a few more
+//! numbers (`EXTRA_LEAD` after `rf_lead`, `EXTRA_ROUTE` after `rf_route`,
+//! none after a refusal), the main output staying exactly as it was:
+//!
+//! * after `rf_lead`: 0 whether the fall was simulated past its duration to
+//!   follow the belayer (1 or 0), 1 the time of the last step simulated in
+//!   s, 2 whether the ground hit (header 16) was on a ledge of the outline
+//!   (1 or 0), 3 that ledge's height in m (0 if not);
+//! * after `rf_route`: 0 whether the climber swings (1 or 0), 1 how far out
+//!   from the foot of the wall their harness starts, in m (0 if they do not
+//!   swing).
+//!
+//! Header 24 (whether the climber swings) is what the model did, so with an
+//! outline it is 0 where a slab at the climber's height left the swing out.
+//! The climber's hardest meeting with the rock (25 and 26) can come before
+//! the rope is taut past an outline; its time is then negative.
 
 use crate::lead::{simulate, survey, Body, Catch, LeadFall, Point, Rock, Sample, Swing};
 use crate::rope::{Rope, G};
@@ -46,6 +85,9 @@ use std::sync::Mutex;
 static INPUT: Mutex<Vec<f64>> = Mutex::new(Vec::new());
 static OUTPUT: Mutex<Vec<f64>> = Mutex::new(Vec::new());
 static MESSAGE: Mutex<String> = Mutex::new(String::new());
+static WALL: Mutex<Vec<f64>> = Mutex::new(Vec::new());
+static FOLLOW: Mutex<bool> = Mutex::new(false);
+static EXTRA: Mutex<Vec<f64>> = Mutex::new(Vec::new());
 
 /// Numbers before the per-quickdraw loads, and numbers per sample.
 const HEADER: usize = 27;
@@ -54,6 +96,44 @@ const SAMPLE: usize = 10;
 const FIXED_INPUTS: usize = 23;
 /// Input numbers for each point of the route above the belay.
 const PER_POINT: usize = 8;
+/// Numbers in `rf_extra` after `rf_lead` and after `rf_route`.
+const EXTRA_LEAD: usize = 4;
+const EXTRA_ROUTE: usize = 2;
+
+/// The settings that stay between calls.
+struct Settings<'a> {
+    wall: &'a [f64],
+    follow: bool,
+}
+
+#[cfg(test)]
+const PLAIN: Settings = Settings {
+    wall: &[],
+    follow: false,
+};
+
+#[no_mangle]
+pub extern "C" fn rf_wall(n: usize) -> *mut f64 {
+    let mut wall = WALL.lock().unwrap();
+    wall.clear();
+    wall.resize(n, 0.0);
+    wall.as_mut_ptr()
+}
+
+#[no_mangle]
+pub extern "C" fn rf_follow(on: i32) {
+    *FOLLOW.lock().unwrap() = on != 0;
+}
+
+#[no_mangle]
+pub extern "C" fn rf_extra() -> *const f64 {
+    EXTRA.lock().unwrap().as_ptr()
+}
+
+#[no_mangle]
+pub extern "C" fn rf_extra_len() -> usize {
+    EXTRA.lock().unwrap().len()
+}
 
 #[no_mangle]
 pub extern "C" fn rf_input(n: usize) -> *mut f64 {
@@ -85,24 +165,33 @@ pub extern "C" fn rf_message_len() -> usize {
 
 #[no_mangle]
 pub extern "C" fn rf_lead() -> i32 {
-    answer(lead)
+    answer(lead_with)
 }
 
 #[no_mangle]
 pub extern "C" fn rf_route() -> i32 {
-    answer(route)
+    answer(route_with)
 }
 
-fn answer(work: fn(&[f64]) -> Result<Vec<f64>, String>) -> i32 {
+type Work = fn(&[f64], &Settings) -> Result<(Vec<f64>, Vec<f64>), String>;
+
+fn answer(work: Work) -> i32 {
     let input = INPUT.lock().unwrap();
-    match work(&input) {
-        Ok(numbers) => {
+    let wall = WALL.lock().unwrap();
+    let settings = Settings {
+        wall: &wall,
+        follow: *FOLLOW.lock().unwrap(),
+    };
+    match work(&input, &settings) {
+        Ok((numbers, extra)) => {
             *OUTPUT.lock().unwrap() = numbers;
+            *EXTRA.lock().unwrap() = extra;
             MESSAGE.lock().unwrap().clear();
             0
         }
         Err(message) => {
             OUTPUT.lock().unwrap().clear();
+            EXTRA.lock().unwrap().clear();
             *MESSAGE.lock().unwrap() = message;
             1
         }
@@ -110,7 +199,11 @@ fn answer(work: fn(&[f64]) -> Result<Vec<f64>, String>) -> i32 {
 }
 
 /// The fall the input describes, with time step, duration and sampling.
-fn parse(input: &[f64]) -> Result<(LeadFall, f64, f64, f64), String> {
+fn parse(input: &[f64], kept: &Settings) -> Result<(LeadFall, f64, f64, f64), String> {
+    if !kept.wall.len().is_multiple_of(2) {
+        return Err("the wall's outline needs a distance out and a height for every point".into());
+    }
+    let outline = !kept.wall.is_empty();
     if input.len() < FIXED_INPUTS + 3 || !(input.len() - FIXED_INPUTS - 3).is_multiple_of(PER_POINT)
     {
         return Err("the input does not have the expected length".into());
@@ -167,13 +260,22 @@ fn parse(input: &[f64]) -> Result<(LeadFall, f64, f64, f64), String> {
         slack,
         friction,
         g: G,
-        wall_overhang: (wall_degrees.abs() < 90.0).then(|| wall_degrees.to_radians()),
+        wall_overhang: (!outline && wall_degrees.abs() < 90.0).then(|| wall_degrees.to_radians()),
         climber_body: body,
         belayer_body: body,
         // On a slab the climber slides down the rock, which a swing does not
-        // describe: there they fall straight down as before.
-        climber_swing: (standoff >= 0.0 && wall_degrees >= 0.0)
+        // describe: there they fall straight down as before. With an outline
+        // the model decides that from the rock at the climber's height.
+        climber_swing: (standoff >= 0.0 && (outline || wall_degrees >= 0.0))
             .then_some(Swing { standoff, push_off }),
+        wall_profile: kept
+            .wall
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&[x, y]| Point::new(x, y))
+            .collect(),
+        follow_slide: kept.follow,
     }
     .with_catch(match catch as i64 {
         0 => Catch::Braced,
@@ -198,8 +300,13 @@ fn parse(input: &[f64]) -> Result<(LeadFall, f64, f64, f64), String> {
     Ok((fall, dt, t_end, sample_every))
 }
 
+#[cfg(test)]
 fn route(input: &[f64]) -> Result<Vec<f64>, String> {
-    let (fall, ..) = parse(input)?;
+    route_with(input, &PLAIN).map(|(out, _)| out)
+}
+
+fn route_with(input: &[f64], settings: &Settings) -> Result<(Vec<f64>, Vec<f64>), String> {
+    let (fall, ..) = parse(input, settings)?;
     let survey = survey(&fall).map_err(|e| e.to_string())?;
     let mut out = vec![
         survey.rope_out,
@@ -211,11 +318,23 @@ fn route(input: &[f64]) -> Result<Vec<f64>, String> {
     for (i, c) in survey.carabiners.iter().enumerate() {
         out.extend_from_slice(&[c.x, c.y, c.z, survey.turn_angles[i], survey.hold_ratios[i]]);
     }
-    Ok(out)
+    let extra = vec![
+        f64::from(u8::from(survey.climber_start_out.is_some())),
+        survey.climber_start_out.unwrap_or(0.0),
+    ];
+    debug_assert_eq!(extra.len(), EXTRA_ROUTE);
+    Ok((out, extra))
 }
 
+/// `rf_lead` with neither an outline nor following, as the page of before
+/// called it.
+#[cfg(test)]
 fn lead(input: &[f64]) -> Result<Vec<f64>, String> {
-    let (fall, dt, t_end, sample_every) = parse(input)?;
+    lead_with(input, &PLAIN).map(|(out, _)| out)
+}
+
+fn lead_with(input: &[f64], settings: &Settings) -> Result<(Vec<f64>, Vec<f64>), String> {
+    let (fall, dt, t_end, sample_every) = parse(input, settings)?;
     let outcome =
         simulate(&fall, dt, t_end, sample_every.max(1.0) as usize).map_err(|e| e.to_string())?;
 
@@ -254,7 +373,7 @@ fn lead(input: &[f64]) -> Result<Vec<f64>, String> {
         outcome.belayer_hit_wall.unwrap_or(0.0),
         // The climber: 1 if they swing, then when and how fast they met
         // the wall hardest, or 0 and 0 if they never did.
-        f64::from(u8::from(fall.climber_swing.is_some())),
+        f64::from(u8::from(outcome.climber_swings)),
         outcome.climber_hit_wall.map_or(0.0, |hit| hit.t),
         outcome.climber_hit_wall.map_or(0.0, |hit| hit.speed),
     ]);
@@ -290,7 +409,14 @@ fn lead(input: &[f64]) -> Result<Vec<f64>, String> {
         ]);
         out.extend_from_slice(&outcome.span_tension_samples[i * spans..(i + 1) * spans]);
     }
-    Ok(out)
+    let extra = vec![
+        f64::from(u8::from(outcome.followed_slide)),
+        outcome.simulated_time,
+        f64::from(u8::from(outcome.ledge_hit.is_some())),
+        outcome.ledge_hit.unwrap_or(0.0),
+    ];
+    debug_assert_eq!(extra.len(), EXTRA_LEAD);
+    Ok((out, extra))
 }
 
 #[cfg(test)]
@@ -365,6 +491,59 @@ mod tests {
         // On a slab nobody swings, whatever the page asks for.
         input[18] = -10.0;
         assert_eq!(lead(&input).unwrap()[24], 0.0);
+    }
+
+    #[test]
+    fn an_outline_and_following_come_through_their_own_settings() {
+        // A wall of 10 degrees and a climber who swings, sent as input 18...
+        let mut input = example_input();
+        input[18] = 10.0;
+        input[21] = 0.3;
+        input[22] = 1.0;
+        let plane = lead(&input).unwrap();
+        // ...and as an outline of one section, which takes input 18's place.
+        let wall = [0.0, 0.0, 30.0 * 10.0_f64.to_radians().tan(), 30.0];
+        let outlined = Settings {
+            wall: &wall,
+            follow: false,
+        };
+        input[18] = 90.0;
+        let (out, extra) = lead_with(&input, &outlined).unwrap();
+        assert_eq!(out.len(), plane.len());
+        for (a, b) in plane.iter().zip(&out) {
+            assert!((a - b).abs() <= 1e-6 * a.abs().max(1.0), "{a} {b}");
+        }
+        assert_eq!(extra, [0.0, 2.0, 0.0, 0.0]);
+        // The survey says where the climber starts: 0.3 m out from the face.
+        let plain_route = route(&input).unwrap();
+        let (survey, extra) = route_with(&input, &outlined).unwrap();
+        assert_eq!(survey.len(), plain_route.len());
+        assert_eq!(extra[0], 1.0);
+        assert!((extra[1] - (14.5 * 10.0_f64.to_radians().tan() + 0.3)).abs() < 1e-12);
+        // With no wall at all they start out from the last bolt's plumb line.
+        let (_, extra) = route_with(&input, &PLAIN).unwrap();
+        assert!(
+            extra[0] == 1.0 && (extra[1] - 0.45).abs() < 1e-12,
+            "{extra:?}"
+        );
+        // A belayer 20 m out still slides after 1 s: followed, on request.
+        input[FIXED_INPUTS] = 20.0;
+        input[16] = 1.0;
+        let following = Settings {
+            wall: &[],
+            follow: true,
+        };
+        let (cut, extra_cut) = lead_with(&input, &PLAIN).unwrap();
+        let (on, extra_on) = lead_with(&input, &following).unwrap();
+        assert_eq!(extra_cut[..2], [0.0, 1.0]);
+        assert!(extra_on[0] == 1.0 && extra_on[1] > 1.2, "{extra_on:?}");
+        assert!(on[0] > cut[0]);
+        // Half a point of outline is refused.
+        let odd = Settings {
+            wall: &[0.0, 0.0, 0.0],
+            follow: false,
+        };
+        assert!(lead_with(&input, &odd).unwrap_err().contains("outline"));
     }
 
     #[test]

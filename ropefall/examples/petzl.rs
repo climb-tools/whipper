@@ -89,6 +89,8 @@ fn main() {
                 wall_overhang: None,
                 climber_body: body,
                 belayer_body: body,
+                wall_profile: Vec::new(),
+                follow_slide: false,
                 climber_swing: None,
             };
             let o = simulate(&fall, 1e-4, 3.0, 10).unwrap();

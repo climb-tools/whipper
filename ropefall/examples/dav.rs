@@ -78,6 +78,8 @@ fn rig(brake_factor: f64, friction: f64) -> LeadFall {
         wall_overhang: None,
         climber_body: None,
         belayer_body: None,
+        wall_profile: Vec::new(),
+        follow_slide: false,
         ..LeadFall::example()
     }
 }

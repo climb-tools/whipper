@@ -8,6 +8,7 @@ pub mod drop;
 pub mod lead;
 pub mod rope;
 mod spans;
+mod wall;
 pub mod wasm;
 
 pub use rope::{Rope, G};

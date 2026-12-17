@@ -29,7 +29,13 @@
 //! * on request ([`Swing`]), a climber who starts out from the rock, swings
 //!   on the rope and meets the wall again. How fast they meet it tells the
 //!   catches and the belayers apart far more than the rope's pull does;
-//! * a belay device that locks, or lets rope slip above a set tension.
+//! * a belay device that locks, or lets rope slip above a set tension;
+//! * the rock as one plane ([`LeadFall::wall_overhang`]) or as an outline of
+//!   straight sections in the side view ([`LeadFall::wall_profile`], see
+//!   `src/wall.rs`): it stops the belayer and a swinging climber, and with
+//!   an outline a ledge under the climber is ground;
+//! * on request ([`LeadFall::follow_slide`]), a fall simulated for as long
+//!   as a belayer far out is still sliding in.
 //!
 //! What is not:
 //!
@@ -45,6 +51,8 @@
 //!   swing sideways. Quickdraws may sit anywhere in space, so a route that
 //!   wanders sideways turns the rope more and adds friction, but the fall
 //!   itself stays in that plane;
+//! * the rope from the last quickdraw to the climber runs straight, even
+//!   through the lip of a roof between them: no bend and no friction there;
 //! * the belayer is a single point that slides or flies; they do not lean,
 //!   brace against the wall, run, or do anything active beyond the start
 //!   speeds of [`Catch`].
@@ -57,6 +65,8 @@
 use crate::rope::{Rope, G};
 pub use crate::spans::SolverStats;
 use crate::spans::Spans;
+use crate::wall::Face;
+pub use crate::wall::LEDGE_SLOPE_DEGREES;
 use std::fmt;
 
 /// A point of the route, in metres.
@@ -177,7 +187,32 @@ pub struct LeadFall {
     /// A climber who swings on the rope and can meet the wall. `None` is a
     /// climber who falls down the plumb line under the last carabiner.
     pub climber_swing: Option<Swing>,
+    /// The rock as an outline in the side view, the same at every `z`: its
+    /// points (`x`, `y`; `z` is ignored) from the foot of the wall on the
+    /// ground to the top, rock on the left when walking up it. Empty is no
+    /// outline. Takes the place of `wall_overhang`, which must then be
+    /// `None`. With it the belayer keeps [`WALL_STANDOFF`] from every part
+    /// of the rock, a swinging climber their standoff, and rock that faces
+    /// up within [`LEDGE_SLOPE_DEGREES`] of level is ground for the climber.
+    /// Below the foot and above the top the first and the last section go
+    /// on straight. See `src/wall.rs` for how clearances are measured.
+    pub wall_profile: Vec<Point>,
+    /// Simulate past the duration while the belayer is still sliding over
+    /// the ground, and then while the climber is still coming down, up to
+    /// [`MAX_FOLLOW_TIME`] in all. Off, the duration is the duration.
+    pub follow_slide: bool,
 }
+
+/// [`LeadFall::follow_slide`]: a belayer sliding faster than this, in m/s,
+/// is still sliding, and a climber coming down faster than it still falling.
+pub const FOLLOW_SPEED: f64 = 0.1;
+
+/// [`LeadFall::follow_slide`]: the longest a fall is simulated, in s.
+pub const MAX_FOLLOW_TIME: f64 = 15.0;
+
+/// Time step of the climber's free fall past an outline of rock, in s.
+/// Between steps the flight is exact; the rock is looked at once a step.
+const FLIGHT_STEP: f64 = 1e-3;
 
 /// How the climber is placed against the rock and how they come off it.
 ///
@@ -420,6 +455,8 @@ impl LeadFall {
             climber_body: None,
             belayer_body: None,
             climber_swing: None,
+            wall_profile: Vec::new(),
+            follow_slide: false,
         }
     }
 
@@ -467,6 +504,9 @@ impl LeadFall {
     pub fn with_rescue(self, reaction: f64, ledge_height: f64) -> Self {
         let still = self.with_catch(Catch::Braced);
         let g = still.g;
+        // Running back from the first quickdraw can be running into the
+        // rock, on an overhang that leans out over the belayer.
+        let room = still.room_behind();
         // Where the belayer is and how fast, `t` seconds after the climber
         // let go: (run out, dropped, running speed, falling speed).
         let moved = |t: f64| {
@@ -483,7 +523,12 @@ impl LeadFall {
                 let sprint = moving.min(to_full_speed);
                 let run = 0.5 * RUN_ACCELERATION * sprint * sprint
                     + RESCUE_SPEED * (moving - to_full_speed).max(0.0);
-                (run, 0.0, RUN_ACCELERATION * sprint, 0.0)
+                if run >= room {
+                    // Run back against the rock, and stopped there.
+                    (room, 0.0, 0.0, 0.0)
+                } else {
+                    (run, 0.0, RUN_ACCELERATION * sprint, 0.0)
+                }
             }
         };
         let at = |t: f64| {
@@ -493,7 +538,7 @@ impl LeadFall {
                 belayer_drop: drop,
                 belayer_start_speed: -running,
                 belayer_fall_speed: falling,
-                belayer_step_back: run + RESCUE_OVERRUN,
+                belayer_step_back: (run + RESCUE_OVERRUN).min(room),
                 ledge_height,
                 ..still.clone()
             }
@@ -516,6 +561,48 @@ impl LeadFall {
         }
         // On the side where the route is still valid.
         at(early)
+    }
+
+    /// How far the belayer can move back over the ground, away from the
+    /// first quickdraw, before the rock stops them as it stops them in
+    /// [`simulate`]; infinite if nothing does.
+    fn room_behind(&self) -> f64 {
+        let (Some(_), Some(first)) = (self.belayer_mass, self.draws.first()) else {
+            return f64::INFINITY;
+        };
+        let (dx, dz) = (first.x - self.belay.x, first.z - self.belay.z);
+        let reach = dx.hypot(dz);
+        // Moving back takes them in toward the rock only if the first
+        // quickdraw is farther out than they are.
+        if !(reach > 0.0 && dx > 0.0) {
+            return f64::INFINITY;
+        }
+        let inward = dx / reach;
+        if let Some(tilt) = self.wall_overhang {
+            let gap = self.belay.x - self.belay.y * tilt.tan();
+            return ((gap - WALL_STANDOFF) / inward).max(0.0);
+        }
+        if self.wall_profile.is_empty() {
+            return f64::INFINITY;
+        }
+        let points: Vec<[f64; 2]> = self.wall_profile.iter().map(|p| [p.x, p.y]).collect();
+        let Ok(face) = Face::new(&points) else {
+            return f64::INFINITY;
+        };
+        // Leave them the room they have to spare, as `simulate` does.
+        let short = |back: f64| {
+            face.nearest([self.belay.x - inward * back, self.belay.y])
+                .map_or(-1.0, |near| near.clearance(WALL_STANDOFF) - near.gap)
+        };
+        let spare = short(0.0).max(0.0);
+        let mut back = 0.0;
+        while back < 50.0 {
+            if short(back + 0.01) > spare {
+                return back;
+            }
+            back += 0.01;
+        }
+        f64::INFINITY
     }
 
     /// Distance the climber falls before the rope comes taut, in m: twice
@@ -758,6 +845,15 @@ struct Route {
     /// A swinging climber as the rope comes taut: how far out from the foot
     /// of the wall they are, and their speed outward and downward.
     taut: Option<(f64, f64, f64)>,
+    /// The rock as an outline, if one is given.
+    face: Option<Face>,
+    /// How far out from the foot of the wall a climber who swings starts.
+    start_out: Option<f64>,
+    /// Past an outline: the hardest the swinging climber met the rock in
+    /// free fall, and a ledge they landed on before the rope came taut
+    /// (with its height). Times are from the moment it came taut.
+    flight_hit: Option<WallHit>,
+    landing: Option<(GroundHit, f64)>,
 }
 
 impl Route {
@@ -858,6 +954,15 @@ impl Route {
         {
             return err("the wall's overhang must be between -80 and 80 degrees");
         }
+        let face = if fall.wall_profile.is_empty() {
+            None
+        } else {
+            if fall.wall_overhang.is_some() {
+                return err("the wall is given both as an overhang and as an outline");
+            }
+            let points: Vec<[f64; 2]> = fall.wall_profile.iter().map(|p| [p.x, p.y]).collect();
+            Some(Face::new(&points).map_err(|why| SetupError(why.to_string()))?)
+        };
         if [fall.climber_body, fall.belayer_body]
             .iter()
             .flatten()
@@ -930,6 +1035,10 @@ impl Route {
             free_fall: 2.0 * fall.height_above_last_draw + fall.slack,
             last_incoming: DOWN,
             taut: None,
+            face,
+            start_out: None,
+            flight_hit: None,
+            landing: None,
         };
         if draws == 0 {
             return Ok(route);
@@ -966,18 +1075,45 @@ impl Route {
         route.start_height = route.bolts[draws - 1][1] + fall.height_above_last_draw;
         route.last_material = route.start_height - route.top_height + fall.slack - taken_in;
         route.free_fall = route.start_height - route.top_height + route.last_material;
-        if let Some(swing) = fall.climber_swing {
+        // Where a climber who swings starts: out from the rock at their
+        // height. With an outline, rock that leans back there is a slab,
+        // which the swing does not describe: they fall down the plumb line.
+        let start_height = route.start_height;
+        let swing_start = fall.climber_swing.and_then(|swing| {
+            let start = match (&route.face, fall.wall_overhang) {
+                (Some(face), _) => face.start_out(start_height, swing.standoff)?,
+                (None, Some(tilt)) => start_height * tilt.tan() + swing.standoff,
+                (None, None) => route.bolts[draws - 1][0] + swing.standoff,
+            };
+            Some((swing, start))
+        });
+        if let Some((swing, start)) = swing_start {
+            route.start_out = Some(start);
             // The climber starts out from the rock, so the rope runs to them
             // at a slant: it is longer than the height between them, and it
             // comes taut on a circle around the carabiner, not at a depth.
             let top = route.carabiners[draws - 1];
             let above = route.start_height - route.top_height;
-            let start = match fall.wall_overhang {
-                Some(tilt) => route.start_height * tilt.tan(),
-                None => route.bolts[draws - 1][0],
-            } + swing.standoff;
             let out = start - top[0];
             let material = out.hypot(above) + fall.slack - taken_in;
+            route.last_material = material;
+            if let Some(face) = &route.face {
+                // Past an outline the flight can meet rock and ledges.
+                let flight = fly(
+                    face,
+                    [start, route.start_height],
+                    swing,
+                    fall.g,
+                    top,
+                    material,
+                )?;
+                route.free_fall = flight.drop;
+                route.taut = Some((flight.x, flight.out_speed, flight.down_speed));
+                route.flight_hit = flight.hit;
+                route.landing = flight.landing;
+                route.turn_to_climber(flight.x - top[0], route.free_fall - above, material);
+                return route.checked(taken_in);
+            }
             // Flying: out at the push-off's speed, down under gravity. The
             // rope is taut the first time they are its length from the
             // carabiner once they have passed its height.
@@ -996,7 +1132,6 @@ impl Route {
                     late = middle;
                 }
             }
-            route.last_material = material;
             route.free_fall = 0.5 * fall.g * late * late;
             route.taut = Some((start + swing.push_off * late, swing.push_off, fall.g * late));
             route.turn_to_climber(
@@ -1005,13 +1140,21 @@ impl Route {
                 material,
             );
         }
-        if taken_in > 0.0 && route.last_material < 0.05 {
+        route.checked(taken_in)
+    }
+
+    /// The route, unless the fall it leaves is none.
+    fn checked(self, taken_in: f64) -> Result<Route, SetupError> {
+        let err = |msg: &str| Err(SetupError(msg.to_string()));
+        if taken_in > 0.0 && self.last_material < 0.05 {
             return err("the fall is too short for this catch: the belayer takes in more rope than the climber falls");
         }
-        if !positive(route.last_material) || !positive(route.free_fall) {
+        if !(self.last_material.is_finite() && self.last_material > 0.0)
+            || !(self.free_fall.is_finite() && self.free_fall > 0.0)
+        {
             return err("the climber is at the last quickdraw, so there is nothing to fall on");
         }
-        Ok(route)
+        Ok(self)
     }
 
     /// Let the quickdraws swing to where the rope holds them, with the rope
@@ -1137,6 +1280,140 @@ impl Route {
     }
 }
 
+/// Keep a swinging climber at (`x`, `y`) their `standoff` clear of an
+/// outline of rock, as the plane of [`LeadFall::wall_overhang`] does: the
+/// speed square into the rock is removed and they are put back out, level
+/// from steep rock and plumb from flat rock. Returns the largest speed into
+/// the rock that was stopped, in m/s, or zero.
+fn keep_off_rock(
+    face: &Face,
+    standoff: f64,
+    x: &mut f64,
+    y: &mut f64,
+    out_speed: &mut f64,
+    down_speed: &mut f64,
+) -> f64 {
+    let mut stopped = 0.0_f64;
+    // A second and third look for an inside corner, where two faces meet.
+    for _ in 0..3 {
+        let Some(near) = face.nearest([*x, *y]) else {
+            break;
+        };
+        let short = near.clearance(standoff) - near.gap;
+        if short <= 0.0 {
+            break;
+        }
+        let leaving = *out_speed * near.out[0] - *down_speed * near.out[1];
+        if leaving < 0.0 {
+            stopped = stopped.max(-leaving);
+            *out_speed -= leaving * near.out[0];
+            *down_speed += leaving * near.out[1];
+        }
+        if near.steep() {
+            *x += short / near.out[0];
+        } else {
+            *y += short / near.out[1];
+        }
+    }
+    stopped
+}
+
+/// A swinging climber's free fall past an outline of rock.
+struct Flight {
+    /// Where they are and how fast as the rope comes taut: out from the
+    /// foot of the wall, speed outward and downward, and how far they fell.
+    x: f64,
+    out_speed: f64,
+    down_speed: f64,
+    drop: f64,
+    hit: Option<WallHit>,
+    landing: Option<(GroundHit, f64)>,
+}
+
+/// Fly a climber from `start` (out, up), leaving the rock at `swing`'s
+/// push-off, until they are `material` from the last carabiner `top` below
+/// its height. Exact under gravity between steps of [`FLIGHT_STEP`]; after
+/// each step the rock keeps them out ([`keep_off_rock`]) and a ledge within
+/// [`HARNESS_HEIGHT`] under them is noted (after which the rock is left
+/// out: the landing's time is counted back from when the rope would have
+/// come taut, as for a plumb fall). With no rock met this is the
+/// flight that [`Route::new`] solves in closed form for a plane.
+fn fly(
+    face: &Face,
+    start: [f64; 2],
+    swing: Swing,
+    g: f64,
+    top: V3,
+    material: f64,
+) -> Result<Flight, SetupError> {
+    let (mut x, mut y, mut out_speed, mut up_speed) = (start[0], start[1], swing.push_off, 0.0);
+    let mut t = 0.0;
+    let mut hit: Option<(f64, f64)> = None;
+    let mut landing: Option<(f64, f64, f64)> = None;
+    let taut = |x: f64, y: f64| y < top[1] && (x - top[0]).hypot(top[1] - y) >= material;
+    loop {
+        let after = |s: f64| {
+            (
+                x + out_speed * s,
+                y + up_speed * s - 0.5 * g * s * s,
+                up_speed - g * s,
+            )
+        };
+        let (next_x, next_y, next_up) = after(FLIGHT_STEP);
+        if taut(next_x, next_y) {
+            let (mut early, mut late) = (0.0, FLIGHT_STEP);
+            for _ in 0..50 {
+                let middle = 0.5 * (early + late);
+                let (mx, my, _) = after(middle);
+                if taut(mx, my) {
+                    late = middle;
+                } else {
+                    early = middle;
+                }
+            }
+            let (x, y, up_speed) = after(late);
+            t += late;
+            return Ok(Flight {
+                x,
+                out_speed,
+                down_speed: -up_speed,
+                drop: start[1] - y,
+                hit: hit.map(|(at, speed)| WallHit { t: at - t, speed }),
+                landing: landing
+                    .map(|(at, speed, surface)| (GroundHit { t: at - t, speed }, surface)),
+            });
+        }
+        (x, y, up_speed) = (next_x, next_y, next_up);
+        t += FLIGHT_STEP;
+        if landing.is_some() {
+            // Landed: the rest only finds when the rope would have come
+            // taut, as for a plumb fall that lands, past no rock.
+            continue;
+        }
+        let mut down_speed = -up_speed;
+        let stopped = keep_off_rock(
+            face,
+            swing.standoff,
+            &mut x,
+            &mut y,
+            &mut out_speed,
+            &mut down_speed,
+        );
+        up_speed = -down_speed;
+        if stopped > hit.map_or(0.0, |(_, speed)| speed) {
+            hit = Some((t, stopped));
+        }
+        if let Some(surface) = face.ledge_under(x, y, HARNESS_HEIGHT) {
+            landing = Some((t, -up_speed, surface));
+        }
+        if t > 60.0 {
+            return Err(SetupError(
+                "the climber never comes onto the rope past this rock".into(),
+            ));
+        }
+    }
+}
+
 /// What the model makes of a route before anything falls: the measurements
 /// it reduces the points in space to.
 #[derive(Debug, Clone)]
@@ -1158,6 +1435,9 @@ pub struct Survey {
     /// [`HAND_TENSION`]. Friction at every quickdraw but the last, which the
     /// rope leaves upward while climbing; the rope's weight is not counted.
     pub climbing_drag: f64,
+    /// For a climber who swings, how far out from the foot of the wall
+    /// their harness starts, in m. `None` for one who falls plumb.
+    pub climber_start_out: Option<f64>,
 }
 
 /// Pull of a belayer's hand feeding rope, in N.
@@ -1176,6 +1456,7 @@ pub fn survey(fall: &LeadFall) -> Result<Survey, SetupError> {
     Ok(Survey {
         climbing_drag: pull / HAND_TENSION,
         rope_out: fall.rope_out(),
+        climber_start_out: route.start_out,
         free_fall: route.free_fall,
         start_height: route.start_height,
         carabiners: route
@@ -1237,6 +1518,10 @@ struct BelayerBody {
     wall_heading: f64,
     /// Closest the harness can come to the face; minus infinity for no wall.
     standoff: f64,
+    /// Against an outline of rock: how much closer than [`WALL_STANDOFF`]
+    /// the belayer may come, measured as the clearance is (zero, or what a
+    /// belayer who already stands closer than that has to spare, negative).
+    allow: f64,
     at_wall: bool,
     /// Speed into the face with which they first ran into it.
     hit_wall: Option<f64>,
@@ -1305,7 +1590,12 @@ impl BelayerBody {
     /// it does not move one who is not heading that way. The carabiner
     /// swings as the rope loads, and for a belayer who stands right under
     /// the first bolt it can swing past them: they stay where they are.
-    fn constrain(&mut self, along_before: f64, reached_limit: &mut bool) -> Option<f64> {
+    fn constrain(
+        &mut self,
+        along_before: f64,
+        reached_limit: &mut bool,
+        face: Option<&Face>,
+    ) -> Option<f64> {
         if self.up < self.floor {
             self.up = self.floor;
             self.speed_up = self.speed_up.max(0.0);
@@ -1335,11 +1625,15 @@ impl BelayerBody {
                         self.hit_wall.get_or_insert(into);
                     }
                     self.speed_along += into / self.wall_heading;
+                    // A step back that ends against the rock is over.
+                    self.stepping_back = false;
                 }
                 self.at_wall = true;
             } else if gap > self.standoff + 1e-6 {
                 self.at_wall = false;
             }
+        } else if let Some(face) = face {
+            self.keep_off(face);
         }
         let moved = self.along.hypot(self.up);
         if moved > self.tether {
@@ -1366,6 +1660,59 @@ impl BelayerBody {
         let just_hit = !self.at_draw;
         self.at_draw = true;
         just_hit.then_some(toward)
+    }
+
+    /// The outline of rock stops a belayer who is dragged or lifted into
+    /// it, as the plane does: [`WALL_STANDOFF`] from every part of it,
+    /// measured level against steep rock and plumb against flat rock (see
+    /// `src/wall.rs`), pushed back out along the ground from steep rock and
+    /// down or up from flat rock. The speed into the rock is removed.
+    fn keep_off(&mut self, face: &Face) {
+        let heading = self.wall_heading;
+        let (mut touching, mut clear) = (false, true);
+        // A second and third look for an inside corner, where two faces meet.
+        for _ in 0..3 {
+            let at = [
+                self.wall_start.0 + heading * self.along,
+                self.wall_start.1 + self.up,
+            ];
+            let Some(near) = face.nearest(at) else {
+                break;
+            };
+            let major = near.out[0].abs().max(near.out[1].abs());
+            let short = near.clearance(WALL_STANDOFF) + major * self.allow - near.gap;
+            if short <= -1e-6 * major {
+                break;
+            }
+            clear = false;
+            let steep = near.steep();
+            if short <= 0.0 || (steep && heading == 0.0) {
+                break;
+            }
+            touching = true;
+            if steep {
+                self.along += short / (near.out[0] * heading);
+            } else {
+                self.up += short / near.out[1];
+            }
+            let rate = near.out[0] * heading * self.speed_along + near.out[1] * self.speed_up;
+            if rate < 0.0 {
+                if !self.at_wall {
+                    self.hit_wall.get_or_insert(-rate / major);
+                }
+                if steep {
+                    self.speed_along -= rate / (near.out[0] * heading);
+                    self.stepping_back = false;
+                } else {
+                    self.speed_up -= rate / near.out[1];
+                }
+            }
+        }
+        if touching {
+            self.at_wall = true;
+        } else if clear {
+            self.at_wall = false;
+        }
     }
 }
 
@@ -1453,8 +1800,20 @@ pub struct Outcome {
     /// fall has a wall ([`LeadFall::wall_overhang`]) and they were dragged or
     /// lifted into it.
     pub belayer_hit_wall: Option<f64>,
-    /// A swinging climber meeting the wall: the hardest such meeting.
+    /// A swinging climber meeting the wall: the hardest such meeting. Past
+    /// an outline it can come before the rope is taut (negative time).
     pub climber_hit_wall: Option<WallHit>,
+    /// Whether the climber swung. Asked for with [`LeadFall::climber_swing`],
+    /// and left out where an outline has a slab at the climber's height.
+    pub climber_swings: bool,
+    /// Set if `ground_hit` was on rock of the outline that counts as
+    /// ground (a ledge, the top of a roof): the height of that rock, in m.
+    pub ledge_hit: Option<f64>,
+    /// Whether the fall was simulated past its duration because the
+    /// belayer was still sliding ([`LeadFall::follow_slide`]), and the time
+    /// of the last step simulated, in s.
+    pub followed_slide: bool,
+    pub simulated_time: f64,
     /// The tension in every piece of rope at every recorded instant, in N:
     /// for each entry of `samples` in turn, the pieces from the belayer up
     /// to the climber. One more number per sample than there are quickdraws.
@@ -1527,6 +1886,15 @@ pub fn simulate(
         (true, Some(tilt)) => Some((tilt.tan(), tilt.cos(), tilt.sin())),
         _ => None,
     };
+    // An outline of rock, for the climber who swings and the belayer.
+    let outline = route.face.take();
+    let climber_rock = outline.as_ref().filter(|_| swings);
+    let belayer_rock = outline.as_ref().filter(|_| fall.belayer_mass.is_some());
+    let ledges = outline.as_ref().filter(|rock| rock.has_ledges());
+    if let (Some(_), Some((_, _, down))) = (&outline, route.taut) {
+        // Rock met on the way down may have taken some of the speed.
+        speed = down;
+    }
     let impact_speed = speed.hypot(speed_out);
 
     // Belayer. A fixed belay is a belayer who cannot move.
@@ -1577,6 +1945,13 @@ pub fn simulate(
         standoff: wall_slope.map_or(f64::NEG_INFINITY, |slope| {
             WALL_STANDOFF.min(fall.belay.x - fall.belay.y * slope)
         }),
+        // A belayer who already stands closer than that is left where they are.
+        allow: belayer_rock
+            .and_then(|rock| rock.nearest([fall.belay.x, fall.belay.y]))
+            .map_or(0.0, |near| {
+                let major = near.out[0].abs().max(near.out[1].abs());
+                ((near.gap - near.clearance(WALL_STANDOFF)) / major).min(0.0)
+            }),
         at_wall: false,
         hit_wall: None,
     };
@@ -1602,8 +1977,14 @@ pub fn simulate(
     }
 
     let steps = (t_end / dt).round() as usize;
+    // Following a sliding belayer may take the fall up to its longest.
+    let last_step = if fall.follow_slide {
+        steps.max((MAX_FOLLOW_TIME / dt).round() as usize)
+    } else {
+        steps
+    };
     let mut out = Outcome {
-        samples: Vec::with_capacity(steps / sample_every + 2),
+        samples: Vec::with_capacity(last_step / sample_every + 2),
         free_fall,
         impact_speed,
         peak_climber_force: 0.0,
@@ -1622,8 +2003,12 @@ pub fn simulate(
         belayer_hit_draw: None,
         belayer_ran_in: None,
         belayer_hit_wall: None,
-        climber_hit_wall: None,
-        span_tension_samples: Vec::with_capacity((steps / sample_every + 2) * (draws + 1)),
+        climber_hit_wall: route.flight_hit,
+        climber_swings: swings,
+        ledge_hit: None,
+        followed_slide: false,
+        simulated_time: 0.0,
+        span_tension_samples: Vec::with_capacity((last_step / sample_every + 2) * (draws + 1)),
         device_slip: 0.0,
         time_slack: 0.0,
         solver: SolverStats::default(),
@@ -1660,15 +2045,48 @@ pub fn simulate(
         }
     };
 
-    if start_height - free_fall <= HARNESS_HEIGHT {
+    // A plumb fall past an outline lands on the highest ledge under it.
+    let plumb_ledge = match (ledges, swings) {
+        (Some(rock), false) => rock.ledge_under(
+            route.carabiners.last().map_or(route.belay[0], |c| c[0]),
+            start_height,
+            f64::INFINITY,
+        ),
+        _ => None,
+    };
+    let floor = plumb_ledge.map_or(HARNESS_HEIGHT, |surface| {
+        (surface + HARNESS_HEIGHT).max(HARNESS_HEIGHT)
+    });
+    if let Some((hit, surface)) = route.landing {
+        // A swinging climber lands on a ledge before the rope comes taut.
+        out.ground_hit = Some(hit);
+        out.ledge_hit = Some(surface);
+        out.lowest_height = surface + HARNESS_HEIGHT;
+        out.fall_distance = start_height - out.lowest_height;
+        out.simulated_time = hit.t;
+        out.samples.push(sample(
+            hit.t,
+            out.lowest_height,
+            hit.speed,
+            &rope,
+            &belayer,
+            &route.turn_cosines,
+            route.carabiners.last().map_or(route.belay[0], |c| c[0]),
+        ));
+        out.span_tension_samples.extend_from_slice(rope.tensions());
+        return Ok(out);
+    }
+    if start_height - free_fall <= floor {
         // The climber lands before the rope comes taut: nothing to simulate.
-        let dropped = (start_height - HARNESS_HEIGHT).max(0.0);
+        let dropped = (start_height - floor).max(0.0);
         let landing_speed = (2.0 * fall.g * dropped).sqrt();
         let t = (landing_speed - impact_speed) / fall.g;
         out.ground_hit = Some(GroundHit {
             t,
             speed: landing_speed,
         });
+        out.ledge_hit = plumb_ledge.filter(|_| floor > HARNESS_HEIGHT);
+        out.simulated_time = t;
         out.fall_distance = dropped;
         out.lowest_height = start_height - dropped;
         out.samples.push(sample(
@@ -1702,10 +2120,20 @@ pub fn simulate(
     // Largest squared load on each quickdraw; the root is taken at the end.
     let mut peak_loads_squared = vec![0.0_f64; draws];
     let mut lowest_height = height;
-    let mut hardest_hit = 0.0_f64;
+    let mut hardest_hit = route.flight_hit.map_or(0.0, |hit| hit.speed);
     let mut steps_until_sample = sample_every;
+    let mut following = false;
 
-    for step in 0..steps {
+    for step in 0..last_step {
+        if step >= steps {
+            // Past the duration only to follow a belayer who is still
+            // sliding, and then the climber they let down.
+            if belayer.on_ground() && belayer.speed_along.abs() > FOLLOW_SPEED {
+                following = true;
+            } else if !(following && speed > FOLLOW_SPEED) {
+                break;
+            }
+        }
         // Velocity Verlet: move both masses with the current forces, let the
         // rope settle around the new positions, then update the speeds with
         // the mean of old and new forces.
@@ -1737,7 +2165,9 @@ pub fn simulate(
         let along_before = belayer.along;
         belayer.along += belayer.speed_along * dt + 0.5 * a_along * dt * dt;
         belayer.up += belayer.speed_up * dt + 0.5 * a_up * dt * dt;
-        if let Some(hit) = belayer.constrain(along_before, &mut out.belayer_reached_limit) {
+        if let Some(hit) =
+            belayer.constrain(along_before, &mut out.belayer_reached_limit, belayer_rock)
+        {
             out.belayer_hit_draw.get_or_insert(hit);
         }
         let moved = (belayer.along, belayer.up) != belayer_was;
@@ -1815,6 +2245,19 @@ pub fn simulate(
                     }
                     out_there -= gap;
                 }
+            } else if let Some(rock) = climber_rock {
+                let stopped = keep_off_rock(
+                    rock,
+                    standoff,
+                    &mut out_there,
+                    &mut height,
+                    &mut speed_out,
+                    &mut speed,
+                );
+                if stopped > hardest_hit {
+                    hardest_hit = stopped;
+                    out.climber_hit_wall = Some(WallHit { t, speed: stopped });
+                }
             }
         } else {
             speed += 0.5 * (climber_accel + fall.g - climber_force * inv_climber_mass) * dt;
@@ -1854,11 +2297,15 @@ pub fn simulate(
             height = route.top_height - below;
             out_there = route.carabiners.last().map_or(route.belay[0], |c| c[0]);
         }
-        let landed = height <= HARNESS_HEIGHT;
+        // A ledge under the climber is ground as well.
+        let ledge = ledges.and_then(|rock| rock.ledge_under(out_there, height, HARNESS_HEIGHT));
+        let landed = height <= HARNESS_HEIGHT || ledge.is_some();
+        out.simulated_time = t;
         if landed {
             // The fall ends on the ground; what the rope does next is moot.
-            height = HARNESS_HEIGHT;
+            height = HARNESS_HEIGHT + ledge.unwrap_or(0.0).max(0.0);
             out.ground_hit = Some(GroundHit { t, speed });
+            out.ledge_hit = ledge.filter(|_| height > HARNESS_HEIGHT);
         }
         lowest_height = lowest_height.min(height);
         steps_until_sample -= 1;
@@ -1889,6 +2336,7 @@ pub fn simulate(
     out.belayer_hit_wall = belayer.hit_wall;
     out.device_slip = rope.paid_out();
     out.solver = rope.stats();
+    out.followed_slide = following;
     Ok(out)
 }
 
@@ -1950,6 +2398,8 @@ mod tests {
             climber_body: None,
             belayer_body: None,
             climber_swing: None,
+            wall_profile: Vec::new(),
+            follow_slide: false,
         }
     }
 
@@ -2264,6 +2714,8 @@ mod tests {
                 climber_body: None,
                 belayer_body: None,
                 climber_swing: None,
+                wall_profile: Vec::new(),
+                follow_slide: false,
             };
             let o = simulate(&fall, 2e-4, 6.0, 50).unwrap_or_else(|e| panic!("case {case}: {e}"));
             steps += 30_000;
@@ -3322,5 +3774,374 @@ mod tests {
             ..LeadFall::example()
         };
         assert!(simulate(&backwards, DT, 1.0, 10).is_err());
+    }
+
+    fn outline(points: &[(f64, f64)]) -> Vec<Point> {
+        points.iter().map(|&(x, y)| Point::new(x, y)).collect()
+    }
+
+    fn same(a: f64, b: f64) -> bool {
+        (a - b).abs() <= 1e-9 * a.abs().max(1.0)
+    }
+
+    #[test]
+    fn an_outline_of_one_straight_section_is_the_plane() {
+        // Swinging climbers on overhangs, hard catches so that they meet it.
+        for degrees in [0.0, 10.0, 30.0, 45.0] {
+            let plane = LeadFall {
+                climber_swing: Some(Swing {
+                    standoff: CLIMBER_STANDOFF,
+                    push_off: 0.5,
+                }),
+                ..on_an_overhang(degrees, 85.0, 0.5)
+            }
+            .with_catch(Catch::Hard);
+            let tilt = plane.wall_overhang.unwrap();
+            let rock = LeadFall {
+                wall_overhang: None,
+                wall_profile: outline(&[(0.0, 0.0), (30.0 * tilt.tan(), 30.0)]),
+                ..plane.clone()
+            };
+            let (a, b) = (run(&plane, 3.0), run(&rock, 3.0));
+            assert!(
+                same(a.peak_climber_force, b.peak_climber_force),
+                "{degrees}"
+            );
+            assert!(
+                same(a.peak_belayer_force, b.peak_belayer_force),
+                "{degrees}"
+            );
+            assert!(same(a.fall_distance, b.fall_distance), "{degrees}");
+            let (x, y) = (a.climber_hit_wall.unwrap(), b.climber_hit_wall.unwrap());
+            assert!(
+                x.t == y.t && same(x.speed, y.speed),
+                "{degrees}: {x:?} {y:?}"
+            );
+            assert!(b.climber_swings);
+        }
+        // A belayer dragged into a slab, as in the test of the plane.
+        let tilt = -15.0_f64.to_radians();
+        let slab = LeadFall {
+            belay: Point::new(2.5, 1.0),
+            belayer_mass: Some(50.0),
+            climber_mass: 90.0,
+            draws: (0..6)
+                .map(|i| {
+                    let y = 3.0 + 2.0 * i as f64;
+                    Point::new(y * tilt.tan(), y)
+                })
+                .collect(),
+            wall_overhang: Some(tilt),
+            ..LeadFall::example()
+        };
+        let rock = LeadFall {
+            wall_overhang: None,
+            wall_profile: outline(&[(0.0, 0.0), (20.0 * tilt.tan(), 20.0)]),
+            ..slab.clone()
+        };
+        let (a, b) = (run(&slab, 3.0), run(&rock, 3.0));
+        assert!(same(
+            a.belayer_hit_wall.unwrap(),
+            b.belayer_hit_wall.unwrap()
+        ));
+        assert!(same(a.belayer_lift, b.belayer_lift) && same(a.belayer_dragged, b.belayer_dragged));
+        assert!(same(a.peak_climber_force, b.peak_climber_force));
+    }
+
+    #[test]
+    fn a_belayer_lifted_under_a_roof_meets_it_above_them() {
+        // A roof 2.2 m up over the belayer, and the first quickdraw above
+        // its lip: the rope lifts them up into it.
+        let roof = LeadFall {
+            climber_mass: 95.0,
+            belay: Point::new(0.9, 1.0),
+            belayer_mass: Some(50.0),
+            draws: outline(&[(1.2, 3.5), (1.2, 5.5), (1.2, 7.5), (1.2, 9.5)]),
+            wall_profile: outline(&[(0.0, 0.0), (0.0, 2.2), (1.2, 2.2), (1.2, 20.0)]),
+            ..LeadFall::example()
+        };
+        let open = LeadFall {
+            wall_profile: Vec::new(),
+            ..roof.clone()
+        };
+        let (under, free) = (run(&roof, 3.0), run(&open, 3.0));
+        // The harness stops a standoff under the roof...
+        let highest = |o: &Outcome| o.samples.iter().map(|s| s.belayer_up).fold(0.0, f64::max);
+        assert!(
+            (highest(&under) - (2.2 - WALL_STANDOFF - 1.0)).abs() < 1e-3,
+            "{}",
+            highest(&under)
+        );
+        assert!(highest(&free) > 1.5);
+        // ...and how fast it went up into it is recorded.
+        assert!(under.belayer_hit_wall.is_some_and(|speed| speed > 2.0));
+        assert!(free.belayer_hit_wall.is_none());
+    }
+
+    #[test]
+    fn a_belayer_dragged_in_meets_the_rock_at_harness_height() {
+        // The foot of the wall leans out to 0.6 m at 1.2 m up: the rock at
+        // the belayer's harness is half a metre out from the foot.
+        let leaning = LeadFall {
+            climber_mass: 90.0,
+            belay: Point::new(3.0, 1.0),
+            belayer_mass: Some(50.0),
+            draws: outline(&[(0.6, 2.0), (0.6, 4.0), (0.6, 6.0), (0.6, 8.0), (0.6, 10.0)]),
+            wall_profile: outline(&[(0.0, 0.0), (0.6, 1.2), (0.6, 20.0)]),
+            ..LeadFall::example()
+        };
+        let open = LeadFall {
+            wall_profile: Vec::new(),
+            ..leaning.clone()
+        };
+        let face = Face::new(&[[0.0, 0.0], [0.6, 1.2], [0.6, 20.0]]).unwrap();
+        let (walled, free) = (run(&leaning, 3.0), run(&open, 3.0));
+        for s in &walled.samples {
+            if let Some(near) = face.nearest([3.0 - s.belayer_along, 1.0 + s.belayer_up]) {
+                assert!(near.gap >= near.clearance(WALL_STANDOFF) - 1e-9, "{s:?}");
+            }
+        }
+        assert!(walled.belayer_hit_wall.is_some_and(|speed| speed > 1.0));
+        assert!(walled.belayer_dragged < free.belayer_dragged - 0.2);
+    }
+
+    /// Up 8 m, a 2 m roof, then up to 20 m; quickdraws below it, on it and
+    /// above it, and a climber who swings.
+    fn under_a_roof() -> LeadFall {
+        LeadFall {
+            climber_mass: 75.0,
+            belay: Point::new(1.5, 1.0),
+            belayer_mass: Some(85.0),
+            draws: outline(&[
+                (0.0, 3.0),
+                (0.0, 5.0),
+                (0.0, 7.0),
+                (1.0, 8.0),
+                (2.0, 9.5),
+                (2.0, 11.5),
+            ]),
+            wall_profile: outline(&[(0.0, 0.0), (0.0, 8.0), (2.0, 8.0), (2.0, 20.0)]),
+            climber_body: Some(Body::person()),
+            belayer_body: Some(Body::person()),
+            climber_swing: Some(Swing {
+                standoff: CLIMBER_STANDOFF,
+                push_off: 0.5,
+            }),
+            ..LeadFall::example()
+        }
+    }
+
+    #[test]
+    fn a_swinging_climber_keeps_clear_of_every_section_and_corner() {
+        let fall = under_a_roof().with_catch(Catch::Hard);
+        // They start the standoff out from the face above the roof.
+        let start = survey(&fall).unwrap().climber_start_out.unwrap();
+        assert!(same(start, 2.0 + CLIMBER_STANDOFF), "{start}");
+        let o = run(&fall, 4.0);
+        assert!(o.climber_swings);
+        let face = Face::new(&[[0.0, 0.0], [0.0, 8.0], [2.0, 8.0], [2.0, 20.0]]).unwrap();
+        for s in &o.samples {
+            if let Some(near) = face.nearest([s.climber_out, s.climber_height]) {
+                assert!(near.gap >= near.clearance(CLIMBER_STANDOFF) - 1e-9, "{s:?}");
+            }
+        }
+        assert!(o
+            .climber_hit_wall
+            .is_some_and(|hit| hit.t > 0.0 && hit.speed > 1.0));
+        // A soft catch keeps them off it.
+        assert!(run(&under_a_roof().with_catch(Catch::Soft), 4.0)
+            .climber_hit_wall
+            .is_none());
+    }
+
+    #[test]
+    fn on_a_slab_at_their_height_the_climber_falls_plumb() {
+        // Vertical to 6 m, then a slab leaning back 20 degrees.
+        let lean = 20.0_f64.to_radians().tan();
+        let slab = LeadFall {
+            draws: (0..6)
+                .map(|i| {
+                    let y = 3.0 + 2.0 * i as f64;
+                    Point::new(-(y - 6.0).max(0.0) * lean, y)
+                })
+                .collect(),
+            wall_profile: outline(&[(0.0, 0.0), (0.0, 6.0), (-14.0 * lean, 20.0)]),
+            climber_swing: Some(Swing {
+                standoff: CLIMBER_STANDOFF,
+                push_off: 0.5,
+            }),
+            ..LeadFall::example()
+        };
+        let plumb = LeadFall {
+            climber_swing: None,
+            ..slab.clone()
+        };
+        let (a, b) = (run(&slab, 2.0), run(&plumb, 2.0));
+        assert!(!a.climber_swings && a.climber_hit_wall.is_none());
+        assert!(survey(&slab).unwrap().climber_start_out.is_none());
+        assert_eq!(a.peak_climber_force, b.peak_climber_force);
+    }
+
+    #[test]
+    fn a_ledge_under_the_climber_is_ground() {
+        // Up 5 m, a ledge 1.5 m deep, then up; the route starts above it.
+        let ledge = |slack: f64, swing: bool| LeadFall {
+            climber_mass: 75.0,
+            belay: Point::new(1.5, 1.0),
+            belayer_mass: Some(85.0),
+            draws: outline(&[
+                (0.0, 3.0),
+                (-1.5, 6.5),
+                (-1.5, 8.5),
+                (-1.5, 10.5),
+                (-1.5, 12.5),
+            ]),
+            wall_profile: outline(&[(0.0, 0.0), (0.0, 5.0), (-1.5, 5.0), (-1.5, 20.0)]),
+            climber_body: Some(Body::person()),
+            belayer_body: Some(Body::person()),
+            climber_swing: swing.then_some(Swing {
+                standoff: CLIMBER_STANDOFF,
+                push_off: 0.5,
+            }),
+            slack,
+            ..LeadFall::example()
+        };
+        for swing in [true, false] {
+            // Caught above it.
+            let o = run(&ledge(0.5, swing), 3.0);
+            assert!(o.ground_hit.is_none() && o.lowest_height > 6.5);
+            // Caught too late: the harness comes within a metre of it.
+            let o = run(&ledge(3.0, swing), 3.0);
+            let hit = o.ground_hit.unwrap();
+            assert_eq!(o.ledge_hit, Some(5.0), "{swing}");
+            assert!(hit.t > 0.0 && hit.speed > 8.0, "{hit:?}");
+            assert!(same(o.lowest_height, 6.0));
+            // Not caught at all before it: the landing is in free fall.
+            let o = run(&ledge(6.0, swing), 3.0);
+            assert_eq!(o.ledge_hit, Some(5.0));
+            assert!(o.ground_hit.unwrap().t < 0.0 && same(o.lowest_height, 6.0));
+            assert_eq!(o.samples.len(), 1);
+        }
+        // The same fall with the rock as a plain wall reaches lower.
+        let plain = LeadFall {
+            wall_profile: outline(&[(0.0, 0.0), (0.0, 20.0)]),
+            ..ledge(3.0, false)
+        };
+        assert!(run(&plain, 3.0).lowest_height < 5.5);
+    }
+
+    #[test]
+    fn a_sliding_belayer_is_followed_until_they_stop() {
+        // A belayer 20 m out on a 25 m route is still sliding when 2.5 s
+        // are over.
+        let far = |follow: bool| LeadFall {
+            belay: Point::new(20.0, 1.0),
+            draws: (0..10)
+                .map(|i| Point::new(0.0, 3.0 + 2.5 * i as f64))
+                .collect(),
+            climber_body: Some(Body::person()),
+            belayer_body: Some(Body::person()),
+            follow_slide: follow,
+            ..LeadFall::example()
+        };
+        let (cut, followed) = (
+            simulate(&far(false), DT, 2.5, 100).unwrap(),
+            simulate(&far(true), DT, 2.5, 100).unwrap(),
+        );
+        assert!(!cut.followed_slide && same(cut.simulated_time, 2.5));
+        assert!(followed.followed_slide);
+        assert!(followed.simulated_time > 4.0 && followed.simulated_time < MAX_FOLLOW_TIME);
+        // They slid all the way in, and the climber came down that much more.
+        assert!(followed.belayer_dragged > 19.0 && cut.belayer_dragged < 10.0);
+        assert!(followed.fall_distance > cut.fall_distance + 8.0);
+        // The samples keep their spacing, and the first 2.5 s are the same.
+        for pair in followed.samples.windows(2) {
+            assert!((pair[1].t - pair[0].t - 0.01).abs() < 1e-9);
+        }
+        assert_eq!(followed.samples[..cut.samples.len()], cut.samples[..]);
+        // A belayer who has stopped by then is not followed.
+        let near = |follow: bool| LeadFall {
+            belay: Point::new(2.0, 1.0),
+            ..far(follow)
+        };
+        let (a, b) = (
+            simulate(&near(false), DT, 2.5, 100).unwrap(),
+            simulate(&near(true), DT, 2.5, 100).unwrap(),
+        );
+        assert!(!b.followed_slide && a.samples == b.samples);
+    }
+
+    #[test]
+    fn outlines_that_cannot_be_simulated_are_refused() {
+        let message = |fall: LeadFall| simulate(&fall, DT, 1.0, 10).unwrap_err().to_string();
+        let both = LeadFall {
+            wall_overhang: Some(0.1),
+            wall_profile: outline(&[(0.0, 0.0), (0.0, 20.0)]),
+            ..LeadFall::example()
+        };
+        assert!(message(both).contains("both"));
+        let short = LeadFall {
+            wall_profile: outline(&[(0.0, 0.0), (0.0, 6.0)]),
+            ..LeadFall::example()
+        };
+        assert!(message(short).contains("10 to 100 m"));
+        let crossing = LeadFall {
+            wall_profile: outline(&[
+                (0.0, 0.0),
+                (0.0, 5.0),
+                (2.0, 5.0),
+                (-1.0, 2.0),
+                (-1.0, 20.0),
+            ]),
+            ..LeadFall::example()
+        };
+        assert!(message(crossing).contains("cross"));
+    }
+
+    #[test]
+    fn a_rescue_run_stops_at_the_rock_behind_the_belayer() {
+        // On a 30 degree overhang the first quickdraw is farther out than a
+        // belayer 1 m out, so running back from it is running into the rock.
+        // They used to be put inside it, pushed out, and the rope could not
+        // be solved for the rest of the fall: about no pull at all.
+        let tilt = 30.0_f64.to_radians();
+        let fall = LeadFall {
+            climber_mass: 50.0,
+            belayer_mass: Some(120.0),
+            belay: Point::new(1.0, 1.0),
+            draws: (0..10)
+                .map(|i| {
+                    let d = 2.3 + 2.0 * i as f64;
+                    Point::new(d * tilt.sin(), d * tilt.cos())
+                })
+                .collect(),
+            wall_overhang: Some(tilt),
+            climber_body: Some(Body::person()),
+            belayer_body: Some(Body::person()),
+            climber_swing: Some(Swing {
+                standoff: 0.34,
+                push_off: 0.5,
+            }),
+            ..LeadFall::example()
+        }
+        .with_rescue(DEFAULT_REACTION, 0.0);
+        // They get as far as the rock lets them, and stand there.
+        let room = 1.0 - tilt.tan() - WALL_STANDOFF;
+        assert!(
+            same(fall.belayer_head_start, room),
+            "{}",
+            fall.belayer_head_start
+        );
+        assert!(fall.belayer_start_speed == 0.0);
+        let o = run(&fall, 2.5);
+        assert!(o.peak_climber_force > 1500.0, "{}", o.peak_climber_force);
+        // The same with an outline of the rock.
+        let outlined = LeadFall {
+            wall_overhang: None,
+            wall_profile: outline(&[(0.0, 0.0), (30.0 * tilt.tan(), 30.0)]),
+            ..fall.clone()
+        };
+        let o = run(&outlined.with_rescue(DEFAULT_REACTION, 0.0), 2.5);
+        assert!(o.peak_climber_force > 1500.0, "{}", o.peak_climber_force);
     }
 }

@@ -86,6 +86,8 @@ fn main() {
             wall_overhang: None,
             climber_body: None,
             belayer_body: None,
+            wall_profile: Vec::new(),
+            follow_slide: false,
             climber_swing: None,
         };
         let Ok(o) = simulate(&fall, dt, duration, 100) else {
