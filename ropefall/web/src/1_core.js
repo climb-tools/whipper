@@ -11,7 +11,7 @@ const norm = (v) => { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v
 const mixp = (a, b, u) => [lerp(a[0], b[0], u), lerp(a[1], b[1], u)];
 const f1 = (v) => (Math.round(v * 10) / 10).toFixed(1).replace('-', '−');
 const f2 = (v) => (Math.round(v * 100) / 100).toFixed(2).replace('-', '−');
-const r1 = (v) => Math.round(v * 10) / 10;
+const fl = (v) => (Math.abs(v * 10 - Math.round(v * 10)) < 1e-6 ? f1(v) : f2(v)); // a length: one decimal when that says all of it
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -87,7 +87,7 @@ const secs = (v) => (v > 0 ? '+' : '') + f2(v) + ' s';
 /* Every setting of a set but its catches, in the order they are listed. g: the group it is in. opts: a choice of a few, or
    num: a number on a slider. name: how a value reads in a set's name. only: the one catch it matters to. */
 const FIELDS = [
-  { k: 'jumpHeight', g: 'catch', only: 'soft', label: 'Soft catch: jump height', sub: 'Jump height', num: { min: 0.1, max: 0.8, step: 0.05 }, fmt: (v) => f2(v) + ' m', name: (v) => f2(v) + ' m jump' },
+  { k: 'jumpHeight', g: 'catch', only: 'soft', label: 'Soft catch: jump height', sub: 'Jump height', num: { min: 0.1, max: 0.8, step: 0.05 }, fmt: (v) => fl(v) + ' m', name: (v) => fl(v) + ' m jump' },
   { k: 'jumpDelay', g: 'catch', only: 'soft', label: 'Soft catch: timing', sub: 'Timing', num: { min: -0.15, max: 0.3, step: 0.05 }, fmt: secs, name: (v) => 'jump at ' + secs(v), help: '0 s is just as the rope comes tight; minus is early, plus late.' },
   { k: 'reaction', g: 'catch', only: 'rescue', label: 'Rescue catch: reaction', sub: 'Reaction', num: { min: 0.1, max: 1, step: 0.05 }, fmt: (v) => f2(v) + ' s', name: (v) => 'reacts in ' + f2(v) + ' s', help: 'How long after the climber comes off the belayer drops.' },
   { k: 'ledge', g: 'catch', only: 'rescue', label: 'Rescue catch: drop', sub: 'Drop', num: { min: 0, max: 5, step: 0.5 }, fmt: (v) => (v > 0 ? f1(v) + ' m' : 'none'), name: (v) => (v > 0 ? f1(v) + ' m drop' : 'no drop'), help: 'How far below their stance the belayer can fall.' },
@@ -118,7 +118,7 @@ const S = {
   sets: [newSet()], cur: 0, // the settings sets, and which of them is on the wall
   focus: null, // the selected fall
   group: 'set', look: 'cards', // what the results are grouped by ('set', 'catch' or a setting's key), and how they are drawn ('cards', 'bars' or 'table')
-  s: -0.4, playing: false, speed: 1, hasRun: false, shown: false, // shown: the fall has played to its end, so the results say what they hold // speed: 1 is real time, down to a tenth of it
+  s: -0.4, playing: false, speed: 1, shown: false, // shown: the fall has played to its end, so the results say what they hold // speed: 1 is real time, down to a tenth of it
 };
 const curSet = () => S.sets[S.cur];
 /* Has anything been changed from the example? Only decides whether "Reset" is offered. */
@@ -176,7 +176,7 @@ function modelRun(set, kind) {
   if (r.error) return { error: r.error };
   // the model counts every point the rope bends at; here the quickdraws and the places on the rock are told apart again
   const drawPeaks = D.qIdx.map((i) => r.drawPeaks[i]), rockPeaks = D.rocks.map((k) => r.drawPeaks[k.idx]);
-  // The two ways a fall goes wrong. The model ends a fall on the ground, so a series can be short.
+  // What can go wrong in a fall, each a warning when it does. The model ends a fall on the ground, so a series can be short.
   let ground = null, hitDraw = null, ranIn = null, hitWall = null, swung = null;
   // the climber swinging back into the wall: a result on every fall, and a warning when it is hard
   if (r.wallHit && r.wallHit.speed >= 0.3) {
@@ -187,7 +187,7 @@ function modelRun(set, kind) {
   if (r.groundHit) { // the ground, or a ledge of the wall, which counts as ground
     const before = r.groundHit.t < 0, v = r.groundHit.speed, ledge = r.ledge;
     ground = { level: 'red', before, t_s: r.groundHit.t, speed_m_s: v, like_m: v * v / (2 * G), ledge_m: ledge,
-      text: 'the climber ' + (ledge != null ? 'lands on a ledge ' + f1(ledge) + ' m up' : 'hits the ground') + ' at ' + kmh(v) + ' km/h, ' + (before ? 'before the rope comes tight' : f2(r.groundHit.t) + ' s after the rope comes tight') +
+      text: 'the climber ' + (ledge != null ? 'lands on a ledge ' + f1(ledge) + ' m up' : 'hits the ground') + ' at ' + kmh(v) + ' km/h, ' + (before ? 'before the rope comes tight' : f1(r.groundHit.t) + ' s after the rope comes tight') +
         '. That is ' + (before ? 'a ' : 'as hard as a ') + f1(v * v / (2 * G)) + ' m fall with no rope. The numbers stop at the ' + (ledge != null ? 'ledge' : 'ground') };
   }
   if (r.belayerHitSpeed != null) {
@@ -224,7 +224,7 @@ function modelRun(set, kind) {
       belayer_travel_m: r.belayerTravel, belayer_lift_m: r.belayerLift, belayer_dragged_m: r.belayerDragged, belayer_travel_min_m: Math.min(...r.belayerAlong), belayer_drop_start_m: -Math.min(0, r.belayerUp[0]), belayer_drop_m: -Math.min(0, ...r.belayerUp),
       ledge_m: kind === 'rescue' ? set.ledge : 0,
       climber_swings: r.swings, climber_wall_hit: ground ? null : swung, climber_wall_km_h: swung && !ground ? swung.speed_m_s * 3.6 : 0, push_off_m_s: set.push,
-      device_slip_m: r.deviceSlip, rope_out_m: r.ropeOut, ground_hit: ground, belayer_hit: hitDraw, belayer_hit_wall: hitWall, belayer_ran_in: ranIn, alerts, warning_level, warnings, notes: [],
+      device_slip_m: r.deviceSlip, rope_out_m: r.ropeOut, ground_hit: ground, belayer_hit: hitDraw, belayer_hit_wall: hitWall, belayer_ran_in: ranIn, alerts, warning_level, warnings,
     },
     series: { dt_s: r.dt, climber_height_m: two(r.height), belayer_along_m: two(r.belayerAlong), belayer_up_m: two(r.belayerUp), climber_force_kN: two(r.climberForce),
       belayer_force_kN: two(r.belayerForce), top_draw_load_kN: two(r.topDrawLoad), device_slip_m: two(r.slipSeries), climber_out_m: two(r.climberOut),
@@ -239,7 +239,8 @@ function modelRun(set, kind) {
    Results are kept per wall, set and catch, so a change only runs what is new. */
 let RUNS = [], ALL = [], pumpT = 0, lastPaint = 0;
 const MEMO = new Map();
-const STAT = { t0: 0, busy: false, first_ms: 0, all_ms: 0, falls: 0 }; // how long the last falls took, for measuring; nothing on the page reads it
+// STAT and window.ropefall are there for the test (web/uitest.mjs) only: nothing on the page reads them
+const STAT = { t0: 0, busy: false, first_ms: 0, all_ms: 0, falls: 0 }; // how long the last falls took, for measuring
 window.ropefall = { stat: STAT, state: () => S, all: () => ALL, derived: () => derive(S.geo), cam: () => cam, falls: () => ALL.map((r) => ({ id: r.id, name: r.full, set: r.si, catch: r.kind, pending: r.pending, error: r.error })) };
 /* what only one catch uses does not count for the others, so moving the soft catch's jump leaves the other falls as they are */
 const fallKey = (set, kind) => FIELDS.filter((f) => !f.only || f.only === kind).map((f) => set[f.k]).join('|') + '|' + kind;

@@ -46,6 +46,86 @@ branch itself is in the repository). Its page is copied to
 the real one (excluded in `.git/info/exclude`; delete it when the branch is
 merged or dropped).
 
+**RESTART HERE (written before a context compaction, 17 December 2026, about
+16:30, session on Opus 5.5).** State of every thread:
+
+1. **Bug fixes and dead code of the review: done on `main`, UNCOMMITTED**, page
+   rebuilt and served; full UI test 333 ok. The user said earlier "after I
+   reviewed these fixes we can commit": wait for their word, then commit (the
+   `HANDOVER.md` changes go in too).
+2. **Speed (`page-speed` branch, worktree
+   `/home/agent/worktrees/fall-simulator-speed`): an Opus subagent was still
+   working** (no commit when last looked). When it reports: check numbers are
+   identical, merge into `main` after item 1 is committed (expect a small
+   conflict in `renderStatic`: the bug fixes removed `class="wallface"`).
+3. **Friction (`rock-contact-friction`, worktree
+   `/home/agent/worktrees/fall-simulator-friction`): finished.** Commits
+   `5a6da1f`, `70338f0`, `ae34373`, `8607ffd`; page at
+   `web/whipper-friction.html` (served, excluded from git). Model: corners
+   rounded to ≥ 5 cm, contact length → r_eff (capped 1 m), coefficient × (r_eff /
+   5 cm)^0.22 (≤ ×1.93), one bend per contact; `node web/friction-study.js`.
+   Questions with the user: is 29 % held at a sharp 69° lip too little; keep the
+   1 m cap; may it be merged (after 1 and 2; rebase onto main with
+   `git rebase --onto main 92292c5 rock-contact-friction`). Its UI test had 5
+   failures that today's page built from the same base also had (fixed on main
+   by `cf44877`): confirm they vanish after the rebase.
+4. **Fuzzing of the friction branch: an Opus subagent was still running** (it
+   may commit one file, a fuzzer such as `web/fuzz.js`, on that branch). The
+   user then wants **a physics and mathematics expert to review the engine,
+   AFTER the fuzzing** (Opus subagent, review only; give it the fuzz findings,
+   not my conclusions; lens: rope law and its integration, chain solver,
+   friction at quickdraws and rock, swing, belayer, wall contact, energy,
+   convergence).
+5. **NEW BUG the user found, reproduced, not fixed: "the rope snaps into the
+   corner of a wall when I move the QD below or above the corner back and
+   forth. the rope should not do that it should go from QD to QD except there
+   is rock in the way".** Reproduced on `main` with `shape=roof` (roof at
+   16 m, lip at (6.29, 16), quickdraw 9 moved from 18.3 to 18.85 m along the
+   wall): with the bolt between 18.35 and 18.80 m (the last 0.2 m of the roof
+   and the first 0.25 m of the headwall) the CARABINER swings to (5.9–6.1,
+   16.17–16.38), i.e. INSIDE the rock (above the roof / behind the headwall),
+   and no contact is found; at 18.85 the carabiner jumps back out to (6.29,
+   16.03) and the rope suddenly lies on the lip. Cause: the quickdraw swings to
+   the bisector of its two ropes (`Route::settle` in the engine) with nothing
+   stopping it at the rock, and `measure()`'s contact iteration starts from that
+   swung position, so the line between carabiners no longer meets the lip.
+   Fix to plan: a carabiner may not swing into the rock (stop it at the rock, or
+   take the contact search from where the loaded rope would lie with the
+   carabiner held out of the rock); then contacts change smoothly. Probe
+   scripts: `/tmp/claude-1000/s/106237115383/scratchpad/snap/probe.js`,
+   `probe2.js` (load main's or the branch's page code in node via `pagecore.js`;
+   the scratchpad may be gone). Same search code on the friction branch: fix it
+   there or after the merge, not twice.
+   **The user approved the fix** ("yes build the carabiner fix on the friction
+   branch"). An Opus subagent is building it on branch `carabiner-rock` (from
+   `rock-contact-friction` at `8607ffd`; worktree
+   `/home/agent/worktrees/fall-simulator-carabiner`; page to
+   `web/whipper-carabiner.html`, excluded). It was kept apart from the friction
+   worktree because the fuzzer runs there: when the fix is done, merge
+   `carabiner-rock` into `rock-contact-friction`.
+
+**Jobs that were running when the session's model changed (17 December, about
+15:30; the user switched from Fable to Opus 5.5).** Three Opus subagents, each
+briefed in full; if the session restarts and they are gone, check their output
+and finish what is missing:
+1. Friction on `rock-contact-friction` (worktree
+   `/home/agent/worktrees/fall-simulator-friction`): commits `5a6da1f` (engine
+   reports each piece's rope at taut, peak and end, read only), `70338f0` (a lip
+   the rope wraps from below is found now), `ae34373` (rope on rock holds more
+   where it lies over more rock). Still owed: its study script, the full UI test,
+   `web/whipper-friction.html` copied into the main checkout, and its report.
+2. The review's bugs A1–A9, dead code, texts and test hygiene, in the main
+   checkout, uncommitted (see "Frontend review" below for the list). Not to be
+   committed before the full UI test passes and the user has looked.
+3. Speed on `page-speed` (worktree `/home/agent/worktrees/fall-simulator-speed`):
+   Simulate answers within a frame, nothing solved during playback, a cheap
+   shimmer, drags that do not rewrite unchanged scenery or the whole quickdraw
+   table. Results must be identical to before.
+Merge order planned: bug fixes on main first, then `page-speed`, then the
+friction branch (rebased onto main, see above), then the slop clean-up of the
+review (it touches the same files). Wall height stays as it is (the user: "todays
+approach is okay").
+
 **What comes next, in the order the user set.**
 
 1. **Friction where the rope lies on rock, on a branch of its own.** The user:
@@ -1377,6 +1457,102 @@ friction could take it, and what a bulge between two quickdraws does.
 - Not read: the charts of Petzl's rope-drag tech tip (media.petzl.com, waiting
   for approval on the host), the only place its numbers are.
 - `examples/rope_fit.rs` had a clippy failure; fixed, output unchanged.
+
+## Frontend review (17 December 2026): found, nothing fixed yet
+
+The user: "have 3 frontend experts review the code to find bad code, slow code,
+slop, dead code". Three Opus reviewers read `web/src` at commit `cf44877`, each
+with one lens; they changed nothing. Line numbers are of that commit. What to
+fix is the user's call; this is the list.
+
+**Bugs (reproduced in the browser unless marked).**
+1. `3_interact.js:123`: a kink grabbed by pressing the wall's edge next to it
+   jumps far away. `{ clientX: 0, clientY: 0, ...w._e }` spreads a PointerEvent,
+   which copies nothing, so the drag starts from screen point 0,0. Pass `w._e`.
+2. `6_player.js:17` `reveal()` → `refreshAll()` redraws the dock, which replaces
+   the time line while it holds the pointer: dragging it to the end the first
+   time kills the drag. Refresh the results only.
+3. `3_interact.js:270` with `drawNudge` (`0_wall.js`): after an arrow key makes
+   a quickdraw hop over its neighbour, focus goes to the old index, which is now
+   the neighbour. Focus the same quickdraw id.
+4. `6_player.js:76`: `/len=/` is not anchored and also matches `drawlen=`, so
+   `#drawlen=0.75` gives quickdraw 1 its own length. Anchor every option like
+   `num()` does, or parse the hash once.
+5. `5_results.js:114,259`: result cards (`role=button`) and side-by-side rows
+   cannot be selected by keyboard; only `[data-warn]` has an Enter/Space
+   handler (`4_ui.js:336`). The warning mark is also a button inside a button.
+6. `0_wall.js:120,362` (the effect reproduced; whether it is wanted is the
+   user's to say): Wall height scales only heights, so every angle changes
+   (10° becomes 3° at 100 m).
+7. By reading: `6_player.js:115` `.then(boot, onErr)` does not catch an error
+   inside `boot` (blank page); `4_ui.js:26` Undo goes after 3.5 s instead of 5
+   with reduced motion; the wall-hit time is written with one decimal and the
+   ground-hit time with two (`1_core.js:185,190`); `5_results.js:260` writes an
+   ASCII minus; the time line and the picture's handles are sliders without
+   `aria-valuenow`; rendering writes `D.cl` and `D.bigBox` into the memoised
+   `derive()` result.
+
+**Speed (measured in headless Chromium without a GPU; "4×" is the CPU
+throttled four times).** Drags are fine at 1× (4–7 ms a move).
+1. `1_core.js:269` `RUNS.forEach(solve)` blocks the press on Simulate: 78 ms on
+   the example, 170 ms with 6 sets × 4 catches (700 ms at 4×), 363 ms on 100 m
+   with 4 catches (1.5 s at 4×). The free fall needs no results.
+2. `1_core.js:280` `pump()` solves the other sets' falls between the frames of
+   the fall being played (one solve is 30–150 ms): about 6 frames a second at
+   4× with 6 × 4, 15 dropped frames at 1×. It also rebuilds the hidden results
+   every 140 ms (`:285`). Proposed: no solving while playing, or the model in a
+   Web Worker (fixes 1 and 2 together).
+3. `app.css:329` the waiting shimmer animates `background-position` on about
+   145 elements: about 40 % of playback's main-thread time.
+4. `4_ui.js:154` `renderMeasOnly` replaces the whole quickdraw table on every
+   move (10 ms on 100 m at 4×); `2_scene.js:165,250` rebuild the static scenery
+   on every move although it is unchanged (up to 8 ms in Front, 870 elements).
+   The Front quickdraw drag on 100 m is at 40 ms a move at 4×.
+5. `measure()` asks the model for a survey on almost every move (2 per call
+   with rope on rock; 2.5–4 ms each at 4×). `rf_follow(1)` makes the rescue
+   catch 1.5–3 times slower than the others (an engine question).
+6. Small: layout reads after writes in `2_scene.js:16,137`; `resize` and the
+   ResizeObserver both call `refreshAll`; `100dvh` re-lays the page when a
+   phone's address bar hides; `backdrop-filter` on the bar.
+Fine as measured: start-up (45 ms), memory (`MEMO` capped), `wouldAct`,
+`tw()`, the charts, the downloads.
+
+**Dead code (each checked by search).** The `tab` → results branch and
+`S.hasRun`; `IC.info`, `IC.plug`; `r1`; `notes: []` in the summary; `prov` in
+the group labels; `hideRings`, `pill`'s `o.op`, `fallBar`'s `on`, `tx` in the
+figure; `watchLive(D0)`'s parameter; classes `stage.zoomed`, `stage.zoomon`,
+`wallface`; stale comments (`4_ui.js:1,14,348`, `1_core.js:179,346`,
+`3_interact.js:175`, `app.css:596`). About 45 lines of CSS match nothing
+(`.sr`, `.fbody .in`, `.sec`, `.tag`, `.two`, `details.adv`, `.notice .acts`,
+`.warns`/`.warn`, `.d.z`, `.th.grab`, `.btnp`, `.hd.pop`, `.pill .w`,
+`.btn.quick .w`, `.tools.right`, `.notice.bad`, `.trow`, `.over .acts`,
+`.pan + .pan`, five unused custom properties). `window.ropefall` and `STAT` are
+used only by the test: keep, and say so.
+
+**Slop and consistency.** `0_wall.js` says "Nothing here is drawn" but reads
+the camera (`cam.k`), `reach()` and `rig()`; the belayer's figure is defined
+twice (`standRig` in `0_wall.js`, `belayerRig` in `2_scene.js`), so the
+clearance check and the drawing can drift; rounding is written about ten
+times; "where is the face at height y" four ways; the climber's limits (0.4,
+0.35) twice; Side and Front backgrounds copied; `kindWord` (0.5°) and `kindOf`
+(2.5°) disagree on what is vertical; two functions named `stepper`; the action
+dispatcher is 30 `else if` arms; skip-if-unchanged rendering is done four
+ways; `S.geo` and `W` are two names for one object; the hash is parsed three
+ways; two ARIA patterns for segmented controls; colours written literally 87
+times in JS beside the custom properties; late CSS blocks override earlier
+ones and there are three separate 640 px media blocks; 54 lines of JS are
+over 300 characters.
+
+**Texts.** Metres to two decimals in several places ("0.30 m jump", "twice
+the 1.50 m", the footer); the CSV exports the ids `braced`, `locks`, `rigid`
+where the page says Static catch, Assisted braking, Rigid weights; amber is
+"Note:" in one aria-label and a warning elsewhere; `body.html:90` and `:85`
+describe fewer settings than there are; `body.html:8` ships
+`aria-expanded="true"` while the row opens closed.
+
+**Test.** Checks that cannot fail (`uitest.mjs:100,240,268,324,326,427`);
+about 20 fixed sleeps after navigation; thresholds and timings copied as
+literals; `sweep.js` copies `BASE`/`BODY`/`EXPONENT`.
 
 ## Suggested next steps
 

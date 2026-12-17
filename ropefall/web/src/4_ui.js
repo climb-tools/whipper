@@ -1,4 +1,3 @@
-/* the small print in one line; the whole of it is the tooltip and is written out under the fold on the results */
 function resetAll() {
   resetGeo(); fixGeo(S.geo); cam.view = null; cam.recenter = true;
   UID = 0; S.sets = [newSet()]; S.cur = 0; S.focus = null; S.facet = null; removing = false; undoSteps = [];
@@ -11,7 +10,7 @@ function resetAll() {
    reads Done. Escape, Done or one set left ends it. Every removal, there or by "Remove set C" in the panel or by Delete
    on a set, brings an Undo chip into the row right after Copy (before Done while removing): one press, or Ctrl+Z, brings
    back every set removed since it appeared, where they were and with everything they held. It fades away by itself
-   8 s after the last removal or after Done, waits while the pointer or the keyboard is on it, and goes at once when a
+   5 s after the last removal or after Done, waits while the pointer or the keyboard is on it, and goes at once when a
    set is copied or a setting changed. */
 let removing = false, undoSteps = []; // undoSteps: per removal, the sets taken out and where they stood, and what was shown before
 let undoT = 0;
@@ -23,8 +22,9 @@ function undoFade() { // the chip fades, then the row closes up behind it; never
   const b = $('#fbar .sundo');
   if (!undoSteps.length) return;
   if (undoHeld(b)) { undoT = setTimeout(undoFade, 1500); return; }
-  if (!b || reduced) { endUndo(); return; }
-  b.classList.add('going'); undoT = setTimeout(() => { if (undoHeld(b)) { b.classList.remove('going'); undoLater(); } else endUndo(); }, UNDO_FADE);
+  if (!b) { endUndo(); return; }
+  if (!reduced) b.classList.add('going'); // with reduced motion it stands still and goes at the same time
+  undoT = setTimeout(() => { if (undoHeld(b)) { b.classList.remove('going'); undoLater(); } else endUndo(); }, UNDO_FADE);
 }
 function endUndo() { clearTimeout(undoT); if (!undoSteps.length) return; undoSteps = []; renderBar(); }
 function dropSets(idx) {
@@ -61,7 +61,7 @@ function focusChip(i) { const c = $(`#fbar .sset[data-v="${i}"]`); if (c) c.focu
 function measHTML(D) {
   const hit = D.tightY <= HARNESS_M;
   return `<div class="m"><div class="v">${f1(D.ropeOut)}<small>m</small></div><div class="l">Rope paid out</div><div class="f">belayer to climber, with slack</div></div>
-  <div class="m"><div class="v">${f1(D.freeFall)}<small>m</small></div><div class="l">Free fall</div><div class="f">twice the ${f2((D.freeFall - D.slack) / 2)} m above the last carabiner, plus ${f1(D.slack)} m slack</div></div>
+  <div class="m"><div class="v">${f1(D.freeFall)}<small>m</small></div><div class="l">Free fall</div><div class="f">twice the ${fl((D.freeFall - D.slack) / 2)} m above the last carabiner, plus ${f1(D.slack)} m slack</div></div>
   <div class="m"><div class="v">${f2(D.ff)}</div><div class="l">Fall factor</div><div class="f">free fall ÷ rope paid out</div></div>
   <div class="m${hit ? ' bad' : ''}"><div class="v">${f1(Math.max(0, D.tightY - HARNESS_M))}<small>m</small></div><div class="l">${hit ? 'Hits the ground' : 'Left to the ground'}</div><div class="f">${hit ? 'the climber lands before the rope comes tight' : 'when the rope comes tight'}</div></div>`;
 }
@@ -207,10 +207,8 @@ function renderScene() {
   if (!cam.frozen) layout(D); else if (cam.grow) growLayout(D);
   D.cl = climberLabel(D);
   if (D.front) renderStaticFront(D); else renderStatic(D);
-  if (stageEl.dataset.mode === 'build') placeHandles(D, D.front ? buildLiveFront(D) : buildLive(D)); else watchLive(D);
-  stageEl.classList.toggle('zoomed', zoomed());
+  if (stageEl.dataset.mode === 'build') placeHandles(D, D.front ? buildLiveFront(D) : buildLive(D)); else watchLive();
   stageEl.classList.toggle('panair', zoomed() && S.zoomOn);
-  stageEl.classList.toggle('zoomon', S.zoomOn);
 }
 const paintBuild = () => { renderScene(); renderMeasOnly(); renderDockBuild(); renderStageTop(); };
 const paintView = () => { renderScene(); };
@@ -221,6 +219,7 @@ function geoChanged(dragging) {
   if (dragging) { if (!geoRaf) geoRaf = requestAnimationFrame(() => { geoRaf = 0; paintBuild(); }); return; }
   refreshAll();
 }
+let scrubbing = false; // the time line in the dock holds the pointer (6_player.js)
 function refreshAll() {
   computeRuns();
   stageEl.dataset.mode = S.tab === 'setup' ? 'build' : 'watch';
@@ -228,7 +227,7 @@ function refreshAll() {
   $('#dockBuild').hidden = S.tab !== 'setup'; $('#dockWatch').hidden = S.tab === 'setup';
   $('#setup').hidden = S.tab !== 'setup'; $('#results').hidden = S.tab === 'setup';
   if (S.tab !== 'setup') { const tl = timeline(); S.s = clamp(S.s, tl.min, tl.max); } // while the wall is edited the fall keeps its place
-  if (S.tab === 'setup') { renderSetup(); renderDockBuild(); } else { renderResults(); renderDockWatch(); }
+  if (S.tab === 'setup') { renderSetup(); renderDockBuild(); } else { renderResults(); if (!scrubbing) renderDockWatch(); } // the time line held is not taken out of the hand
   renderBar();
   renderStageTop(); renderScene(); renderOver();
   if (S.tab !== 'setup') paintPlayhead();
@@ -248,7 +247,7 @@ function doRun() {
   removing = false;
   if (S.bar) { S.bar = false; S.facet = null; barAuto = true; }
   STAT.busy = false; // time this run from here
-  S.hasRun = true; S.tab = 'results'; S.s = -0.4; S.playing = false; S.shown = reduced; // the results wait until the fall has played
+  S.tab = 'results'; S.s = -0.4; S.playing = false; S.shown = reduced; // the results wait until the fall has played
   refreshAll();
   window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
   if (!reduced) play(); else { S.s = timeline().max; refreshAll(); toResults(); }
@@ -286,7 +285,7 @@ document.addEventListener('click', (e) => {
   if (w || warnPinned) { const again = w && warnPinned === w.dataset.warn; warnPinned = w && !again ? w.dataset.warn : null; warnTip(warnPinned ? w : null); if (w) return; }
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, d = +b.dataset.d || 0;
-  if (a === 'tab') { S.tab = b.dataset.v; S.playing = false; if (S.tab === 'setup' && barAuto) { S.bar = true; barAuto = false; } if (S.tab === 'results' && !S.hasRun && !reduced) { S.hasRun = true; S.s = -0.4; refreshAll(); play(); } else refreshAll(); window.scrollTo({ top: 0 }); }
+  if (a === 'tab') { S.tab = 'setup'; S.playing = false; if (barAuto) { S.bar = true; barAuto = false; } refreshAll(); window.scrollTo({ top: 0 }); } // Edit the wall
   else if (a === 'run') doRun();
   else if (a === 'reset') resetAll();
   else if (a === 'view') setView(b.dataset.v);
@@ -333,7 +332,13 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && removing) { removing = false; renderBar(); undoLater(); const b = $('#fbar [data-act="removing"]'); if (b) b.focus({ preventScroll: true }); return; }
   // a slider takes the arrow keys but lets Escape through, so the panel closes from a slider too
   if (e.ctrlKey || e.metaKey || e.altKey || (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && !(e.key === 'Escape' && e.target.type === 'range'))) return;
-  if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset && e.target.dataset.warn) { e.preventDefault(); e.stopPropagation(); e.target.click(); }
+  // Enter and Space press what is a button by its role only: a warning mark, a result card, a row of the side-by-side table
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-warn], [role="button"][data-act]')) {
+    e.preventDefault(); e.stopPropagation();
+    const t = e.target, again = t.dataset.act && `${t.tagName}.${t.classList[0]}[data-act="${t.dataset.act}"][data-v="${t.dataset.v}"]`;
+    t.click();
+    if (again && !t.isConnected) { const n = $(again); if (n) n.focus({ preventScroll: true }); } // drawn afresh: the keyboard stays on it
+  }
   else if (e.key === 'Escape' && warnPinned) { warnPinned = null; warnTip(null); }
   else if (e.key === 'r' || e.key === 'R') { e.preventDefault(); doRun(); }
   else if (e.key === 'Escape' && S.facet) { S.facet = null; renderBar(); }
@@ -345,4 +350,3 @@ document.addEventListener('keydown', (e) => {
 /* a slider says its value while it moves and sets it when it is let go */
 document.addEventListener('input', (e) => { const k = e.target.dataset && e.target.dataset.k, f = k && e.target.id === 'sv_' + k ? fieldOf(k) : null; if (f) $('#sv_' + k + 'Out').textContent = f.fmt(+e.target.value); });
 document.addEventListener('change', (e) => { const k = e.target.dataset && e.target.dataset.k; if (k && e.target.id === 'sv_' + k) { undoSteps = []; setValue(k, +e.target.value); setChanged(); } });
-/* Whether the settings row is folded away is remembered between visits. */

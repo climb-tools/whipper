@@ -13,7 +13,8 @@ function frame(now) {
 function play() { const tl = timeline(); if (S.s >= tl.max - 1e-3) S.s = tl.min; S.playing = true; lastT = performance.now(); renderDockWatch(); renderOver(); requestAnimationFrame(frame); }
 function pause() { if (!S.playing) return; S.playing = false; renderDockWatch(); }
 function seek(s) { const tl = timeline(); S.s = clamp(s, tl.min, tl.max); paintPlayhead(); if (S.s >= tl.max - 1e-3) reveal(); }
-/* The fall has played to its end, or the time line was dragged there: the results get their numbers, which come in softly. */
+/* The fall has played to its end, or the time line was dragged there: the results get their numbers, which come in softly.
+   The dock is not drawn again while the time line is held (refreshAll), which would take it out of the hand. */
 function reveal() {
   if (S.shown) return false;
   S.shown = true;
@@ -35,9 +36,10 @@ function paintPlayhead() {
   th.style.left = ((S.s - tl.min) / (tl.max - tl.min) * 100).toFixed(2) + '%';
   const f = focusRun(), tf = runTff(f, derive(S.geo, f.set));
   cap.innerHTML = S.s <= 0 ? '<b>Ready</b><span>on the wall</span>' : S.s < tf ? `<b>${f2(S.s)} s</b><span>free fall</span>` : `<b>${f2(S.s - tf)} s</b><span>after the rope comes tight</span>`;
+  const trk = $('#trk'); trk.setAttribute('aria-valuenow', S.s.toFixed(2)); trk.setAttribute('aria-valuetext', S.s <= 0 ? 'Ready, on the wall' : S.s < tf ? f2(S.s) + ' s, free fall' : f2(S.s - tf) + ' s after the rope comes tight');
 }
 function renderDockWatch() {
-  const tl = timeline(), f = focusRun(), span = tl.max - tl.min, xs = (s) => (s - tl.min) / span * 100;
+  const kept = document.activeElement && document.activeElement.id === 'trk', tl = timeline(), f = focusRun(), span = tl.max - tl.min, xs = (s) => (s - tl.min) / span * 100;
   let sil = '', marks = '';
   if (f.sc) {
     const tf = f.sc.summary.free_fall_time_s, a = f.sc.series.climber_force_kN, mx = Math.max(...a) || 1; // a fall that lands before the rope pulls has no force at all
@@ -45,15 +47,17 @@ function renderDockWatch() {
     marks = [0, tf, tf + f.sc.summary.time_of_peak_s].map((s) => `<path d="M${xs(s).toFixed(2)} 4V36" stroke="#171a4a" stroke-width="2" vector-effect="non-scaling-stroke" stroke-dasharray="2 3"/>`).join('');
   }
   $('#dockWatch').innerHTML = `<button class="playb" data-act="play" aria-label="${S.playing ? 'Pause' : 'Start the fall'}">${S.playing ? IC.pause : S.s >= tl.max - 1e-3 ? IC.replay : IC.play}</button>
-  <div class="scrub"><div class="trk" id="trk" role="slider" tabindex="0" aria-label="Time in the fall" aria-valuemin="0" aria-valuemax="100"><svg viewBox="0 0 100 40" preserveAspectRatio="none"><rect x="0" y="14" width="100" height="20" rx="3" fill="#f1f4fd"/><path d="${sil}" fill="${f.color}" opacity=".85"/>${marks}</svg><div class="th" id="thumb"></div></div><div class="cap" id="cap"></div></div>
+  <div class="scrub"><div class="trk" id="trk" role="slider" tabindex="0" aria-label="Time in the fall" aria-valuemin="${tl.min.toFixed(2)}" aria-valuemax="${tl.max.toFixed(2)}"><svg viewBox="0 0 100 40" preserveAspectRatio="none"><rect x="0" y="14" width="100" height="20" rx="3" fill="#f1f4fd"/><path d="${sil}" fill="${f.color}" opacity=".85"/>${marks}</svg><div class="th" id="thumb"></div></div><div class="cap" id="cap"></div></div>
   <label class="spd"><span id="spdl">${speedLabel(S.speed)}</span><input type="range" id="spd" min="${SPEED_MIN}" max="1" step="0.05" value="${S.speed}" aria-label="Playback speed"></label>`;
   // the slider only sets a number and its label; redrawing the dock would take it out of the hand
   $('#spd').addEventListener('input', (e) => { S.speed = clamp(+e.target.value, SPEED_MIN, 1); $('#spdl').textContent = speedLabel(S.speed); });
-  const trk = $('#trk'); let down = false;
+  const trk = $('#trk');
+  if (kept) trk.focus({ preventScroll: true });
   const at = (e) => { const r = trk.getBoundingClientRect(); seek(tl.min + clamp((e.clientX - r.left) / r.width, 0, 1) * span); };
-  trk.addEventListener('pointerdown', (e) => { down = true; try { trk.setPointerCapture(e.pointerId); } catch (_) {} pause(); at(e); });
-  trk.addEventListener('pointermove', (e) => { if (down) at(e); });
-  trk.addEventListener('pointerup', () => { down = false; }); trk.addEventListener('pointercancel', () => { down = false; });
+  trk.addEventListener('pointerdown', (e) => { scrubbing = true; try { trk.setPointerCapture(e.pointerId); } catch (_) {} pause(); at(e); });
+  trk.addEventListener('pointermove', (e) => { if (scrubbing) at(e); });
+  const up = () => { if (!scrubbing) return; scrubbing = false; renderDockWatch(); }; // let go: the dock catches up with what was revealed meanwhile
+  trk.addEventListener('pointerup', up); trk.addEventListener('pointercancel', up);
   trk.addEventListener('keydown', (e) => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { e.preventDefault(); pause(); seek(S.s + d * 0.02); } });
 }
 
@@ -61,43 +65,44 @@ function renderDockWatch() {
 const EXAMPLE_SETS = [{ rope: 'joker' }, { belayer_kg: 60 }, { slack_m: 1.5 }, { rope: 'joker', belayer_kg: 60, draw_m: 0.75 }, { device: 'tube', climber_kg: 90 }]; // what #sets= adds to the example
 function boot() {
   const q = location.hash;
-  if (/view=front/.test(q)) S.view = 'front';
-  const num = (k) => { const m = q.match(new RegExp('[#&]' + k + '=(-?[\\d.]+)')); return m ? +m[1] : null; };
+  const opt = (k, re) => q.match(new RegExp('[#&]' + k + '=(' + re + ')(?=&|$)')); // every option is name=value, after # or &
+  const num = (k) => { const m = opt(k, '-?[\\d.]+'); return m ? +m[1] : null; };
+  if (opt('view', 'front')) S.view = 'front';
   // the wall: shape=roof (a ready-made one: example, slab, roof, lip, ledge, tall), or kinks=x,y;x,y;… (every point of its
   // outline after the foot, in metres, the last the top); then wall=40 stretches it to that height, angle=15 turns it
-  const sh = q.match(/[#&]shape=(\w+)/); if (sh && SHAPES[sh[1]]) loadShape(sh[1]);
-  const kk = q.match(/[#&]kinks=([-\d.,;]+)/);
+  const sh = opt('shape', '\\w+'); if (sh && SHAPES[sh[1]]) loadShape(sh[1]);
+  const kk = opt('kinks', '[-\\d.,;]+');
   if (kk) { const c = [[0, 0]].concat(kk[1].split(';').filter(Boolean).map((p) => p.split(',').map(Number))); if (c.every((p) => p.length === 2 && p.every(isFinite)) && !validate(c)) { W.ctrl = c; W.sel = -1; setDraws(fitDraws(W.draws, wprof()) || fitDraws([1.0], wprof())); } }
   if (num('wall') != null) setHeightTo(clamp(num('wall'), H_MIN, H_MAX));
   if (num('angle') != null) turnTo(wallEdit(), W.ctrl.map((p) => p.slice()), Math.round(num('angle')));
-  const dr = q.match(/draws=([\d.,]+)/); if (dr) { const f = fitDraws(dr[1].split(',').map(Number).slice(0, MAX_DRAWS), wprof()); if (f) setDraws(f); }
-  const sd = q.match(/side=([-\d.,]+)/); if (sd) sd[1].split(',').forEach((v, i) => { if (i < W.ids.length) W.zs[W.ids[i]] = clamp(+v, -SIDE_MAX, SIDE_MAX); });
-  const bz = q.match(/belayz=(-?[\d.]+)/); if (bz) W.belayZ = clamp(+bz[1], -SIDE_MAX, SIDE_MAX);
-  const ln = q.match(/len=([\d.,]+)/); if (ln) ln[1].split(',').forEach((v, i) => { if (v && i < W.ids.length) W.ls[W.ids[i]] = clamp(+v, LEN_MIN, LEN_MAX); });
+  const dr = opt('draws', '[\\d.,]+'); if (dr) { const f = fitDraws(dr[1].split(',').map(Number).slice(0, MAX_DRAWS), wprof()); if (f) setDraws(f); }
+  const sd = opt('side', '[-\\d.,]+'); if (sd) sd[1].split(',').forEach((v, i) => { if (i < W.ids.length) W.zs[W.ids[i]] = clamp(+v, -SIDE_MAX, SIDE_MAX); });
+  if (num('belayz') != null) W.belayZ = clamp(num('belayz'), -SIDE_MAX, SIDE_MAX);
+  const ln = opt('len', '[\\d.,]+'); if (ln) ln[1].split(',').forEach((v, i) => { if (v && i < W.ids.length) W.ls[W.ids[i]] = clamp(+v, LEN_MIN, LEN_MAX); });
   // settings in the address go to set A
   const A = S.sets[0];
-  const rk = q.match(/rock=(\w+)/); if (rk && ROCKS.some((r) => r.id === rk[1])) A.rock = rk[1];
-  const pu = q.match(/push=([\d.]+)/); if (pu && PUSHES.some((p) => p.v === +pu[1])) A.push = +pu[1];
+  const rk = opt('rock', '\\w+'); if (rk && ROCKS.some((r) => r.id === rk[1])) A.rock = rk[1];
+  const pu = opt('push', '[\\d.]+'); if (pu && PUSHES.some((p) => p.v === +pu[1])) A.push = +pu[1];
   if (num('belayx') != null) S.geo.belayX = num('belayx');
   if (num('above') != null) S.geo.above = num('above');
   ['drawlen:draw_m', 'ledge', 'reaction', 'climber:climber_kg', 'belayer:belayer_kg'].forEach((o) => { const [name, k] = o.split(':'), v = num(name); if (v != null) setValue(k || name, v); });
   // catches=soft,rescue: the catches of set A
-  const ca = q.match(/catches=([\w,]+)/), cs = ca ? CATCHES.map((c) => c.v).filter((c) => ca[1].split(',').includes(c)) : [];
+  const ca = opt('catches', '[\\w,]+'), cs = ca ? CATCHES.map((c) => c.v).filter((c) => ca[1].split(',').includes(c)) : [];
   if (cs.length) A.catches = cs;
   // sets=4: the example and three sets that each differ from it, to look at the page with several; set=C: which one is shown
   const ns = num('sets'); if (ns > 1) EXAMPLE_SETS.slice(0, Math.min(ns, MAX_SETS) - 1).forEach((d) => S.sets.push(Object.assign(newSet(A), d)));
-  const st = q.match(/[#&]set=([A-F])/); if (st) S.cur = Math.min(LETTER.indexOf(st[1]), S.sets.length - 1);
+  const st = opt('set', '[A-F]'); if (st) S.cur = Math.min(LETTER.indexOf(st[1]), S.sets.length - 1);
   fixGeo(S.geo);
-  if (/tab=results/.test(q)) { S.tab = 'results'; S.hasRun = true; S.shown = true; }
-  if (/detailed/.test(q)) S.depth = 'detailed';
+  if (opt('tab', 'results')) { S.tab = 'results'; S.shown = true; }
+  if (/[#&]detailed(?=&|$)/.test(q)) S.depth = 'detailed';
   // look=bars: how the results are drawn (cards, bars or table); group=catch: what they are grouped by (set, catch or a setting's key, as rope)
-  const lk = q.match(/[#&]look=(cards|bars|table)/); if (lk) S.look = lk[1];
-  const gb = q.match(/[#&]group=(\w+)/); if (gb && (gb[1] === 'set' || gb[1] === 'catch' || fieldOf(gb[1]))) S.group = gb[1];
+  const lk = opt('look', 'cards|bars|table'); if (lk) S.look = lk[1];
+  const gb = opt('group', '\\w+'); if (gb && (gb[1] === 'set' || gb[1] === 'catch' || fieldOf(gb[1]))) S.group = gb[1];
   // open=gear: the shown set's settings unfolded at that group (catch, gear, people or fine)
-  const op = q.match(/open=(\w+)/); if (op && GROUPS.some((g) => g[0] === op[1])) { S.bar = true; S.facet = op[1]; }
-  if (/bar=1/.test(q)) S.bar = true; // the page opens with the settings closed
-  if (/bar=0/.test(q)) { S.bar = false; S.facet = null; }
-  const m = q.match(/[#&]s=([\d.]+)/); if (m) S.s = +m[1];
+  const op = opt('open', '\\w+'); if (op && GROUPS.some((g) => g[0] === op[1])) { S.bar = true; S.facet = op[1]; }
+  if (opt('bar', '1')) S.bar = true; // the page opens with the settings closed
+  if (opt('bar', '0')) { S.bar = false; S.facet = null; }
+  const m = opt('s', '[\\d.]+'); if (m) S.s = +m[1];
   cam.recenter = true; refreshAll();
 }
 window.addEventListener('resize', () => { cam.recenter = true; refreshAll(); });
@@ -112,6 +117,8 @@ if (window.ResizeObserver) {
   }).observe(stageEl);
 }
 const fontsReady = document.fonts && document.fonts.ready ? document.fonts.ready.catch(() => {}) : Promise.resolve();
-Promise.all([loadModel(), fontsReady]).then(boot, (e) => {
-  $('#setup').innerHTML = '<div class="notice"><div><b>Whipper could not start</b><p>The model did not load in this browser (' + esc(e && e.message || e) + '). Reload the page or try another browser.</p></div></div>';
+let loaded = false; // an error after the model has loaded is the page's own
+Promise.all([loadModel(), fontsReady]).then(() => { loaded = true; boot(); }).catch((e) => {
+  const el = $('#setup'); el.hidden = false;
+  el.innerHTML = '<div class="notice"><div><b>Whipper could not start</b><p>' + (loaded ? 'The page could not set itself up' : 'The model did not load in this browser') + ' (' + esc(e && e.message || e) + '). Reload the page or try another browser.</p></div></div>';
 });

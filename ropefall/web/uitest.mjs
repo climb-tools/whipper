@@ -43,7 +43,6 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   console.log(`--- ${name} ${w}x${h}`);
   await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile });
   await send('Page.navigate', { url: URL_ + '#t' + name + '&catches=braced,soft,hard&bar=1' }); await send('Page.reload'); await sleep(1500);
-  await js(`localStorage.clear()`);
   check(await js(`document.querySelectorAll('#fbar .sset').length === 1 && !!document.querySelector('#fbar .sadd')`), 'the row of sets is there: one set, and a button to copy it');
   // the page hands the browser a file: catch it on the way and read it (set up again after every load)
   const hookFiles = () => js(`window.__dl = []; window.__blobs = []; (() => { const make = URL.createObjectURL.bind(URL); URL.createObjectURL = (b) => { window.__blobs.push(b); return make(b); }; document.addEventListener('click', (e) => { const a = e.target.closest && e.target.closest('a[download]'); if (a) { window.__dl.push(a.download); e.preventDefault(); } }, true); })()`);
@@ -97,7 +96,7 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   const geo0 = await js(`document.getElementById('meas').textContent`);
   const esc = async () => { await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`); await sleep(200); };
   await group('gear'); await slide('slack_m', 0.6); await esc();
-  check(geo0 !== await js(`document.getElementById('meas').textContent`) && !(await js(`!!document.querySelector('#dockBuild [data-act="slk"]')`)), 'the set\'s slack changes the measurements; the dock holds the wall only');
+  check(geo0 !== await js(`document.getElementById('meas').textContent`) && await js(`[...document.querySelectorAll('#dockBuild .dk .lab')].map((l) => l.textContent).join(' | ')`) === 'Wall angle | Wall height | Quickdraws', 'the set\'s slack changes the measurements; the dock holds the wall only');
   for (const hd0 of handles) {
     const hd = [hd0[0], ...(await centre(`#lHandles .hd[data-h="${hd0[0].replace(/\d+$/, '')}"][data-i="${hd0[0].match(/\d+$/)[0]}"] .ring`))]; // where it is now: the drags before it moved things
     const m0 = await js(`document.getElementById('meas').textContent + document.getElementById('qd').textContent + document.getElementById('dockBuild').textContent + document.getElementById('lLive').innerHTML.length`);
@@ -237,7 +236,7 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   const slipped = await pushTo(0);
   check(by(slipped, 'Static') < by(off, 'Static'), `slipping brings them back more gently (${by(slipped, 'Static')} km/h)`);
   const again = await pushTo(0.5);
-  check(by(again, 'Static') === by(off, 'Static') && !(await js(`/swings into the wall/.test((document.querySelector('#results .al') || { textContent: '' }).textContent)`)), 'and the usual way gives the first answer back, without the warning');
+  check(by(again, 'Static') === by(off, 'Static') && !(await js(`/swings into the wall/.test(document.querySelector('#results .fc').querySelector('.wi[data-warn]')?.getAttribute('aria-label') || '')`)), 'and the usual way gives the first answer back, without the warning');
   await people(); await mid('#fpanel [data-act="pick"][data-k="body"][data-i="0"]'); // leave the page where the next checks expect it: on the results, the settings open
   // the caught rope is drawn piece by piece, each in the colour of its tension
   const pieces = await js(`[...document.querySelectorAll('#lLive path[stroke^="rgb("]')].map((p) => p.getAttribute('stroke'))`);
@@ -265,7 +264,7 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   await press('.fold'); await sleep(400);
   check(await js(`document.querySelectorAll('.strip > svg').length >= 3`), 'the fold opens the charts');
   // every number is a file to download, not a table on the page
-  check(await js(`document.querySelectorAll('.card.data [data-act="csv"]').length === 2 && !document.querySelector('table.t.full')`), 'every number is offered as two files, and the long table is gone');
+  check(await js(`document.querySelectorAll('.card.data [data-act="csv"]').length === 2`), 'every number is offered as two files');
   await hookFiles();
   const cardKN = +(await js(`(() => { const c = document.querySelector('.fc dl div:nth-child(3) dd b'); return c ? parseFloat(c.textContent) : 0; })()`));
   const falls = await file('.card.data [data-act="csv"][data-v="falls"]');
@@ -321,9 +320,8 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   check(await ended(), 'until it has played');
   await js(`window.scrollTo(0, 0)`); await sleep(2500);
   await press('#results .fc:nth-child(1) .fh'); await sleep(300);
-  check(await js(`document.querySelectorAll('#results .al').length`) === 0, 'and selecting the first again hides it');
   // the page's footer: the caveat and three links, each showing its section below them
-  check(await js(`!document.querySelector('.infob') && !document.getElementById('foot') && [...document.querySelectorAll('.plinks button')].map((b) => b.textContent).join(' | ') === 'How it works | Concepts | Assumptions' && [...document.querySelectorAll('.psec')].every((x) => x.hidden)`), 'the footer links to how it works, the concepts and the assumptions, all folded away');
+  check(await js(`[...document.querySelectorAll('.plinks button')].map((b) => b.textContent).join(' | ') === 'How it works | Concepts | Assumptions' && [...document.querySelectorAll('.psec')].every((x) => x.hidden)`), 'the footer links to how it works, the concepts and the assumptions, all folded away');
   const about = async (v) => { await js(`document.querySelector('.plinks [data-v="${v}"]').click()`); await sleep(900); return js(`[...document.querySelectorAll('.psec')].filter((x) => !x.hidden).map((x) => x.id).join(' ') + ' ' + (document.getElementById('${v}').getBoundingClientRect().top < innerHeight)`); };
   check(await about('how') === 'how true' && await js(`/Do not rely on it/.test(document.getElementById('how').textContent)`), 'How it works says what is simulated and not to rely on it');
   check(await about('assumptions') === 'assumptions true' && await js(`document.querySelectorAll('#assumptions tbody tr').length`) >= 10, 'Assumptions is a table, shown in place of the section before');
@@ -424,7 +422,6 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   const rowCrosses = () => js(`[...document.querySelectorAll('#fbar .sset')].every((b) => b.querySelector('.sx') && !b.querySelector('.chev'))`);
   const tail = () => js(`[...document.querySelectorAll('#fbar > :not(.sset)')].map((b) => b.classList.contains('sadd') ? 'copy' : b.classList.contains('sundo') ? 'undo' : b.classList.contains('done') ? 'done' : 'remove').join(' ')`);
   const undoLabel = () => js(`document.querySelector('#fbar .sundo')?.getAttribute('aria-label') || ''`);
-  const noNote = () => js(`!document.getElementById('toast')`);
   const order = () => js(`window.ropefall.state().sets.map((s) => s.belayer_kg + s.rope).join()`);
   const ORDER5 = '70cobra,70joker,60cobra,70cobra,60joker';
   const fbarH = await js(`document.getElementById('fbar').offsetHeight`);
@@ -437,7 +434,7 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   await press('#fbar .sset[data-v="2"]'); if (await js(`document.getElementById('fpanel').hidden`)) await press('#fbar .sset[data-v="2"]');
   await mid('#fpanel .sdrop'); await press('#fpanel .sdrop'); await js(`window.scrollTo(0, 0)`); await sleep(200);
   const fbar4 = await js(`document.getElementById('fbar').offsetHeight`);
-  check((await rs()).n === 4 && (await rs()).ok && await tail() === 'copy undo remove' && await undoLabel() === 'Bring back 1 set' && await noNote(), 'after "Remove set C" an Undo chip stands right after Copy, and no note comes up');
+  check((await rs()).n === 4 && (await rs()).ok && await tail() === 'copy undo remove' && await undoLabel() === 'Bring back 1 set', 'after "Remove set C" an Undo chip stands right after Copy');
   check(fbar4 <= fbarH && await js(`document.documentElement.scrollWidth <= innerWidth`), `four sets with Undo are no taller than five sets were (${fbarH} -> ${fbar4}px)`);
   await shot(`${name}-9b-undo-one`);
   await press('#fbar .sundo');
@@ -446,7 +443,7 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   await press('#fbar .srm');
   check(await rowCrosses() && await js(`document.getElementById('bar').classList.contains('removing') && document.querySelector('#fbar .done').textContent === 'Done' && document.getElementById('fpanel').hidden && !document.querySelector('#fbar .sadd')`), 'removing: a cross in the place of each caret, the button reads Done, the open settings close');
   await press('#fbar .sset[data-v="2"]'); await press('#fbar .sset[data-v="0"]');
-  check((await rs()).n === 3 && (await rs()).ok && await js(`document.getElementById('fpanel').hidden && document.getElementById('bar').classList.contains('removing')`) && await tail() === 'undo done' && await undoLabel() === 'Bring back 2 sets' && await noNote(), 'a press on a set removes it without opening its settings; one Undo for both stands before Done');
+  check((await rs()).n === 3 && (await rs()).ok && await js(`document.getElementById('fpanel').hidden && document.getElementById('bar').classList.contains('removing')`) && await tail() === 'undo done' && await undoLabel() === 'Bring back 2 sets', 'a press on a set removes it without opening its settings; one Undo for both stands before Done');
   await shot(`${name}-9c-removing-two`);
   await press('#fbar .done');
   check(await rowCarets() && await tail() === 'copy undo remove' && await undoLabel() === 'Bring back 2 sets', 'after Done the carets are back and Undo stays, right after Copy');
@@ -566,6 +563,74 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   const far = await js(`window.ropefall.all().map((f) => [f.sc.summary.followed_s, f.sc.summary.free_fall_time_s + (f.sc.series.climber_height_m.length - 1) * 0.01])`);
   check(await js(`window.ropefall.state().geo.belayX`) === 20 && far.every((f) => f[1] > 3), `a belayer 20 m out is simulated to the end of the slide (${far.map((f) => f[1].toFixed(1)).join(', ')} s)`);
   check(await ended() && await js(`(() => { const S = window.ropefall.state(); return S.s; })()`) >= Math.max(...far.map((f) => f[1])) - 0.02, 'and the fall plays to that end');
+  if (mobile) continue;
+  // the fixes after the review of 17 December, at the desk only
+  const key = async (k) => { const vk = { Enter: 13, ' ': 32, ArrowUp: 38, Escape: 27 }[k] || 0; await send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: k === ' ' ? 'Space' : k, windowsVirtualKeyCode: vk, text: k === 'Enter' ? '\r' : k === ' ' ? ' ' : undefined }); await send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k === ' ' ? 'Space' : k, windowsVirtualKeyCode: vk }); await sleep(60); };
+  // a press on the wall's edge just beside a kink takes that kink, from where it is
+  await send('Page.navigate', { url: URL_ + '?' + name + 'k2#shape=lip' }); await sleep(2500);
+  const kp = await js(`(() => { const c = window.ropefall.state().geo.ctrl, k = window.ropefall.cam(), r = document.getElementById('scene').getBoundingClientRect(), a = c[2], near = Math.max(0.4, 16 / k.k);
+    for (let t = 0.02; t < near * 0.9; t += 0.02) for (const b of [c[1], c[3]]) { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), x = r.left + k.ox + (a[0] + (b[0] - a[0]) * t / L) * k.k, y = r.top + k.gy - (a[1] + (b[1] - a[1]) * t / L) * k.k; if (document.elementFromPoint(x, y)?.id === 'facehit') return [x, y, t.toFixed(2), c.length, a[0], a[1]]; } // the edge just past the kink's grip
+    return [0, 0, 'none', c.length, a[0], a[1]]; })()`);
+  await mouse('mousePressed', kp[0], kp[1]); for (let i = 1; i <= 6; i++) await mouse('mouseMoved', kp[0] + i, kp[1]);
+  const kq = await js(`(() => { const c = window.ropefall.state().geo.ctrl; return [c.length, c[2][0], c[2][1]]; })()`);
+  await mouse('mouseReleased', kp[0] + 6, kp[1]); await sleep(150);
+  const kmove = Math.hypot(kq[1] - kp[4], kq[2] - kp[5]);
+  check(kp[2] !== 'none' && kq[0] === kp[3] && kmove < 0.5, `pressed on the edge ${kp[2]} m from kink 2 and moved 6 px, the kink moves ${kmove.toFixed(2)} m with the hand`);
+  // the arrow keys keep the keyboard on the quickdraw they move, also when it hops over its neighbour
+  await send('Page.navigate', { url: URL_ + '?' + name + 'k3' }); await sleep(2500);
+  await press('#stagetop [data-act="tool"][data-v="qd"]'); await sleep(200);
+  const q1 = await js(`window.ropefall.state().geo.ids[0]`), q2s = await js(`window.ropefall.state().geo.draws[1]`);
+  await js(`document.querySelector('#lHandles .hd[data-h="draw"][data-i="0"]').focus()`);
+  const held = new Set();
+  for (let i = 0; i < 22; i++) { await key('ArrowUp'); held.add(await js(`window.ropefall.state().geo.ids[+document.activeElement.dataset.i]`)); }
+  const hop = [[...held].join(), await js(`window.ropefall.state().geo.draws[window.ropefall.state().geo.ids.indexOf(${q1})]`)];
+  check(hop[0] === String(q1) && hop[1] > q2s, `22 times up moves quickdraw 1 past quickdraw 2 to ${hop[1]} m, the keyboard on it all the way`);
+  // an option in the address is read by its whole name: drawlen= is not len=
+  await send('Page.navigate', { url: URL_ + '?' + name + 'k4#drawlen=0.75' }); await sleep(2500);
+  check(await js(`(() => { const S = window.ropefall.state(); return Object.keys(S.geo.ls).length === 0 && S.sets[0].draw_m === 0.75; })()`), 'drawlen=0.75 makes all quickdraws 75 cm and gives none a length of its own');
+  // the time line dragged to the end and back, in one drag: the numbers come in and the hand keeps the time line
+  await send('Page.navigate', { url: URL_ + '?' + name + 'k5' }); await sleep(2500);
+  check(await js(`(async () => /id="setbtn"[^>]*aria-expanded="false"/.test(await (await fetch(location.href)).text()))()`), 'the page as sent says its settings row is closed, as it is');
+  await press('#barRun button'); await sleep(300);
+  const tk = await js(`(() => { const b = document.getElementById('trk').getBoundingClientRect(); return [b.left, b.right, b.top + b.height / 2]; })()`);
+  await mouse('mousePressed', tk[0] + 10, tk[2]);
+  for (let i = 1; i <= 10; i++) await mouse('mouseMoved', tk[0] + 10 + (tk[1] - tk[0]) * i / 10, tk[2]);
+  const atEnd = await js(`[window.ropefall.state().shown, document.getElementById('trk').getAttribute('aria-valuetext')]`);
+  for (let i = 1; i <= 5; i++) await mouse('mouseMoved', tk[1] - (tk[1] - tk[0]) * i / 10, tk[2]);
+  const back = await js(`(() => { const S = window.ropefall.state(), t = document.getElementById('trk'); return [S.s, +t.getAttribute('aria-valuemax'), +t.getAttribute('aria-valuenow')]; })()`);
+  await mouse('mouseReleased', tk[0] + (tk[1] - tk[0]) / 2, tk[2]); await sleep(200);
+  check(atEnd[0] === true && back[0] < back[1] - 0.5 && Math.abs(back[2] - back[0]) < 0.01, `dragged to the end the results come in, and dragged back the fall follows (${back[0].toFixed(2)} of ${back[1]} s)`);
+  check(/^\d\.\d\d s after the rope comes tight$/.test(atEnd[1]), `the time line says its time to a screen reader (${atEnd[1]})`);
+  // Enter on a warning mark opens the warning and selects nothing; Enter on a card selects it; Space on a side-by-side row selects its fall
+  await send('Page.navigate', { url: URL_ + '?' + name + 'k6#tab=results&s=1.2&wall=16&draws=3.5,5.5,7.5,9.5,11.5,13.5&climber=75&belayer=85&catches=braced,soft,hard&detailed&bar=1' }); await sleep(2500);
+  const mk = await js(`[...document.querySelectorAll('#results .fc')].find((c) => !c.classList.contains('on') && c.querySelector('.wi[data-warn]'))?.dataset.v || ''`), on0 = await js(`document.querySelector('#results .fc.on').dataset.v`);
+  await js(`document.querySelector('#results .fc[data-v="${mk}"] .wi').focus()`); await key('Enter');
+  const tipOpen = await tipNow(), on1 = await js(`document.querySelector('#results .fc.on').dataset.v`);
+  await key('Escape');
+  await js(`document.querySelector('#results .fc[data-v="${mk}"]').focus()`); await key('Enter');
+  const on2 = await js(`[document.querySelector('#results .fc.on').dataset.v, document.activeElement.dataset.v, document.activeElement.classList.contains('fc')].join(' ')`);
+  check(mk && tipOpen !== '' && on1 === on0 && on2 === `${mk} ${mk} true`, `Enter on a card's warning mark opens the warning and selects nothing; Enter on the card selects it and keeps the keyboard there (${on2})`);
+  const row = await js(`[...document.querySelectorAll('#results tr.rw')].find((r) => !r.classList.contains('foc'))?.dataset.v || ''`);
+  await js(`document.querySelector('#results tr.rw[data-v="${row}"]').focus()`); await key(' ');
+  check(row && await js(`[document.querySelector('#results tr.rw.foc').dataset.v, document.activeElement.dataset.v, document.querySelector('#results tr.rw').tabIndex].join(' ')`) === `${row} ${row} 0`, 'a row of the side-by-side table takes the keyboard, and Space selects its fall');
+  check(await js(`[...document.querySelectorAll('#results table.t td')].every((t) => !/-/.test(t.textContent))`), 'the side-by-side table writes its numbers as the rest of the page does');
+  // the ground hit after the rope came tight is timed to a tenth of a second, as the wall hit is
+  await send('Page.navigate', { url: URL_ + '?' + name + 'k7#tab=results&draws=3.3&above=1&catches=braced,soft,hard,rescue' }); await sleep(2500);
+  const gt = await js(`window.ropefall.all().flatMap((f) => f.sc ? f.sc.summary.alerts.map((a) => (a.text.match(/[\\d.]+ s after/) || [''])[0]) : []).filter(Boolean)`);
+  check(gt.length > 0 && gt.every((t) => /^\d+\.\d s after$/.test(t)), `times in the warnings have one decimal (${gt.join(', ')})`);
+  // an error while the page sets itself up is said on the page
+  const inj = await send('Page.addScriptToEvaluateOnNewDocument', { source: `{ const m = String.prototype.match; String.prototype.match = function (r) { if (String(this).includes('bootfails')) throw new Error('test: set-up fails'); return m.call(this, r); }; }` });
+  await send('Page.navigate', { url: URL_ + '?' + name + 'k8#bootfails' }); await sleep(2500);
+  check(/could not set itself up \(test: set-up fails\)/.test(await js(`document.getElementById('setup').hidden ? '' : document.getElementById('setup').textContent`)), 'an error while the page sets itself up is written on the page');
+  await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: inj.result.identifier });
+  // with reduced motion the Undo goes after five seconds too, without fading
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await send('Page.navigate', { url: URL_ + '?' + name + 'k9#sets=3&bar=1' }); await sleep(2500);
+  await js(`document.querySelector('#fbar .sset[data-v="1"]').focus(); document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }))`); await js(`document.activeElement.blur()`);
+  await mouse('mouseMoved', 5, 600, { buttons: 0 }); await sleep(4300);
+  const u43 = await js(`!!document.querySelector('#fbar .sundo')`); await sleep(1300);
+  check(u43 && await js(`!document.querySelector('#fbar .sundo')`), `with reduced motion Undo is still there after 4.3 s and gone after 5.6 (${u43})`);
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
 }
 console.log(logs.length ? 'console output:\n  ' + logs.join('\n  ') : 'no console output, no exceptions');
 check(!logs.some((l) => /EXCEPTION|^error/.test(l)), 'no script errors');

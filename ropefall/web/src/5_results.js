@@ -34,15 +34,15 @@ function groupsNow() {
   const G = { by, choices: [['set', 'Set'], ['catch', 'Catch']].concat(fields.map((f) => [f.k, f.label])) };
   if (by === 'set') {
     G.groups = S.sets.map((_, i) => ({ key: 'set' + i, title: names[i], chip: LETTER[i], show: i, falls: of((r) => r.si === i) }));
-    G.label = (r) => ({ text: r.name, short: r.short, prov: r.prov });
+    G.label = (r) => ({ text: r.name, short: r.short });
   } else if (by === 'catch') {
-    G.groups = CATCHES.filter((c) => ALL.some((r) => r.kind === c.v)).map((c) => ({ key: c.v, title: c.name, color: COL[c.v], prov: !!c.prov, show: null, falls: of((r) => r.kind === c.v) }));
+    G.groups = CATCHES.filter((c) => ALL.some((r) => r.kind === c.v)).map((c) => ({ key: c.v, title: c.name, color: COL[c.v], show: null, falls: of((r) => r.kind === c.v) }));
     G.label = (r) => ({ chip: LETTER[r.si], text: names[r.si] });
   } else {
     const f = fieldOf(by), vals = [];
     S.sets.forEach((s) => { if (!vals.includes(s[f.k])) vals.push(s[f.k]); });
     G.groups = vals.map((v, i) => { const t = f.name(v); return { key: by + i, title: t.charAt(0).toUpperCase() + t.slice(1), show: null, falls: of((r) => r.set[f.k] === v) }; });
-    G.label = (r) => ({ chip: LETTER[r.si], text: r.short, prov: r.prov });
+    G.label = (r) => ({ chip: LETTER[r.si], text: r.short });
   }
   return G;
 }
@@ -58,7 +58,7 @@ const segHTML = (act, what, opts, now) => `<div class="ct"><span>${what}</span><
 /* Every fall with a warning carries a mark, amber or red after its worst warning; pointing at the mark or pressing it
    shows the warnings (warnTip in 4_ui.js). They are written nowhere else. */
 const hasAlert = (r) => !!r.sc && r.sc.summary.alerts.length > 0;
-const markHTML = (r) => (hasAlert(r) ? `<span class="wi ${r.sc.summary.warning_level}" role="button" tabindex="0" title="" data-warn="${r.id}" aria-label="${esc((r.sc.summary.warning_level === 'red' ? 'Warning: ' : 'Note: ') + r.sc.summary.warnings.join('. '))}.">${r.sc.summary.warning_level === 'red' ? IC.crit : IC.amber}</span>` : '');
+const markHTML = (r) => (hasAlert(r) ? `<span class="wi ${r.sc.summary.warning_level}" role="button" tabindex="0" title="" data-warn="${r.id}" aria-label="${esc('Warning: ' + r.sc.summary.warnings.join('. '))}.">${r.sc.summary.warning_level === 'red' ? IC.crit : IC.amber}</span>` : '');
 const wallCls = (kmhv) => { const l = wallLevel(kmhv / 3.6); return l === 'red' ? 'bad' : l === 'amber' ? 'amb' : ''; };
 function warnTipHTML(id) {
   const r = ALL.find((x) => x.id === id); if (!r || !hasAlert(r)) return '';
@@ -66,14 +66,14 @@ function warnTipHTML(id) {
 }
 /* One fall as a bar drawn to scale: light while falling free, solid while the rope brakes, a white
    dot where the climber comes to rest, and the belayer as a dot lifted off the ground beside it. */
-function fallBar(r, cx, y, wd, on) {
+function fallBar(r, cx, y, wd) {
   const s = r.sc.summary, st = seriesStart(r), tight = st - s.free_fall_m, bx = cx + wd / 2 + Math.max(7, wd * 0.5);
   let h = `<path d="M${cx} ${n1(y(0))}V${n1(y(st))}" stroke="#dfe4f6" stroke-width="${wd}"/>`;
   h += `<rect x="${cx - wd / 2}" y="${n1(y(st))}" width="${wd}" height="${n1(y(s.lowest_height_m) - y(st))}" rx="${wd / 2}" fill="${r.color}" opacity=".38"/>`;
   if (tight > s.lowest_height_m) h += `<rect x="${cx - wd / 2}" y="${n1(y(tight))}" width="${wd}" height="${n1(y(s.lowest_height_m) - y(tight))}" rx="${Math.min(wd / 2, (y(s.lowest_height_m) - y(tight)) / 2)}" fill="${r.color}"/>`;
   if (!s.ground_hit) h += `<circle cx="${cx}" cy="${n1(y(s.rest_height_m))}" r="${Math.max(2.5, wd / 2 - 4)}" fill="#fff"/>`;
   h += `<path d="M${n1(bx)} ${n1(y(0))}V${n1(y(s.belayer_lift_m))}" stroke="${r.color}" stroke-width="2"/><circle cx="${n1(bx)}" cy="${n1(y(s.belayer_lift_m))}" r="${Math.max(3, wd * 0.2)}" fill="${r.color}" stroke="#fff" stroke-width="1.5"/>`;
-  return `<g${on ? '' : ' opacity=".9"'}>${h}</g>`;
+  return `<g>${h}</g>`;
 }
 /* ---------- cards: one row per group, in it one card per fall ----------
    Every fall is the same small card: the fall drawn to scale, five numbers, and the pull on the climber as a curve. The
@@ -113,7 +113,7 @@ function cardsHTML(G, f) {
     if (wallRow) rows += swings(r) ? row(two('Wall impact speed', 'Wall'), WALL_T, Math.round(s.climber_wall_km_h), 'km/h', cmp && swings(b) ? shownDelta(s.climber_wall_km_h, b.sc.summary.climber_wall_km_h, 0) : '', wallCls(s.climber_wall_km_h)) : row(two('Wall impact speed', 'Wall'), WALL_T, '–', '', '', 'na');
     return `<div class="fc${r === f ? ' on' : ''}" role="button" tabindex="0" aria-pressed="${r === f}" data-act="focus" data-v="${r.id}" style="--c:${r.color}">
       ${fh}${markHTML(r)}</div>
-      <div class="fb"><svg viewBox="0 0 24 ${Hc}" width="24" height="${Hc}" aria-hidden="true">${fallBar(r, 7, y, 10, true)}<path d="M1 ${Hc - 2}H23" stroke="#171a4a" stroke-width="2" stroke-linecap="round"/></svg><dl>${rows}</dl></div>${sparkHTML(r, fmax)}
+      <div class="fb"><svg viewBox="0 0 24 ${Hc}" width="24" height="${Hc}" aria-hidden="true">${fallBar(r, 7, y, 10)}<path d="M1 ${Hc - 2}H23" stroke="#171a4a" stroke-width="2" stroke-linecap="round"/></svg><dl>${rows}</dl></div>${sparkHTML(r, fmax)}
     </div>`;
   };
   const n = clamp(Math.max(...G.groups.map((g) => g.falls.length)), 2, 4); // cards across: as many as the fullest group has, four at most
@@ -256,8 +256,8 @@ const CMP = [['peak_climber_kN', 'Peak force, climber', 'kN', 1], ['peak_climber
 function cmpTableHTML(list, f, b) {
   let h = '<div class="scrollx"><table class="t"><thead><tr><th>Catch</th>' + CMP.map((c) => `<th>${nb(c[1])}<span class="u">${c[2]}</span></th>`).join('') + '</tr></thead><tbody>';
   list.forEach((r) => {
-    h += `<tr class="rw${r === f ? ' foc' : ''}" data-act="focus" data-v="${r.id}"><td><span class="nm" style="--c:${r.color}"><i></i><span>${esc(r.name)}</span></span></td>`;
-    CMP.forEach((c) => { const v = r.sc.summary[c[0]], bv = b.sc.summary[c[0]], d = r === b || v == null || bv == null ? '' : shownDelta(v, bv, c[3]); const hit = c[0] === 'lowest_height_m' && r.sc.summary.ground_hit, cls = hit ? 'bad' : v == null ? 'na' : c[0] === 'climber_wall_km_h' ? wallCls(v) : ''; h += `<td${cls ? ` class="${cls}"` : ''}>${hit ? 'hits it' : v == null ? '–' : v.toFixed(c[3])}<span class="d">${hit ? '' : d}</span></td>`; });
+    h += `<tr class="rw${r === f ? ' foc' : ''}" tabindex="0" role="button" aria-pressed="${r === f}" data-act="focus" data-v="${r.id}"><td><span class="nm" style="--c:${r.color}"><i></i><span>${esc(r.name)}</span></span></td>`;
+    CMP.forEach((c) => { const v = r.sc.summary[c[0]], bv = b.sc.summary[c[0]], d = r === b || v == null || bv == null ? '' : shownDelta(v, bv, c[3]); const hit = c[0] === 'lowest_height_m' && r.sc.summary.ground_hit, cls = hit ? 'bad' : v == null ? 'na' : c[0] === 'climber_wall_km_h' ? wallCls(v) : ''; h += `<td${cls ? ` class="${cls}"` : ''}>${hit ? 'hits it' : v == null ? '–' : fm({ d: c[3] }, v)}<span class="d">${hit ? '' : d}</span></td>`; });
     h += '</tr>';
   });
   return h + '</tbody></table></div>';
@@ -346,7 +346,7 @@ function drawStrips(el, list, f) {
   }
   ['t', 'c', 'b'].forEach((k) => { cf[k].h = cf[k].max * PX; });
   strips.forEach((s) => {
-    const c = Object.assign({}, cf[s.dataset.c]); if (s.dataset.h) c.h = +s.dataset.h; if (s.dataset.first) c.first = true;
+    const c = Object.assign({}, cf[s.dataset.c]);
     stripSVG(s, list, f, c, !s.nextElementSibling || !s.nextElementSibling.classList.contains('strip'));
   });
   el.querySelectorAll('.dl').forEach((g) => {

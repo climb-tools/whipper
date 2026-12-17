@@ -117,7 +117,7 @@ function pill(x, y, text, o) {
   // a label stays inside the picture: set a little smaller if that is enough, pushed in from the edge if not
   if (left(w) + w > cam.W - 4 && !o.fs) { fs = 11.5; pad = 12; w = tw(text, '600 ' + fs + 'px Figtree') + pad; }
   const ax = cam.W > w + 8 ? clamp(left(w), o.minX || 4, cam.W - w - 4) : left(w);
-  return `<g${o.op != null ? ` opacity="${o.op}"` : ''}><rect x="${n1(ax)}" y="${n1(y - h / 2)}" width="${n1(w)}" height="${h}" rx="${h / 2}" fill="${o.bg || '#fff'}"${o.stroke ? ` stroke="${o.stroke}" stroke-width="1.5"` : ''}/><text x="${n1(ax + w / 2)}" y="${n1(y + fs * 0.35)}" text-anchor="middle" font-size="${fs}" font-weight="600" fill="${o.fg || '#171a4a'}">${esc(text)}</text></g>`;
+  return `<g><rect x="${n1(ax)}" y="${n1(y - h / 2)}" width="${n1(w)}" height="${h}" rx="${h / 2}" fill="${o.bg || '#fff'}"${o.stroke ? ` stroke="${o.stroke}" stroke-width="1.5"` : ''}/><text x="${n1(ax + w / 2)}" y="${n1(y + fs * 0.35)}" text-anchor="middle" font-size="${fs}" font-weight="600" fill="${o.fg || '#171a4a'}">${esc(text)}</text></g>`;
 }
 const shade = (hex, f) => {
   const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(f < 0 ? v * (1 + f) : v + (255 - v) * f));
@@ -174,7 +174,7 @@ function renderStatic(D) {
   holds(prof.L).forEach((o) => { const f = at(prof, o[0]), c = P2(f.p); h += `<ellipse cx="${n1(c[0])}" cy="${n1(c[1])}" rx="${n1(o[2] * k)}" ry="${n1(o[1] * k * 0.5)}" transform="rotate(${n1(f.ang)} ${n1(c[0])} ${n1(c[1])})" fill="${HOLD_COL[o[3]]}"/>`; });
   // the face catches the light in a strip along its edge
   const rim = 'M' + prof.pts.map(pt).join('L') + `L${n1(Math.min(-80, X(Math.min(...prof.pts.map((p) => p[0])) - 5)))} ${n1(Y(prof.top[1]))}`;
-  h += `<path class="wallface" d="${wall}" fill="#3248f2"/><path d="${wall}" fill="url(#seams)"/><path d="${wall}" fill="url(#nuts)"/><g clip-path="url(#wallclip)"><path d="${rim}" fill="none" stroke="#6c7fff" stroke-width="${n1(e * 2)}" stroke-linejoin="round"/></g>`;
+  h += `<path d="${wall}" fill="#3248f2"/><path d="${wall}" fill="url(#seams)"/><path d="${wall}" fill="url(#nuts)"/><g clip-path="url(#wallclip)"><path d="${rim}" fill="none" stroke="#6c7fff" stroke-width="${n1(e * 2)}" stroke-linejoin="round"/></g>`;
   h += scaleSVG('#dfe5ff', prof.top[1]);
   h += `<rect x="0" y="${gy}" width="${W_}" height="${Math.max(0, H - gy)}" fill="#171a4a"/><rect x="${n1(F[0] - k * 0.5)}" y="${gy}" width="${n1(W_ - F[0] + k * 0.5 + 40)}" height="${n1(k * 0.36)}" rx="7" fill="#4a5be0"/><rect x="${n1(F[0] - k * 0.5)}" y="${gy}" width="${n1(W_ - F[0] + k * 0.5 + 40)}" height="4" rx="2" fill="#8ea0ff"/>`;
   // over the wall: the whole wall's angle, the sections' names (in Wall a press on one picks it), the kinks
@@ -257,7 +257,7 @@ function renderStaticFront(D) {
     `<clipPath id="wallclip"><path d="${wall}"/></clipPath>`;
   let h = `<rect width="${W_}" height="${H}" fill="#e6ecff"/><circle cx="${n1(W_ * 0.8)}" cy="${n1(H * 0.2)}" r="${n1(W_ * 0.34)}" fill="#eef2ff"/>`;
   h += scaleSVG(null, top);
-  h += `<path class="wallface" d="${wall}" fill="#3248f2"/><path d="${wall}" fill="url(#seams)"/><path d="${wall}" fill="url(#nuts)"/><g clip-path="url(#wallclip)">`;
+  h += `<path d="${wall}" fill="#3248f2"/><path d="${wall}" fill="url(#seams)"/><path d="${wall}" fill="url(#nuts)"/><g clip-path="url(#wallclip)">`;
   // each section's light: out towards you is lighter, under a roof is shade; a roof seen face on is a thin band, drawn 6 px at least
   const bands = [];
   for (let i = 0; i < c.length - 1; i++) {
@@ -420,7 +420,7 @@ function figSVG(r, col, o) {
     if (o.helmet) h += `<path transform="translate(${n1(hd[0])} ${n1(hd[1])}) rotate(${n1(a - 14)})" d="M${n1(-hr - 1.2)} ${n1(hr * 0.12)}A${n1(hr + 1.2)} ${n1(hr + 1.2)} 0 0 1 ${n1(hr + 1.2)} ${n1(hr * 0.12)}Z" fill="#fff" stroke="#171a4a" stroke-width="${n1(ol * 0.85)}" stroke-linejoin="round"/>`;
     else h += `<path transform="translate(${n1(hd[0])} ${n1(hd[1])}) rotate(${n1(a + 8)})" d="M${n1(-hr * 0.2)} ${n1(-hr - 0.6)}A${n1(hr + 0.6)} ${n1(hr + 0.6)} 0 0 1 ${n1(hr + 0.6)} ${n1(hr * 0.1)}L${n1(hr * 0.3)} ${n1(-hr * 0.05)}Z" fill="#171a4a"/>`;
     // harness and, on the climber, a chalk bag
-    const tx = Math.sin(r.ha - (o.helmet ? 0 : 0)), nx = r.neck[0] - r.hip[0], ny = r.neck[1] - r.hip[1], nl = Math.hypot(nx, ny) || 1, px = -ny / nl, py = nx / nl;
+    const nx = r.neck[0] - r.hip[0], ny = r.neck[1] - r.hip[1], nl = Math.hypot(nx, ny) || 1, px = -ny / nl, py = nx / nl;
     const hb = add(r.hip, [nx / nl, ny / nl], 0.07);
     h += `<path d="M${pt(add(hb, [px, py], torso / k * 0.5))}L${pt(add(hb, [px, py], -torso / k * 0.5))}" stroke="#171a4a" stroke-width="${n1(Math.max(2.5, k * 0.06))}" stroke-linecap="butt"/>`;
     if (o.helmet) { const cb = add(r.hip, [-px, -py], torso / k * 0.5 + 0.05); h += `<circle cx="${n1(X(cb[0]))}" cy="${n1(Y(cb[1]) + 2)}" r="${n1(k * 0.075)}" fill="#fff" stroke="#171a4a" stroke-width="${n1(ol * 0.8)}"/>`; }
@@ -505,12 +505,12 @@ function rubSVG(D) {
   return h;
 }
 /* quickdraws: sling, bolt, carabiner; drawn small while the wall is being shaped (q), the dragged one's sling white */
-function hardwareSVG(D, st, hideRings, q, hot) {
+function hardwareSVG(D, st, q, hot) {
   const k = cam.k; let h = ''; q = q || 1;
   st.C.forEach((c, i) => {
     const b = P2(st.bolts[i]), cc = P2(c);
     h += `<path d="M${n1(b[0])} ${n1(b[1])}L${n1(cc[0])} ${n1(cc[1])}" stroke="#171a4a" stroke-width="${n1(q * Math.max(5, k * 0.13))}" stroke-linecap="round"/><path d="M${n1(b[0])} ${n1(b[1])}L${n1(cc[0])} ${n1(cc[1])}" stroke="${hot === i ? '#fff' : '#ffd23f'}" stroke-width="${n1(q * Math.max(2.4, k * 0.07))}" stroke-linecap="round"/><circle cx="${n1(b[0])}" cy="${n1(b[1])}" r="${n1(q * Math.max(3, k * 0.075))}" fill="#dfe5ff" stroke="#171a4a" stroke-width="${q < 1 ? 1.4 : 2}"/>`;
-    if (!hideRings) h += `<circle cx="${n1(cc[0])}" cy="${n1(cc[1])}" r="${n1(q * Math.max(4.5, k * 0.11))}" fill="#fff" stroke="#171a4a" stroke-width="${n1(q * Math.max(2.4, k * 0.06))}"/>`;
+    h += `<circle cx="${n1(cc[0])}" cy="${n1(cc[1])}" r="${n1(q * Math.max(4.5, k * 0.11))}" fill="#fff" stroke="#171a4a" stroke-width="${n1(q * Math.max(2.4, k * 0.06))}"/>`;
   });
   return h;
 }
@@ -525,10 +525,10 @@ function actorSVG(D, run, s, o) {
   const lc = loopCtrl(st.B, st.C[0], st.loop), ropeTo = lc ? lc[0] : st.C[0];
   const br = belayerRig(D, st, lc ? add(st.B, [-0.25, 0.5]) : ropeTo), cr = climberRig(D, st);
   let h = '';
-  if (!o.ghost) h += hardwareSVG(D, st, o.hideRings, o.small, o.hot);
+  if (!o.ghost) h += hardwareSVG(D, st, o.small, o.hot);
   h += tailSVG(D, st, br, col, o.ghost) + ropeSVG(D, st, col, o.ghost);
   if (!o.ghost) h += rubSVG(D);
-  if (!o.ghost && !o.hideRings) { const q = o.small || 1; st.C.forEach((c) => { const cc = P2(c), r = q * cam.k * 0.11; h += `<path d="M${n1(cc[0] - r)} ${n1(cc[1])}a${n1(r)} ${n1(r)} 0 0 0 ${n1(2 * r)} 0" fill="none" stroke="#171a4a" stroke-width="${n1(q * Math.max(2.4, cam.k * 0.06))}" stroke-linecap="round"/>`; }); }
+  if (!o.ghost) { const q = o.small || 1; st.C.forEach((c) => { const cc = P2(c), r = q * cam.k * 0.11; h += `<path d="M${n1(cc[0] - r)} ${n1(cc[1])}a${n1(r)} ${n1(r)} 0 0 0 ${n1(2 * r)} 0" fill="none" stroke="#171a4a" stroke-width="${n1(q * Math.max(2.4, cam.k * 0.06))}" stroke-linecap="round"/>`; }); }
   h += figSVG(br, col, { ghost: o.ghost }) + figSVG(cr, col, { ghost: o.ghost, helmet: true });
   return { h, st, cr, br };
 }
@@ -615,7 +615,7 @@ function buildLiveFront(D) {
 const lvl = (level) => (level === 'red' ? { bg: '#dc3c3d', fg: '#fff' } : level === 'amber' ? { bg: '#fbb315', fg: '#171a4a' } : { bg: '#171a4a', fg: '#fff' });
 const burst = (c, k, col = '#dc3c3d') => { let h = ''; for (let i = 0; i < 7; i++) { const an = Math.PI * (0.08 + i * 0.14), r1_ = k * 0.5, r2 = k * 0.85; h += `<path d="M${n1(c[0] + Math.cos(an) * r1_)} ${n1(c[1] - Math.sin(an) * r1_)}L${n1(c[0] + Math.cos(an) * r2)} ${n1(c[1] - Math.sin(an) * r2)}" stroke="${col}" stroke-width="4" stroke-linecap="round"/>`; } return h; };
 /* ---------- the falls of the shown set, all at once ---------- */
-function watchLive(D0) {
+function watchLive() {
   const k = cam.k, fr = focusRun(), tl = timeline();
   let h = '', ov = '';
   if (tl.preview) {

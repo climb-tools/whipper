@@ -18,8 +18,6 @@ const IC = {
   sliders: '<svg viewBox="0 0 16 16"><path d="M2 4.500h12M2 11.500h12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="6" cy="4.500" r="2.300" fill="#fff" stroke="currentColor" stroke-width="2"/><circle cx="10.500" cy="11.500" r="2.300" fill="#fff" stroke="currentColor" stroke-width="2"/></svg>',
   amber: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.500" fill="#fbb315"/><path d="M12 6.800v6.200" stroke="#171a4a" stroke-width="2.400" stroke-linecap="round"/><circle cx="12" cy="16.800" r="1.400" fill="#171a4a"/></svg>',
   crit: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.500" fill="#dc3c3d"/><path d="M12 6.800v6.200" stroke="#fff" stroke-width="2.400" stroke-linecap="round"/><circle cx="12" cy="16.800" r="1.400" fill="#fff"/></svg>',
-  info: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.500" fill="#3248f2"/><path d="M12 11v6" stroke="#fff" stroke-width="2.400" stroke-linecap="round"/><circle cx="12" cy="7.300" r="1.400" fill="#fff"/></svg>',
-  plug: '<svg viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6.500 8h11v3.500a5.500 5.500 0 0 1-11 0zM12 17v4" fill="none" stroke="#ffd23f" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
 
 IC.wheel = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="13" r="5.5"/><path d="M13 17l4.5 4.5"/><path d="M19 2.5v9M16.5 5l2.5-2.5L21.5 5M16.5 9l2.5 2.5L21.5 9"/></svg>'; // a magnifier with an up-and-down arrow: scrolling zooms
@@ -120,7 +118,7 @@ function faceDown(w) {
   const nr = nearest(prof, w.w), near = Math.max(0.4, 16 / cam.k); // a press that just misses a kink or a quickdraw takes that one, rather than making another beside it
   if (S.tool === 'wall') {
     const j = W.ctrl.findIndex((p, i) => i > 0 && Math.abs(prof.S[i] - nr.s) < near);
-    if (j > 0) return dragStart({ clientX: 0, clientY: 0, ...w._e }, 'kink', j);
+    if (j > 0) return dragStart(w._e, 'kink', j);
     return { kind: 'kink', pending: true, s: nr.s, off: sub(w.w, nr.p) }; // the kink is made once the pointer moves
   }
   const j = W.draws.findIndex((s) => Math.abs(s - nr.s) < GAP);
@@ -172,7 +170,7 @@ function dragEnd() {
   growEnd(); cam.frozen = false;
   geoChanged(false);
 }
-/* in Wall, a tap on the edge picks its section; a tap on the empty picture goes back to the whole wall's angle */
+/* in Wall, a tap on the edge picks its section */
 function tapFace(s) { if (S.view === 'side' && S.tool === 'wall' && W.ctrl.length > 2) W.sel = clamp(segAt(wprof(), s), 0, W.ctrl.length - 2); }
 const zoomOn = () => S.zoomOn; // the wheel, two fingers and dragging the air move the picture only while Scroll to zoom is on
 const fingers = new Map();
@@ -250,7 +248,7 @@ document.addEventListener('keydown', (e) => {
 });
 svg.addEventListener('keydown', (e) => {
   const el = e.target.closest && e.target.closest('.hd'); if (!el || !building()) return;
-  const kind = el.dataset.h, i = +el.dataset.i || 0, front = S.view === 'front';
+  const kind = el.dataset.h, i = +el.dataset.i || 0, front = S.view === 'front', qid = kind === 'draw' ? W.ids[i] : null;
   const dir = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key], del = e.key === 'Delete' || e.key === 'Backspace';
   let done = true;
   if (kind === 'climber' && dir && dir[1]) setAbove(W.above + dir[1] * 0.1);
@@ -267,5 +265,6 @@ svg.addEventListener('keydown', (e) => {
   else done = false;
   if (!done) return;
   e.preventDefault(); geoChanged(false);
-  const fk = `.hd[data-h="${kind}"][data-i="${kind === 'draw' ? Math.min(i, W.draws.length - 1) : i}"]`, again = lHandles.querySelector(fk) || lStatic.querySelector(fk); if (again) again.focus({ preventScroll: true });
+  const qi = kind === 'draw' ? W.ids.indexOf(qid) : -1; // a quickdraw keeps the keyboard where it has gone, also after hopping over its neighbour
+  const fk = `.hd[data-h="${kind}"][data-i="${kind === 'draw' ? (qi >= 0 ? qi : Math.min(i, W.draws.length - 1)) : i}"]`, again = lHandles.querySelector(fk) || lStatic.querySelector(fk); if (again) again.focus({ preventScroll: true });
 });
