@@ -3,7 +3,6 @@
    (Scroll to zoom: the wheel, two fingers, + and −), between the whole wall and K_MAX px a metre. */
 /* the colours the drawings write out: the style sheet's own (app.css) */
 const rootCSS = getComputedStyle(document.documentElement), INK = rootCSS.getPropertyValue('--ink').trim(), SUN = rootCSS.getPropertyValue('--sun').trim(), CRIT = rootCSS.getPropertyValue('--crit').trim();
-const DOCK_ONE_ROW = 760; // a picture this wide has the playback controls on one row
 const stageEl = $('#stage'), svg = $('#scene'), lStatic = $('#lStatic'), lLive = $('#lLive'), lHandles = $('#lHandles'), defs = $('#defs');
 const cam = { recenter: true, k: 30, k0: 30, ox: 100, gy: 700, W: 600, H: 900, frozen: false, view: null, box: null, pit: 0 };
 const X = (x) => cam.ox + x * cam.k, Y = (y) => cam.gy - y * cam.k;
@@ -19,7 +18,12 @@ function layout(D) {
   const r = stageEl.getBoundingClientRect();
   cam.W = r.width; cam.H = r.height; cam.pit = pitShown();
   const tp = $('#stagetop'), head = tp && tp.lastElementChild ? Math.max(58, tp.getBoundingClientRect().bottom - r.top + 6) : 58;
-  const floor = cam.W < 560 ? 160 : cam.W < DOCK_ONE_ROW ? 176 : 150, prof = D.prof; // what the controls at the bottom cover, the same on both views of the page (narrower, the playback's on two rows)
+  // what the controls at the bottom cover: a dock of one row leaves the usual room, one that wraps to a second row pushes the ground up by that row
+  // (the taller of the two docks seen at this width, so the ground stays where it is between the wall and the results)
+  const dk = $(S.tab === 'setup' ? '#dockBuild' : '#dockWatch'), oneRow = cam.W < 560 ? 70 : 80;
+  if (cam.dockW !== cam.W) { cam.dockW = cam.W; cam.dockH = 0; }
+  cam.dockH = Math.max(cam.dockH, dk && dk.offsetHeight || 0);
+  const floor = (cam.W < 560 ? 134 : 150) + Math.max(0, cam.dockH - oneRow), prof = D.prof;
   const xs = prof.pts.map((p) => p[0]), minX = Math.min(...xs), maxX = Math.max(...xs), top = prof.top[1];
   const right = D.front ? WALL_HALF + 0.3 : Math.max(maxX + 1.0, W.belayX + 1.0, D.start[0] + 1.1, minX + 5.2), left = D.front ? -WALL_HALF - 0.3 : minX - 0.4;
   const Lp = SCALE_W + 26, Rp = cam.W - 16 - (D.front ? 0 : cam.W < 560 ? 92 : 130); // room for the labels right of the climber and the belayer

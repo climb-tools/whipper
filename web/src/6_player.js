@@ -58,11 +58,9 @@ function renderDockWatch() {
     sil = `M${xs(tf).toFixed(2)} 34`; for (let i = 0; i < a.length; i += 2) sil += `L${xs(tf + i * DT).toFixed(2)} ${(34 - a[i] / mx * 26).toFixed(1)}`; sil += `L${xs(tl.max).toFixed(2)} 34Z`;
     marks = [0, tf, tf + f.sc.summary.time_of_peak_s].map((s) => `<path d="M${xs(s).toFixed(2)} 4V36" stroke="${INK}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-dasharray="2 3"/>`).join('');
   }
-  $('#dockWatch').classList.toggle('two', stageEl.clientWidth < DOCK_ONE_ROW);
   $('#dockWatch').innerHTML = `<button class="playb" data-act="play" aria-label="${S.playing ? 'Pause' : 'Start the fall'}">${S.playing ? IC.pause : S.s >= tl.max - 1e-3 ? IC.replay : IC.play}</button>
   <div class="scrub"><div class="trk" id="trk" role="slider" tabindex="0" aria-label="Time in the fall" aria-valuemin="${tl.min.toFixed(2)}" aria-valuemax="${tl.max.toFixed(2)}"><svg viewBox="0 0 100 40" preserveAspectRatio="none"><rect x="0" y="14" width="100" height="20" rx="3" fill="#f1f4fd"/><path d="${sil}" fill="${f.color}" opacity=".85"/>${marks}</svg><div class="th" id="thumb"></div></div><div class="cap" id="cap"></div></div>
-  ${dockStepper('Simulation time', 'time', S.time, 's', S.time <= TIME_MIN, S.time >= TIME_MAX, ['Shorter simulation', 'Longer simulation'])}
-  <div class="dk spd"><span class="lab">Speed</span><div class="seg sm" role="radiogroup" aria-label="Playback speed">${SPEEDS.map((v) => `<button data-act="speed" data-v="${v}" role="radio" aria-checked="${v === S.speed}">${v}×</button>`).join('')}</div></div>`;
+  ${simControls()}`;
   const trk = $('#trk');
   if (kept) trk.focus({ preventScroll: true });
   const at = (e) => { const r = trk.getBoundingClientRect(); seek(tl.min + clamp((e.clientX - r.left) / r.width, 0, 1) * span); };
@@ -118,7 +116,7 @@ function boot() {
   if (opt('bar', '0')) { S.bar = false; S.facet = null; }
   const m = opt('s', '[\\d.]+'); if (m) S.s = +m;
   // time=10: the simulation time in s, for the whole page (4 to 60); speed=0.5: how fast the film plays (2, 1, 0.5 or 0.25)
-  if (num('time') != null) S.time = clamp(Math.round(num('time')), TIME_MIN, TIME_MAX);
+  if (num('time') != null) S.time = S.simTime = clamp(Math.round(num('time')), TIME_MIN, TIME_MAX);
   if (SPEEDS.includes(num('speed'))) S.speed = num('speed');
   cam.recenter = true; refreshAll();
   startWorker();

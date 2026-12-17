@@ -97,7 +97,7 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   const geo0 = await js(`document.getElementById('meas').textContent`);
   const esc = async () => { await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`); await sleep(200); };
   await group('gear'); await slide('slack_m', 0.6); await esc();
-  check(geo0 !== await js(`document.getElementById('meas').textContent`) && await js(`[...document.querySelectorAll('#dockBuild .dk .lab')].map((l) => l.textContent).join(' | ')`) === 'Wall angle | Wall height | Quickdraws', 'the set\'s slack changes the measurements; the dock holds the wall only');
+  check(geo0 !== await js(`document.getElementById('meas').textContent`) && await js(`[...document.querySelectorAll('#dockBuild .dk .lab')].map((l) => l.textContent).join(' | ')`) === 'Wall angle | Wall height | Quickdraws | Simulation time | Speed', 'the set\'s slack changes the measurements; the dock holds the wall, then the simulation time and speed');
   for (const hd0 of handles) {
     const hd = [hd0[0], ...(await centre(`#lHandles .hd[data-h="${hd0[0].replace(/\d+$/, '')}"][data-i="${hd0[0].match(/\d+$/)[0]}"] .ring`))]; // where it is now: the drags before it moved things
     const m0 = await js(`document.getElementById('meas').textContent + document.getElementById('qd').textContent + document.getElementById('dockBuild').textContent + document.getElementById('lLive').innerHTML.length`);
@@ -491,7 +491,7 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
   // the wall's height: a stepper beside the angle, 10 to 100 m high, thirty quickdraws at most
   await send('Page.navigate', { url: URL_ + '?' + name + 'w#bar=0' }); await sleep(2500);
-  const dock = () => js(`[...document.querySelectorAll('#dockBuild .dk')].map((d) => d.querySelector('.lab').textContent + ' ' + d.querySelector('output').textContent).join(' | ')`);
+  const dock = () => js(`[...document.querySelectorAll('#dockBuild .dk:not(.sim)')].map((d) => d.querySelector('.lab').textContent + ' ' + d.querySelector('output').textContent).join(' | ')`);
   const dock0 = await dock();
   const ztog = () => js(`document.querySelector('[data-act="zoomtog"]').getAttribute('aria-pressed')`);
   check(dock0 === 'Wall angle 10° | Wall height 25m | Quickdraws 10' && await js(`window.whipper.state().geo.draws[0]`) === 3.3 && await ztog() === 'false', `the wall starts 25 m high and 10° out with ten quickdraws, the first 3.3 m along it, and Scroll to zoom off (${dock0})`);
@@ -577,11 +577,36 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   const far = await len();
   check(await js(`window.whipper.state().geo.belayX`) === 20 && await js(`document.querySelector('#dockWatch [data-act="time"] + output').textContent`) === '4s' && lasts(far, 4), `a belayer 20 m out is simulated for the 4 s simulation time (${far.join(', ')} s)`);
   check(await ended() && await js(`(() => { const S = window.whipper.state(), f = window.whipper.all()[0].sc; return S.s >= f.summary.free_fall_time_s + 4 - 0.02; })()`), 'and the fall plays to that end');
+  const tn0 = await js(`window.whipper.stat.falls`);
   await press('#dockWatch [data-act="time"][data-d="1"]'); await sleep(200);
-  check(await js(`[window.whipper.state().tab, window.whipper.state().time, document.querySelector('#barRun button').textContent].join(' ')`) === 'setup 5 Simulate', 'one second more takes the page back to the wall, to be simulated again');
+  const secs = (a) => a.map((x) => parseFloat(String(x).replace('ground ', '')));
+  const tStill = await len();
+  check(await js(`[window.whipper.state().tab, window.whipper.state().time].join(' ')`) === 'results 5' && await js(`window.whipper.stat.falls`) === tn0 && tStill.join() === far.join(), `one second more is only a setting: the results and their ${tStill.join(', ')} s stay, nothing is simulated`);
+  await press('.playb'); await sleep(300);
+  const re5 = await len();
+  check(secs(re5).every((t) => t <= 5.011) && Math.max(...secs(re5)) > 4.011 && await js(`window.whipper.state().tab`) === 'results', `play then simulates with the new time, up to 5 s, a fall that lands ending there (${re5.join(', ')} s)`);
+  await press('#barRun button'); await sleep(400); // Edit the wall
+  await press('#dockBuild [data-act="time"][data-d="1"]'); await sleep(200);
+  check(await js(`[window.whipper.state().tab, window.whipper.state().time, document.querySelector('#dockBuild [data-act="time"] + output').textContent, !!document.querySelector('#dockBuild [data-act="speed"][data-v="1"][aria-checked="true"]')].join(' ')`) === 'setup 6 6s true', 'on the wall the same two controls sit right of Quickdraws, and a second more there is for the next Simulate');
   await press('#barRun button'); await sleep(400); await ended();
   const more = await len();
-  check(more.every((x) => parseFloat(String(x).replace('ground ', '')) <= 5.011) && Math.max(...more.map((x) => parseFloat(String(x).replace('ground ', '')))) > 4.011, `and the next simulation goes on longer, up to 5 s, a fall that lands ending there (${more.join(', ')} s)`);
+  check(more.every((x) => parseFloat(String(x).replace('ground ', '')) <= 6.011) && Math.max(...more.map((x) => parseFloat(String(x).replace('ground ', '')))) > 4.011, `and the next simulation goes on longer, up to 6 s, a fall that lands ending there (${more.join(', ')} s)`);
+  // press and hold: + repeats while held; the simulation time is only a setting, simulated with at the next play
+  const holdDown = async (sel, ms) => { await js(`document.querySelector(${JSON.stringify(sel)})?.scrollIntoView({ block: 'center' })`); const c = await centre(sel); await mouse('mousePressed', c[0], c[1]); await sleep(ms); const mid_ = await js(`[window.whipper.state().time, window.whipper.stat.falls]`); await mouse('mouseReleased', c[0], c[1]); await sleep(100); return mid_; };
+  const ho_t0 = await js(`window.whipper.state().time`), ho_n0 = await js(`window.whipper.stat.falls`);
+  const ho_held = await holdDown('#dockWatch [data-act="time"][data-d="1"]', 1300);
+  await sleep(300);
+  const ho_n1 = await js(`window.whipper.stat.falls`), ho_t1 = await js(`window.whipper.state().time`), ho_nf = await js(`window.whipper.all().length`);
+  check(ho_t1 - ho_t0 >= 5 && ho_held[0] === ho_t1 && ho_held[1] === ho_n0 && ho_n1 === ho_n0 && await js(`window.whipper.state().tab`) === 'results',
+    `holding + on Simulation time steps it on (${ho_t0} -> ${ho_t1} s), shown as it goes, and nothing is simulated, held or let go`);
+  await press('.playb'); await sleep(300);
+  const ho_len = await len(), ho_n2 = await js(`window.whipper.stat.falls`);
+  check(ho_n2 - ho_n0 === ho_nf && await js(`window.whipper.state().simTime`) === ho_t1 && secs(ho_len).every((t) => t <= ho_t1 + 0.011), `play simulates the falls once with it, a fall that lands ending there (${ho_n2 - ho_n0} falls for ${ho_nf}; ${ho_len.join(', ')} s)`);
+  await press('#barRun button'); await sleep(400); // Edit the wall
+  const ho_h0 = await js(`window.whipper.state().geo.ctrl.at(-1)[1]`);
+  await holdDown('#dockBuild [data-act="wall"][data-d="1"]', 1000);
+  const ho_h1 = await js(`window.whipper.state().geo.ctrl.at(-1)[1]`), ho_h2 = await js(`window.whipper.state().geo.ctrl.at(-1)[1]`);
+  check(ho_h1 - ho_h0 >= 4 && ho_h1 === ho_h2 && await js(`document.querySelector('#dockBuild [data-act="wall"] + output').textContent`) === Math.round(ho_h1) + 'm', `holding + on Wall height raises it step by step and stops when let go (${Math.round(ho_h0)} -> ${Math.round(ho_h1)} m)`);
   await send('Page.navigate', { url: URL_ + '?' + name + 'g#tab=results&time=60&bar=1' }); await sleep(3000); await ended();
   const sixty = await len();
   check(lasts(sixty, 60) && await js(`document.querySelector('#dockWatch [data-act="time"][data-d="1"]').disabled`), `time=60 in the address: 60 s, and no more (${sixty.join(', ')} s)`);

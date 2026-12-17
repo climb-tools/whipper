@@ -408,22 +408,26 @@ table.t.as td:last-child{width:28%;color:var(--ink2)}
 .playb{flex:none;width:58px;height:58px;border-radius:50%;background:var(--coral);box-shadow:0 4px 0 var(--coral-deep);display:grid;place-items:center;color:#fff;transition:transform .07s,box-shadow .07s}
 .playb:active{transform:translateY(3px);box-shadow:0 1px 0 var(--coral-deep)}
 .playb svg{width:24px;height:24px}
-.scrub{flex:1;min-width:0;padding:0 6px 0 8px}
+.scrub{min-width:0;padding:0 6px 0 8px}
 .scrub .trk{position:relative;height:40px;cursor:pointer;touch-action:none}
 .scrub .trk svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .scrub .th{position:absolute;top:50%;width:24px;height:36px;margin:-18px 0 0 -12px;border-radius:12px;background:var(--ink);border:4px solid #fff;box-shadow:0 3px 0 rgba(23,26,74,.22);pointer-events:none}
 .scrub .cap{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:12.5px;color:var(--ink2);margin-top:1px;white-space:nowrap}
 .scrub .cap span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .scrub .cap b{font:700 13.5px/1 var(--display);color:var(--ink);font-variant-numeric:tabular-nums}
-#dockWatch .dk{flex:none;width:132px}
-#dockWatch .dk.spd{width:auto;grid-template-columns:auto;justify-items:center;padding:7px 6px 6px}
-#dockWatch.two{flex-wrap:wrap;row-gap:6px} /* a narrow picture: the play button and the time line on one row, the two settings below */
-#dockWatch.two .scrub{flex:1 1 calc(100% - 70px)}
-#dockWatch.two .dk{flex:1 1 120px;width:auto}
-#dockWatch.two .dk.spd{flex:1.4 1 170px}
+.dock{flex-wrap:wrap;row-gap:6px;justify-content:center} /* what has no room on the row wraps below it, in the middle */
+.dock .scrub{flex:1 1 200px} /* the time line keeps room to be dragged */
+#dockBuild .dk:not(.sim){flex:1 1 96px}
+#dockBuild .dk:not(.spd){grid-template-columns:32px 1fr 32px}
+#dockBuild .dk:not(.spd) button{width:32px}
+.dk.sim{flex:none}
+.dk.simt{width:108px}
+.dk.spd{grid-template-columns:auto;justify-items:center}
 .spd .seg.sm{padding:3px;gap:2px;border-radius:11px;background:none}
-.spd .seg.sm button{width:auto;height:auto;min-height:34px;padding:0 9px;font-size:13.5px;background:none;box-shadow:none}
-.spd .seg.sm button[aria-checked="true"]{background:#fff;box-shadow:0 2px 0 var(--line)}
+.spd .seg.sm button{width:auto;height:auto;min-height:34px;padding:0 7px;font-size:13.5px;background:none;box-shadow:none}
+/* the simulation's controls share the Simulate button's colour */
+.dk.simt button{background:var(--coral);color:#fff;box-shadow:0 2px 0 var(--coral-deep)}
+.spd .seg.sm button[aria-checked="true"]{background:var(--coral);color:#fff;box-shadow:0 2px 0 var(--coral-deep)}
 .stagetop{position:absolute;top:14px;left:14px;right:14px;z-index:3;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none}
 .stagetop>*{pointer-events:auto}
 .pill{display:inline-flex;align-items:center;gap:8px;background:#fff;border-radius:14px;padding:0 14px;height:40px;font:700 14.5px/1 var(--display);box-shadow:0 6px 18px -8px rgba(10,14,60,.5)}
@@ -584,3 +588,6 @@ table.t.as td:last-child{width:28%;color:var(--ink2)}
   .btn.quick svg{display:none}
   .bar .btn.quick{padding:0 9px}
 }
+
+/* a − or + is held down to repeat: no long-press menu, selection or double-tap zoom */
+button[data-d]{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
