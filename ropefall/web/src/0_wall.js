@@ -157,14 +157,16 @@ function inRock(prof, p, pad) {
 /* ---------- rope on rock ----------
    The wall is a prism: every corner of the outline runs straight across it. So the loaded rope between two points is laid
    over the outline like a taut string in the side view, and sideways it goes on in proportion to the way it has come.
-   wrap: the corners (from cand, in order) that the straight rope from A to B would pass on the wrong side of. */
-function wrap(A, B, cand) {
+   wrap: the corners (from cand, in order) that the straight rope from A to B would pass on the wrong side of. With ends
+   false, only rock alongside the piece of rope counts; with ends true, also rock beyond its ends, which the rope must go
+   round when it cuts through the rock (a lip hanging lower than both quickdraws, which the rope wraps from below). */
+function wrap(A, B, cand, ends) {
   const ab = sub(B, A), l = Math.hypot(ab[0], ab[1]) || 1;
   let best = -1, bd = 0.004;
-  cand.forEach((p, i) => { const t = dot(sub(p, A), ab) / (l * l), d = -cross(ab, sub(p, A)) / l; if (t > 0.002 && t < 0.998 && d > bd) { bd = d; best = i; } }); // only rock alongside the piece of rope, not beyond its ends
+  cand.forEach((p, i) => { const t = dot(sub(p, A), ab) / (l * l), d = -cross(ab, sub(p, A)) / l; if ((ends || (t > 0.002 && t < 0.998)) && d > bd) { bd = d; best = i; } });
   if (best < 0) return [];
   const P = cand[best];
-  return wrap(A, P, cand.slice(0, best)).concat([P], wrap(P, B, cand.slice(best + 1)));
+  return wrap(A, P, cand.slice(0, best), ends).concat([P], wrap(P, B, cand.slice(best + 1), ends));
 }
 /* Where the rope from a (at sa along the wall) to b (at sb) lies on the rock: the corners between the two along the wall, each
    as { p3: the point in space, j: the corner's index in the outline, out: the direction out of the rock there }. a and b in
@@ -174,7 +176,11 @@ function ropeOver(prof, a, sa, b, sb) {
   const s0 = Math.min(sa, sb) + 0.05, s1 = Math.max(sa, sb) - 0.05, cand = [], idx = [];
   prof.pts.forEach((p, j) => { if (j && j < prof.pts.length - 1 && prof.S[j] > s0 && prof.S[j] < s1) { cand.push(p); idx.push(j); } });
   if (!cand.length) return [];
-  const mid = wrap([a[0], a[1]], [b[0], b[1]], cand);
+  // does the straight rope cut through the rock? Then it goes round whatever sticks out between the bolts, even past its ends
+  const A = [a[0], a[1]], B = [b[0], b[1]], P = prof.pts;
+  let cuts = false;
+  for (let i = 0; i + 1 < P.length && !cuts; i++) cuts = segX(A, B, P[i], P[i + 1]);
+  const mid = wrap(A, B, cand, cuts);
   if (!mid.length) return [];
   const way = [[a[0], a[1]]].concat(mid, [[b[0], b[1]]]), run = [0];
   for (let i = 1; i < way.length; i++) run.push(run[i - 1] + dist(way[i - 1], way[i]));
