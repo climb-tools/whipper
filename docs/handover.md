@@ -52,8 +52,9 @@ warning says what happens, why it matters and what to change.
 
 ## Known limits
 
-- Not modelled: rope weight, a climber with legs or sideways swing, sliding down a
-  slab, regaining footing, failed gear.
+- Not modelled: rope weight, a climber with legs or sideways swing, tumbling or knocks
+  on a slab (the climber slides as a point, friction 0.4, a guess), regaining footing,
+  failed gear.
 - Rope on rock: coefficient grows with contact length (edges ≥ 5 cm radius, up to 1 m
   per contact, ×1.9 at most); a contact over several corners is one bend, its rope a
   little long. Guesses, listed in the page's Assumptions.
@@ -72,8 +73,8 @@ warning says what happens, why it matters and what to change.
    `belayerRig` can drift), shared helpers, the click dispatcher, one hash parser, CSS
    by component.
 3. **Texts on the wall configuration page:** ask the owner which.
-4. **Plan with the owner, then build:** climber sliding down a slab; quickdraw draping
-   over a lip.
+4. **Plan with the owner, then build:** quickdraw draping over a lip. (The climber
+   sliding down a slab is built: options A and B of the slab study.)
 5. **Belayer pulled far from the wall** (last): "how many G and what direction they
    come from. falling and being dragged can be a real problem". Ask what they see at
    the crag first.

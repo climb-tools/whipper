@@ -25,13 +25,14 @@ function loadModel() {
         wallDeg (the rock face for a belayer pulled into it: degrees past vertical, rising from x = 0; leave out for no wall),
         bodyK and bodyC (how the climber's and the belayer's body give in the harness, N/m and N s/m; leave out for rigid masses),
         standoff and pushOff (the climber swings: how far out from the rock their harness is, in m, and how fast they leave the wall,
-        in m/s; leave standoff out and they fall straight down. On a slab the model lets nobody swing),
+        in m/s; leave standoff out and they fall straight down. Past an outline they slide down a slab; on a slab given as wallDeg nobody swings),
+        slide (the friction between a sliding climber and the rock, 0.4 if left out),
         belay: [x, y, z], draws: [[x, y, z] of every bolt], lengths in m.
         wall: the rock's outline in the side view, [[x, y], ...] from the foot to the top (replaces wallDeg).
         Optional, one entry per bolt: drawLengths (each quickdraw's own length), and rock: null for a quickdraw, or
         { mu, out: [x, y, z] } where the point is no quickdraw but a place on the rock the loaded rope bends over. } */
 function writeInput(q) {
-  const n = 23 + 3 + 8 * q.draws.length, pc = pace(q);
+  const n = 24 + 3 + 8 * q.draws.length, pc = pace(q);
   const points = q.draws.map((p, i) => {
     const rock = q.rock && q.rock[i];
     return rock ? [p[0], p[1], p[2], -1, rock.mu, rock.out[0], rock.out[1], rock.out[2]] : [p[0], p[1], p[2], q.drawLengths ? q.drawLengths[i] : q.drawLength, 0, 0, 0, 0];
@@ -40,7 +41,7 @@ function writeInput(q) {
   if (nw) new Float64Array(MODEL.memory.buffer, wa, nw).set(q.wall.flat());
   const at = MODEL.rf_input(n); // may grow the memory, so ask for the buffer only afterwards
   new Float64Array(MODEL.memory.buffer, at, n).set([q.rope, q.climberKg, q.belayerKg, q.catch, q.slipN, q.above, q.slack, q.friction, q.exponent,
-    q.groundFriction, q.drawLength, q.jumpHeight, q.jumpDelay, q.reaction, q.ledge, pc.dt, pc.end, pc.every, q.wallDeg == null ? 90 : q.wallDeg, q.bodyK || 0, q.bodyC || 0, q.standoff == null ? -1 : q.standoff, q.pushOff || 0, ...q.belay, ...points.flat()]);
+    q.groundFriction, q.drawLength, q.jumpHeight, q.jumpDelay, q.reaction, q.ledge, pc.dt, pc.end, pc.every, q.wallDeg == null ? 90 : q.wallDeg, q.bodyK || 0, q.bodyC || 0, q.standoff == null ? -1 : q.standoff, q.pushOff || 0, q.slide == null ? 0.4 : q.slide, ...q.belay, ...points.flat()]);
 }
 const modelMessage = () => new TextDecoder().decode(new Uint8Array(MODEL.memory.buffer, MODEL.rf_message(), MODEL.rf_message_len()));
 const modelOutput = () => new Float64Array(MODEL.memory.buffer, MODEL.rf_output(), MODEL.rf_output_len());
@@ -62,6 +63,8 @@ function runLead(q) {
   }
   const o = modelOutput(), x = modelExtra();
   const ns = o[0], nd = o[1], kN = (v) => v / 1000;
+  // past an outline, the climber's way from letting go until the rope comes tight: time, out, up every 10 ms
+  const fw = 4 + 5 * (nd + 1), nf = x[fw] || 0, way = (k) => Array.from({ length: nf }, (_, i) => x[fw + 1 + 3 * i + k]);
   // every recorded instant: OUT_SAMPLE numbers, then the tension in each piece of rope, belayer to climber
   const stride = OUT_SAMPLE + nd + 1;
   const col = (j, f) => { const a = new Array(ns); for (let i = 0; i < ns; i++) { const v = o[OUT_HEADER + nd + i * stride + j]; a[i] = f ? f(v) : v; } return a; };
@@ -70,6 +73,7 @@ function runLead(q) {
     belayerTravel: o[9], belayerLift: o[10], belayerAtLimit: o[11] > 0, deviceSlip: o[12], timeSlack: o[13], unsettled: o[14], ropeOut: o[15],
     groundHit: o[16] > 0 ? { t: o[17], speed: o[18] } : null, belayerHitSpeed: o[19] > 0 ? o[20] : null, belayerDragged: o[21], belayerRanIn: o[22], belayerHitWall: o[23],
     swings: o[24] > 0, wallHit: o[24] > 0 && o[26] > 0 ? { t: o[25], speed: o[26] } : null, // the climber meeting the wall on the swing
+    flightT: way(0), flightX: way(1), flightY: way(2),
     followed: x[0] > 0, tEnd: x[1], ledge: x[2] > 0 ? x[3] : null, // simulated past its duration to follow a sliding belayer; the ground hit was on a ledge this high
     steps: Math.round(Math.max(pace(q).end, x[1] || 0) / pace(q).dt), dt: MODEL_DT * SAMPLE_EVERY,
     drawPeaks: Array.from(o.subarray(OUT_HEADER, OUT_HEADER + nd), kN),

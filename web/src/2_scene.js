@@ -312,10 +312,11 @@ function stateAt(D, run, s) {
   let H, along = 0, up = 0, takenIn = 0, phase = 'ready', t = 0, tau = 0, force = 0, vy = 0, vb = 0, pieces = null;
   if (s <= 0) H = D.start.slice();
   else if (s < tff || !sc) {
-    const ss = Math.min(s, tff), y = D.yh - 0.5 * G * ss * ss;
-    // a climber who swings drifts out at the speed they left the wall with; on a slab they are eased under the last carabiner
-    H = [D.front ? top[0] : D.swing ? D.start[0] + (run ? run.set : curSet()).push * ss : onLedge ? D.start[0] : Math.max(lerp(D.start[0], top[0], smooth(ss / tff)), faceAt(D.prof, y) + 0.14), y];
-    phase = s < tff ? 'fall' : 'tight'; vy = -G * ss;
+    const ss = Math.min(s, tff), way = flightAt(sc, ss), y = way ? way[1] : D.yh - 0.5 * G * ss * ss;
+    // the way the model gives: flying off the rock, and sliding down a slab; without one a climber who swings drifts out at the
+    // speed they left the wall with, and one who falls plumb is eased under the last carabiner
+    H = [D.front ? top[0] : way ? way[0] : D.swing ? D.start[0] + (run ? run.set : curSet()).push * ss : onLedge ? D.start[0] : Math.max(lerp(D.start[0], top[0], smooth(ss / tff)), faceAt(D.prof, y) + 0.14), y];
+    phase = s < tff ? 'fall' : 'tight'; vy = way ? (y - flightAt(sc, Math.max(0, ss - 0.02))[1]) / Math.max(1e-3, Math.min(ss, 0.02)) : -G * ss;
     if (sc) { // a belayer who is already moving when the rope comes tight: running out, or pushing off early
       const u = smooth(clamp((ss / tff - 0.35) / 0.65, 0, 1));
       along = sc.series.belayer_along_m[0] * u; up = sc.series.belayer_up_m[0] * u; takenIn = Math.max(0, D.freeFall - sc.summary.free_fall_m) * u;

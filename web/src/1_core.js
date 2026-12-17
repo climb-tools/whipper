@@ -44,7 +44,7 @@ const sides = () => W.ids.map((id) => W.zs[id] || 0), lens0 = () => W.ids.map((i
 /* What a new set holds: the example's people and gear. A soft catch is timed at the moment the rope comes tight; a rescue
    belayer drops off their stance half a second into the fall. */
 const BASE = { catches: ['braced', 'soft'], rope: 'cobra', device: 'locks', slack_m: 0.5, draw_m: 0.25, climber_kg: 70, belayer_kg: 70, push: 0.5, body: true,
-  jumpHeight: 0.3, jumpDelay: 0, reaction: 0.5, ledge: 3, rock: 'limestone', friction: 0.17, grip: 0.6 };
+  jumpHeight: 0.3, jumpDelay: 0, reaction: 0.5, ledge: 3, rock: 'limestone', friction: 0.17, grip: 0.6, slide: 0.4 };
 const EXPONENT = 0.22; // how fast the friction in a carabiner falls as the load rises; measured, not a setting
 const MAX_SETS = 6, LETTER = 'ABCDEF';
 const ROPES = [
@@ -104,6 +104,7 @@ const FIELDS = [
   { k: 'rock', g: 'fine', label: 'Rock', opts: ROCKS.map((r) => ({ v: r.id, t: r.name, note: 'Friction ' + f2(r.mu) })), name: (v) => rockById(v).name.toLowerCase(), help: 'Counts only where the rope lies on the rock.' },
   { k: 'friction', g: 'fine', label: 'Carabiner friction', num: { min: 0.05, max: 0.35, step: 0.01 }, fmt: f2, name: (v) => 'carabiners ' + f2(v), help: f2(BASE.friction) + ' fits measured falls.' },
   { k: 'grip', g: 'fine', label: 'Grip on the ground', num: { min: 0.2, max: 1.2, step: 0.05 }, fmt: f2, name: (v) => 'grip ' + f2(v), help: 'How well the belayer’s feet hold. ' + f2(BASE.grip) + ' is a guess.' },
+  { k: 'slide', g: 'fine', label: 'Climber on rock', num: { min: 0.2, max: 0.6, step: 0.05 }, fmt: f2, name: (v) => 'climber on rock ' + f2(v), help: 'How much the rock holds back a climber sliding down a slab. ' + f2(BASE.slide) + ' is a guess.' },
 ];
 const GROUPS = [['catch', 'Catch'], ['gear', 'Gear'], ['people', 'People'], ['fine', 'Friction']];
 const fieldOf = (k) => FIELDS.find((f) => f.k === k);
@@ -179,7 +180,7 @@ function modelRun(set, kind, lead) {
   set = Object.assign({}, set); // as it is now: it may change before the worker answers
   const q = { time: S.simTime, rope: ropeById(set.rope).n, climberKg: set.climber_kg, belayerKg: set.belayer_kg, catch: CATCH_N[kind],
     slipN: set.device === 'tube' ? TUBE_SLIP_KN * 1000 : 0, above: g.above, slack: set.slack_m, friction: set.friction, exponent: EXPONENT, groundFriction: set.grip, drawLength: set.draw_m, jumpHeight: set.jumpHeight, jumpDelay: set.jumpDelay, reaction: set.reaction, ledge: set.ledge,
-    wall: g.ctrl, bodyK: set.body ? BODY.k : 0, bodyC: set.body ? BODY.c : 0, standoff: HX, pushOff: set.push, belay: D.belay3, draws: D.route.draws, drawLengths: D.route.drawLengths, rock: D.route.rock };
+    wall: g.ctrl, bodyK: set.body ? BODY.k : 0, bodyC: set.body ? BODY.c : 0, standoff: HX, pushOff: set.push, slide: set.slide, belay: D.belay3, draws: D.route.draws, drawLengths: D.route.drawLengths, rock: D.route.rock };
   return lead ? lead(q).then((r) => leadResult(set, kind, D, above, r)) : leadResult(set, kind, D, above, runLead(q));
 }
 function leadResult(set, kind, D, above, r) {
@@ -192,7 +193,7 @@ function leadResult(set, kind, D, above, r) {
   if (r.wallHit && r.wallHit.speed >= 0.3) {
     const v = r.wallHit.speed, like = v * v / (2 * G);
     swung = { level: wallLevel(v), speed_m_s: v, t_s: r.wallHit.t, like_m: like,
-      text: 'the climber swings into the wall at ' + kmh(v) + ' km/h, ' + f1(r.wallHit.t) + ' s after the rope comes tight. That is like jumping down ' + f2(like) + ' m and landing feet first on the rock' };
+      text: 'the climber ' + (r.wallHit.t < 0 ? 'meets the rock at ' + kmh(v) + ' km/h, before the rope comes tight' : 'swings into the wall at ' + kmh(v) + ' km/h, ' + f1(r.wallHit.t) + ' s after the rope comes tight') + '. That is like jumping down ' + f2(like) + ' m and landing feet first on the rock' };
   }
   if (r.groundHit) { // the ground, or a ledge of the wall, which counts as ground
     const before = r.groundHit.t < 0, v = r.groundHit.speed, ledge = r.ledge;
@@ -223,10 +224,13 @@ function leadResult(set, kind, D, above, r) {
   const two = (a) => (a.length > 1 ? a : [a[0], a[0]]); // a fall that lands in free fall has a single sample
   const floor = HARNESS_M + (ground && ground.ledge_m != null ? ground.ledge_m : 0); // where a fall that lands before the rope comes tight stops
   const before = ground && ground.before ? Math.max(0, D.yh - floor) : null; // a climber who starts less than that above it falls nothing
-  const tff = before != null ? Math.sqrt(2 * before / G) : Math.sqrt(2 * r.freeFall / G);
+  // past the wall's outline the model gives the climber's way until the rope comes tight: on a slab they slide, which takes longer than falling
+  const way = r.flightT && r.flightT.length > 1 ? r.flightT.length : 0, landsAt = way ? r.flightY.findIndex((y) => y <= floor) : -1;
+  const flown = !way ? null : before != null && landsAt > 0 ? r.flightT[landsAt] : r.flightT[way - 1]; // landing in the free fall: when they reach the ground or the ledge
+  const tff = flown != null ? flown : before != null ? Math.sqrt(2 * before / G) : Math.sqrt(2 * r.freeFall / G);
   return Object.defineProperty({
     setup: { rope: ropeById(set.rope).name, climber_kg: set.climber_kg, belayer_kg: set.belayer_kg, slack_m: set.slack_m, draw_m: set.draw_m, above_last_draw_m: above, catch: kind, device: set.device,
-      bodies: set.body ? 'people' : 'rigid', carabiner_friction: set.friction, grip: set.grip, jump_m: kind === 'soft' ? set.jumpHeight : null, jump_delay_s: kind === 'soft' ? set.jumpDelay : null, reaction_s: kind === 'rescue' ? set.reaction : null },
+      bodies: set.body ? 'people' : 'rigid', carabiner_friction: set.friction, grip: set.grip, climber_on_rock: set.slide, jump_m: kind === 'soft' ? set.jumpHeight : null, jump_delay_s: kind === 'soft' ? set.jumpDelay : null, reaction_s: kind === 'rescue' ? set.reaction : null },
     summary: {
       free_fall_m: before != null ? before : r.freeFall, followed_s: r.followed ? r.tEnd : 0, free_fall_time_s: tff, impact_speed_m_s: r.impactSpeed,
       peak_climber_kN: r.peakClimber, peak_climber_g: r.peakClimber * 1000 / (set.climber_kg * G), time_of_peak_s: r.tPeak,
@@ -505,7 +509,7 @@ function measure(geo, set) {
   const hd = hr > 1e-9 ? [(P3[0][0] - belay3[0]) / hr, 0, (P3[0][2] - belay3[2]) / hr] : [0, 0, 0];
   const P = P3.map(pr), cf = at(prof, sc);
   rocks.forEach((k) => { k.p = pr(k.p3); });
-  return { front, prof, L, lens, P3, C3, belay3, P, swing: !m.error && m.swings, sc, cf, // on a slab nobody swings: there the climber falls straight down
+  return { front, prof, L, lens, P3, C3, belay3, P, swing: !m.error && m.swings, sc, cf, // the climber swings, and on a slab slides down the rock
     CL: C3.map(pr), HG: hang.map(pr), top: pr(C3[n - 1]), belay: pr(belay3), yh, start: front ? [top3[2], yh] : [startX, yh],
     // what goes to the model, and which of its points are quickdraws (qIdx) and which lie on the rock (rocks)
     route: { draws: pts.map((p) => p.p), drawLengths: pts.map((p) => p.len), rock: pts.map((p) => p.rock) }, qIdx, rocks, contacts,
@@ -525,6 +529,16 @@ function fixGeo(geo) {
 function sample(sc, key, t) {
   const a = sc.series[key], x = clamp(t / DT, 0, a.length - 1), i = Math.min(a.length - 2, Math.floor(x));
   return lerp(a[i], a[i + 1], x - i);
+}
+/* where the climber is s seconds after letting go and before the rope comes tight, [out, up], on the way the model gives past
+   the wall's outline (flying, then sliding down a slab); null where it gives none, and the free fall is a parabola */
+function flightAt(sc, s) {
+  const r = sc && sc.raw, T = r && r.flightT;
+  if (!T || T.length < 2) return null;
+  let i = 0;
+  while (i < T.length - 2 && T[i + 1] < s) i++;
+  const u = clamp((s - T[i]) / ((T[i + 1] - T[i]) || 1), 0, 1);
+  return [lerp(r.flightX[i], r.flightX[i + 1], u), lerp(r.flightY[i], r.flightY[i + 1], u)];
 }
 const runTff = (run, D) => (run.sc ? run.sc.summary.free_fall_time_s : D.tff);
 function timeline() {

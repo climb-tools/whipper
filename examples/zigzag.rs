@@ -51,6 +51,7 @@ fn route(sideways: f64, draw_length: f64, friction: f64, exponent: f64) -> LeadF
         wall_overhang: Some(lean),
         climber_body: Some(Body::person()),
         belayer_body: Some(Body::person()),
+        climber_rock_friction: whipper::lead::DEFAULT_CLIMBER_ROCK_FRICTION,
         wall_profile: Vec::new(),
         follow_slide: false,
         climber_swing: Some(Swing {

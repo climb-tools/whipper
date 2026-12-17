@@ -21,8 +21,9 @@
 //! more: no wall), the stiffness in N/m and the damping in N·s/m of the
 //! climber's and the belayer's body (stiffness 0: rigid masses), how far
 //! out from the rock the climber's harness is in m (negative: they fall
-//! straight down and do not swing; on a slab they never swing) and how fast
-//! they leave the wall in m/s, belay
+//! straight down and do not swing; on a slab given as a plane they never
+//! swing) and how fast they leave the wall in m/s, the friction between the
+//! climber and rock that leans back, which they slide down (0.4), belay
 //! x y z, then eight numbers for every point of the route, from the bottom:
 //! x y z, the length of the quickdraw there (negative: no quickdraw, the
 //! rope lies on the rock at this point), the friction coefficient of that
@@ -51,8 +52,8 @@
 //!   rock on the left walking up it. 2 to 32 points, sections at least
 //!   10 cm, 10 to 100 m high, nothing below the ground, no crossing. While
 //!   one is set, input 18 (the overhang) is ignored, and a climber with a
-//!   standoff (input 21 not negative) swings unless the rock at their
-//!   height leans back. `rf_wall(0)` clears it: the plane of input 18 again.
+//!   standoff (input 21 not negative) swings, and slides down rock that
+//!   leans back. `rf_wall(0)` clears it: the plane of input 18 again.
 //!   As with `rf_input`, take `memory.buffer` only after the call.
 //! * `rf_follow(1)`: when the duration (input 16) is reached and the belayer
 //!   is still sliding over the ground faster than 0.1 m/s, keep simulating
@@ -73,12 +74,16 @@
 //!   and its strain at the climber's peak force, and the unstretched rope
 //!   it holds in m when the rope came taut, at that peak and at the end
 //!   (only reported; the rope slid through each point follows from them);
+//!   then, past an outline, the climber's way before the rope came taut:
+//!   the number of points, then for each the time since letting go in s,
+//!   how far out and how high the climber is in m, every 10 ms and at the
+//!   moment the rope comes taut (or they land on a ledge); none without one;
 //! * after `rf_route`: 0 whether the climber swings (1 or 0), 1 how far out
 //!   from the foot of the wall their harness starts, in m (0 if they do not
 //!   swing).
 //!
-//! Header 24 (whether the climber swings) is what the model did, so with an
-//! outline it is 0 where a slab at the climber's height left the swing out.
+//! Header 24 (whether the climber swings) is what the model did, so it is 0
+//! on a slab given as a plane.
 //! The climber's hardest meeting with the rock (25 and 26) can come before
 //! the rope is taut past an outline; its time is then negative.
 
@@ -97,7 +102,7 @@ static EXTRA: Mutex<Vec<f64>> = Mutex::new(Vec::new());
 const HEADER: usize = 27;
 const SAMPLE: usize = 10;
 /// Input numbers before the belay position.
-const FIXED_INPUTS: usize = 23;
+const FIXED_INPUTS: usize = 24;
 /// Input numbers for each point of the route above the belay.
 const PER_POINT: usize = 8;
 /// Numbers in `rf_extra` after `rf_lead` and after `rf_route`.
@@ -217,7 +222,7 @@ fn parse(input: &[f64], kept: &Settings) -> Result<(LeadFall, f64, f64, f64), St
     let (settings, points) = input.split_at(FIXED_INPUTS);
     let (belay, points) = points.split_at(3);
     let points = points.as_chunks::<PER_POINT>().0;
-    let &[rope, climber_mass, belayer_mass, catch, device_slip, above, slack, friction, friction_load_exponent, ground_friction, draw_length, jump_height, jump_delay, reaction, ledge, dt, t_end, sample_every, wall_degrees, body_stiffness, body_damping, standoff, push_off] =
+    let &[rope, climber_mass, belayer_mass, catch, device_slip, above, slack, friction, friction_load_exponent, ground_friction, draw_length, jump_height, jump_delay, reaction, ledge, dt, t_end, sample_every, wall_degrees, body_stiffness, body_damping, standoff, push_off, rock_friction] =
         settings
     else {
         unreachable!()
@@ -269,11 +274,11 @@ fn parse(input: &[f64], kept: &Settings) -> Result<(LeadFall, f64, f64, f64), St
         wall_overhang: (!outline && wall_degrees.abs() < 90.0).then(|| wall_degrees.to_radians()),
         climber_body: body,
         belayer_body: body,
-        // On a slab the climber slides down the rock, which a swing does not
-        // describe: there they fall straight down as before. With an outline
-        // the model decides that from the rock at the climber's height.
+        // On a slab given as a plane the climber falls straight down as
+        // before; past an outline they slide down it.
         climber_swing: (standoff >= 0.0 && (outline || wall_degrees >= 0.0))
             .then_some(Swing { standoff, push_off }),
+        climber_rock_friction: rock_friction,
         wall_profile: kept
             .wall
             .as_chunks::<2>()
@@ -433,6 +438,8 @@ fn lead_with(input: &[f64], settings: &Settings) -> Result<(Vec<f64>, Vec<f64>),
         ]);
         debug_assert_eq!(extra.len() - before, PER_PIECE);
     }
+    extra.push(outcome.flight.len() as f64);
+    extra.extend(outcome.flight.iter().flatten());
     Ok((out, extra))
 }
 
@@ -445,7 +452,7 @@ mod tests {
         let fall = LeadFall::example();
         let mut input = vec![
             0.0, 80.0, 80.0, 0.0, 0.0, 1.5, 0.5, 0.17, 0.22, 0.6, 0.25, 0.5, 0.0, 0.3, 0.0, 1e-4,
-            2.0, 100.0, 90.0, 0.0, 0.0, -1.0, 0.0,
+            2.0, 100.0, 90.0, 0.0, 0.0, -1.0, 0.0, 0.4,
         ];
         input.extend_from_slice(&[fall.belay.x, fall.belay.y, fall.belay.z]);
         for p in &fall.draws {
@@ -535,7 +542,11 @@ mod tests {
         // last piece's is that peak), and its rope, which all together grows
         // by what slipped through the device and nothing else.
         let pieces = out[1] as usize + 1;
-        assert_eq!(extra.len(), EXTRA_LEAD + PER_PIECE * pieces);
+        // Then the way the climber flew, from where they let go.
+        let flown = extra[EXTRA_LEAD + PER_PIECE * pieces] as usize;
+        let way = &extra[EXTRA_LEAD + PER_PIECE * pieces + 1..];
+        assert!(flown > 10 && way[0] == 0.0 && way[3] > 0.0, "{flown}");
+        assert_eq!(extra.len(), EXTRA_LEAD + PER_PIECE * pieces + 1 + 3 * flown);
         let piece = |i: usize, k: usize| extra[EXTRA_LEAD + PER_PIECE * i + k];
         assert!((piece(pieces - 1, 0) - out[4]).abs() < 1e-9);
         for k in [3, 4] {

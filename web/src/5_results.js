@@ -3,7 +3,7 @@ let SMAX = 3.5; // seconds the charts cover; longer when a long rope takes longe
 const seriesStart = (r) => r.sc.series.climber_height_m[0] + r.sc.summary.free_fall_m;
 function valueAt(r, key, s) {
   const tff = r.sc.summary.free_fall_time_s;
-  if (s < tff) return key === 'climber_height_m' ? seriesStart(r) - 0.5 * G * s * s : 0;
+  if (s < tff) { const way = flightAt(r.sc, s); return key === 'climber_height_m' ? (way ? way[1] : seriesStart(r) - 0.5 * G * s * s) : 0; }
   return sample(r.sc, key, s - tff);
 }
 const signed = (v, d) => (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v).toFixed(d);

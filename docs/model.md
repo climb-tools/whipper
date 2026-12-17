@@ -108,6 +108,20 @@ Two things end a fall badly, and both are reported:
   walls the fall is longer than the height alone says (0.3 m at 20°, 0.6 m at 35°), and
   the turn at the last carabiner follows the climber. See "What the wall tells apart"
   below for why this is there.
+- **Climber down a slab.** Past an outline (`wall_profile`, what the page sends) the
+  climber starts and comes off a slab as off any rock, and flies until the rock stops
+  them, which on a slab is soon. The rock takes only the speed square to it; from then
+  on they slide along the outline, over sections of any angle and round its corners.
+  Gravity and the rope press them onto rock that leans back, and that push times a
+  friction coefficient (`climber_rock_friction`, 0.4, a guess; on the page "Climber on
+  rock") holds back their sliding, to a stop where it can. Where nothing presses them
+  on any more, because the rock steepens past their path or the rope pulls them off,
+  they fly again until the next contact. A ledge is still ground. On steep and
+  overhanging rock nothing changes: there the climber hangs on the rope and the wall
+  only stops them. A point and no more: no rolling, tumbling or knocks. With 0.4 the
+  climber slides on anything steeper than about 68° from vertical; on flatter rock
+  they would stop, and flatter than 60° counts as a ledge anyway. A slab given as a
+  plane (`--wall` below 0) still lets the climber fall plumb.
 
 ### People and steel
 
@@ -242,7 +256,7 @@ under a 20° overhang the soft catch then brings the climber in at only 2 km/h. 
 the meeting gentler (11.3 km/h with none, 7.5 with 3 m), and a longer runout harder.
 None of this is measured: the climber is a point that the wall stops dead, with no
 legs to take the blow, the speed at which they leave the wall is a guess with three
-settings, and a slab, where a falling climber slides, is left out.
+settings. On a slab the climber slides (above); the numbers here are for an overhang.
 
 ## Performance
 
@@ -278,8 +292,9 @@ parts in a million. Nothing is allocated inside the time loop.
 - The rope has no weight and no inertia: stretch does not travel as a wave.
 - The climber is a point. Without `--push-off` they fall straight down below the last
   quickdraw; with it they swing in the plane square to the wall and stop dead against
-  it. No legs, no swing sideways, no sliding down a slab, and the wall they meet is
-  the flat face, without the page's bulges and dimples. The last quickdraw is taken to
+  it, and past an outline slide down rock that leans back with one friction
+  coefficient. No legs, no swing sideways, no tumbling or knocks on a slab, and the
+  wall they meet is the flat face, without the page's bulges and dimples. The last quickdraw is taken to
   hang as if the climber were straight below it (a few centimetres off at most).
 - A quickdraw is taken to point along the bisector of the rope's bend, as if both
   strands pulled equally. Friction makes them unequal and tilts it a few degrees more.
