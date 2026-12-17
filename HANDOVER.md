@@ -69,13 +69,21 @@ merged or dropped).
    `git rebase --onto main 92292c5 rock-contact-friction`). Its UI test had 5
    failures that today's page built from the same base also had (fixed on main
    by `cf44877`): confirm they vanish after the rebase.
-4. **Fuzzing of the friction branch: an Opus subagent was still running** (it
-   may commit one file, a fuzzer such as `web/fuzz.js`, on that branch). The
-   user then wants **a physics and mathematics expert to review the engine,
-   AFTER the fuzzing** (Opus subagent, review only; give it the fuzz findings,
-   not my conclusions; lens: rope law and its integration, chain solver,
-   friction at quickdraws and rock, swing, belayer, wall contact, energy,
-   convergence).
+4. **Fuzzing: done** (fuzzer `web/fuzz.js` committed on `rock-contact-friction`
+   as `4e90f1c`; 42,000 cases, 101,794 falls; no exception, NaN or empty
+   series). Older faults (on `main` too): zero-length rope pieces leave the solver
+   unsettled and wrong (12 % of falls have unsettled steps; repro
+   `kinks=0,25&draws=2,2.6,10&drawlen=1.2&belayx=3&catches=braced`); a one-step
+   force spike at the start with > 10 route points and no slack; a lifted belayer's
+   fall cut off mid-motion; climber through a slab, belayer below the ground or in
+   the rock; carabiners inside the rock (the carabiner fix); negative fall above a
+   ledge. From the friction change: `oneBend` puts a multi-corner contact's point up
+   to 1.7 m off the rock (up to 97 cm extra rope); contacts kept that the rope no
+   longer touches. Full report: the session's transcript; raw results in
+   `/tmp/claude-1000/s/106237115383/scratchpad/fuzz`. The carabiner agent was sent
+   the findings that concern it. **The physics and mathematics review is running**
+   (Opus subagent, review only, given the fuzz findings). Its findings go to the
+   user before any physics changes.
 5. **NEW BUG the user found, reproduced, not fixed: "the rope snaps into the
    corner of a wall when I move the QD below or above the corner back and
    forth. the rope should not do that it should go from QD to QD except there
