@@ -303,7 +303,173 @@ impl Face {
     pub fn has_ledges(&self) -> bool {
         !self.ledges.is_empty()
     }
+
+    /// The rock a quickdraw `reach` long on `bolt` could meet, for
+    /// [`Face::holds_back`].
+    pub fn mount(&self, bolt: [f64; 2], reach: f64) -> Mount {
+        let mut on = Vec::new();
+        let mut near = Vec::new();
+        for (i, s) in self.sections.iter().enumerate() {
+            let r = [bolt[0] - s.start[0], bolt[1] - s.start[1]];
+            let t = (r[0] * s.along[0] + r[1] * s.along[1]).clamp(0.0, s.length);
+            let distance = (r[0] - t * s.along[0]).hypot(r[1] - t * s.along[1]);
+            if distance < ON {
+                on.push(i);
+            } else if distance <= reach + ON {
+                near.push(i);
+            }
+        }
+        // On one section, or at the corner of two.
+        let on = match *on.as_slice() {
+            [i] => On::Face(i),
+            [i, j] if j == i + 1 => On::Corner(i, j),
+            _ => On::Off,
+        };
+        // Lying along a face it hangs from, or passing a corner.
+        let mut corners = Vec::new();
+        let faces = match on {
+            On::Face(i) => [Some(i), None],
+            On::Corner(i, j) => [Some(i), Some(j)],
+            On::Off => [None, None],
+        };
+        for i in faces.into_iter().flatten() {
+            let a = self.sections[i].along;
+            corners.push((a[1].atan2(a[0]), 0.0));
+            corners.push(((-a[1]).atan2(-a[0]), 0.0));
+        }
+        for &i in &near {
+            let s = &self.sections[i];
+            for p in [s.start, self.end(i)] {
+                let (dx, dy) = (p[0] - bolt[0], p[1] - bolt[1]);
+                corners.push((dy.atan2(dx), dx.hypot(dy)));
+            }
+        }
+        Mount {
+            bolt,
+            on,
+            near,
+            corners,
+        }
+    }
+
+    /// The upper end of section `i`.
+    fn end(&self, i: usize) -> [f64; 2] {
+        let s = &self.sections[i];
+        [
+            s.start[0] + s.length * s.along[0],
+            s.start[1] + s.length * s.along[1],
+        ]
+    }
+
+    /// Whether a quickdraw on `mount` to its carabiner at `end`, taken as
+    /// straight, lies in the rock: it leaves the bolt into the rock, or
+    /// crosses the outline anywhere but at the bolt. Lying on the surface
+    /// or touching a corner is not lying in it. A bolt that is not on the
+    /// outline holds nothing back.
+    pub fn holds_back(&self, mount: &Mount, end: [f64; 2]) -> bool {
+        let bolt = mount.bolt;
+        let d = [end[0] - bolt[0], end[1] - bolt[1]];
+        let into = |i: usize| {
+            let out = self.sections[i].out;
+            d[0] * out[0] + d[1] * out[1] < -TOUCH
+        };
+        match mount.on {
+            On::Face(i) => into(i) || mount.near.iter().any(|&k| self.cuts(k, bolt, end)),
+            On::Corner(i, j) => {
+                // At an edge the rock is between both faces, at an inside
+                // corner behind either.
+                let starts_in = if self.sections[i].convex_end {
+                    into(i) && into(j)
+                } else {
+                    into(i) || into(j)
+                };
+                starts_in || mount.near.iter().any(|&k| self.cuts(k, bolt, end))
+            }
+            // A bolt off the outline is not where the rock says: its
+            // quickdraw is not held back.
+            On::Off => false,
+        }
+    }
+
+    /// The angles (side view, from the bolt, counterclockwise from out)
+    /// at which a quickdraw on `mount` reaching `reach` out can start or
+    /// stop lying in the rock ([`Face::holds_back`]): lying along a face it
+    /// hangs from, passing a corner, its carabiner on a face. Into `angles`.
+    pub fn swing_limits(&self, mount: &Mount, reach: f64, angles: &mut Vec<f64>) {
+        let b = mount.bolt;
+        angles.extend(
+            mount
+                .corners
+                .iter()
+                .filter(|&&(_, distance)| distance <= reach)
+                .map(|&(angle, _)| angle),
+        );
+        for &i in &mount.near {
+            // Where the carabiner's circle meets the section.
+            let s = &self.sections[i];
+            let r = [s.start[0] - b[0], s.start[1] - b[1]];
+            let half = r[0] * s.along[0] + r[1] * s.along[1];
+            let c = r[0] * r[0] + r[1] * r[1] - reach * reach;
+            let root = half * half - c;
+            if root >= 0.0 {
+                for t in [-half - root.sqrt(), -half + root.sqrt()] {
+                    if (0.0..=s.length).contains(&t) {
+                        angles.push((r[1] + t * s.along[1]).atan2(r[0] + t * s.along[0]));
+                    }
+                }
+            }
+        }
+    }
+
+    /// Whether the straight line from `a` to `b` crosses section `i`
+    /// between its ends, from one side well to the other.
+    fn cuts(&self, i: usize, a: [f64; 2], b: [f64; 2]) -> bool {
+        let s = &self.sections[i];
+        // How far the two ends are out of the section's line.
+        let da = (a[0] - s.start[0]) * s.out[0] + (a[1] - s.start[1]) * s.out[1];
+        let db = (b[0] - s.start[0]) * s.out[0] + (b[1] - s.start[1]) * s.out[1];
+        if !((da > TOUCH && db < -TOUCH) || (da < -TOUCH && db > TOUCH)) {
+            return false;
+        }
+        let k = da / (da - db);
+        let p = [
+            a[0] + k * (b[0] - a[0]) - s.start[0],
+            a[1] + k * (b[1] - a[1]) - s.start[1],
+        ];
+        let t = p[0] * s.along[0] + p[1] * s.along[1];
+        t > 0.0 && t < s.length
+    }
 }
+
+/// A bolt and the rock around it: see [`Face::mount`].
+#[derive(Debug, Clone)]
+pub struct Mount {
+    bolt: [f64; 2],
+    on: On,
+    /// The other sections within the quickdraw's reach.
+    near: Vec<usize>,
+    /// The angles of the faces it hangs from (both ways along them, at no
+    /// distance) and of the corners of `near`, with their distance.
+    corners: Vec<(f64, f64)>,
+}
+
+/// Where a bolt lies on the outline.
+#[derive(Debug, Clone, Copy)]
+enum On {
+    /// On a section.
+    Face(usize),
+    /// At the corner of two.
+    Corner(usize, usize),
+    /// Off it, or where it touches it twice.
+    Off,
+}
+
+/// Closer to a section than this, in m, a bolt lies on it.
+const ON: f64 = 1e-6;
+
+/// Closer to the rock than this, in m, is on it: a bolt lies on the outline
+/// only to rounding.
+const TOUCH: f64 = 1e-9;
 
 /// Whether two segments touch.
 fn crosses(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2]) -> bool {
@@ -334,6 +500,47 @@ mod tests {
     fn roof() -> Face {
         // Vertical to 5 m, a 3 m level roof, vertical again to 15 m.
         Face::new(&[[0.0, 0.0], [0.0, 5.0], [3.0, 5.0], [3.0, 15.0]]).unwrap()
+    }
+
+    #[test]
+    fn a_quickdraw_lies_in_the_rock_only_past_its_surface() {
+        let f = roof();
+        // Under the roof, 0.2 m in from the lip: hanging is free, swinging
+        // up into the roof is not, lying along it is.
+        let m = f.mount([2.8, 5.0], 0.25);
+        assert!(!f.holds_back(&m, [2.8, 4.75]));
+        assert!(f.holds_back(&m, [2.65, 5.2]));
+        assert!(!f.holds_back(&m, [2.55, 5.0]));
+        // Round the lip and up the face above: the carabiner is in the air,
+        // the quickdraw goes through the corner of rock.
+        assert!(f.holds_back(&m, [3.05, 5.06]));
+        assert!(!f.holds_back(&m, [3.05, 4.95]));
+        // On the face above the lip: lying down it is free, round under
+        // the roof only while clear of the lip.
+        let m = f.mount([3.0, 5.1], 0.25);
+        assert!(!f.holds_back(&m, [3.0, 4.85]));
+        assert!(f.holds_back(&m, [2.8, 4.95]));
+        assert!(f.holds_back(&m, [2.9, 5.2]));
+        // At the inside corner the rock lies behind either face.
+        let m = f.mount([0.0, 5.0], 0.25);
+        assert!(!f.holds_back(&m, [0.15, 4.8]));
+        assert!(f.holds_back(&m, [-0.1, 4.8]) && f.holds_back(&m, [0.1, 5.1]));
+        // A bolt off the outline holds nothing back.
+        let m = f.mount([-1.0, 3.0], 0.25);
+        assert!(!f.holds_back(&m, [-1.0, 2.75]));
+        // Every limit of a swing is an angle it can stop at: along the
+        // faces, at the lip, where the circle meets the face above.
+        let m = f.mount([2.8, 5.0], 0.25);
+        let mut limits = Vec::new();
+        f.swing_limits(&m, 0.25, &mut limits);
+        let has = |a: f64| limits.iter().any(|&l| (l - a).abs() < 1e-12);
+        assert!(
+            has(0.0)
+                && limits
+                    .iter()
+                    .any(|&l| (l.abs() - std::f64::consts::PI).abs() < 1e-12)
+        );
+        assert!(has((0.25_f64.powi(2) - 0.04).sqrt().atan2(0.2)));
     }
 
     #[test]

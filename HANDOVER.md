@@ -177,6 +177,8 @@ approach is okay").
    separately (it is inside the fitted carabiner coefficient) and was not asked
    for. Still unanswered: how much a 69° lip should hold in their experience
    (×1.41 on limestone today), and whether a sharp lip should hold more.
+   **Built on the branch `rock-contact-friction`** (not merged): see "Rope on rock: friction by
+   contact length" below.
 2. **The belayer pulled forward** needs a better model (see the decisions
    below); ask what they see at the crag first.
 3. Older open questions: the belayer warning's wording, friction's slack
@@ -1579,6 +1581,50 @@ describe fewer settings than there are; `body.html:8` ships
 **Test.** Checks that cannot fail (`uitest.mjs:100,240,268,324,326,427`);
 about 20 fixed sleeps after navigation; thresholds and timings copied as
 literals; `sweep.js` copies `BASE`/`BODY`/`EXPONENT`.
+
+## Rope on rock: friction by contact length (branch `rock-contact-friction`, 17 December 2026)
+
+- **Search fault fixed** (`ropeOver()` in `0_wall.js`): only corners alongside the straight rope
+  counted, never past its ends. On `shape=lip` the rope from the quickdraw on the lip's inside face
+  to the headwall wraps the tip from below and was missed. Where the straight rope cuts through the
+  rock, corners past its ends count too. Single-corner walls (roof, ledge, tall) are unchanged.
+- **The model** (`ROCK_CONTACT`, `contactRuns()`, `oneBend()` in `1_core.js`; no engine physics
+  changed): every corner rounded to at least `rMin` 5 cm; a contact's length = `rMin` × its turn +
+  the rock lying under the rope between and beside its corners (each corner counts by how close it
+  lies below the rope, nothing from `near` 5 cm down; a piece of rock by the less of its two ends);
+  radius = length ÷ turn, between `rMin` and `rMax` 1 m; coefficient = rock's ×
+  (radius ÷ `rMin`)^`EXPONENT`, so ×1.9 at most. A contact goes to the engine as one point (where
+  the rope in and out meet) with its whole turn: the holding ratio composes exactly, and the short
+  pieces of rope between corners, which gave the solver unsettled steps, are gone. All guesses.
+- **Engine, read only**: `rf_extra` after `rf_lead` gives per piece its tension and strain at the
+  climber's peak and its unstretched rope at taut, peak and end (slip through each point follows);
+  stress 6.8 ms a fall before and after.
+- **Study and checks**: `node web/friction-study.js` (old against new on 14 walls, granite,
+  sensitivity, small moves); `web/pagecore.js` loads the page's own code into node;
+  `node web/sweep.js` ends with 20 rope-on-rock checks; the UI test checks the lip, the length
+  shown and a rounded lip. `shape=tall`'s soft catch has 497 unsettled steps, as on the base page.
+
+## Carabiners stop at the rock (branch `carabiner-rock`, from `rock-contact-friction`, 17 December 2026)
+
+- **The fault** (the user: "the rope snaps into the corner of a wall when I move the QD below or above the corner
+  back and forth"): a quickdraw swings to the bisector of its two ropes (`Route::settle` in `lead.rs`) and nothing
+  stopped it at the rock, so near a roof's lip its carabiner ended above the roof or behind the headwall, and
+  `ropeOver()` then found no contact; a centimetre further the carabiner came out and the rope lay on the lip.
+- **The fix, as approved** ("the carabiner stops at the rock surface instead of swinging into it"): past an outline the
+  quickdraw, taken as straight from its bolt, may not enter the rock (`Face::mount`, `Face::holds_back`,
+  `Face::swing_limits` in `wall.rs`; `stop_at_rock`, `Route::settle`, `Route::follow` in `lead.rs`). Where its swing
+  would take it in, it stops at the first angle where it meets the rock. The same stop holds during the fall, where
+  the quickdraws follow the belayer (`follow`; before, the fall dropped the outline and they swung back in). A bolt
+  off the outline is not stopped. Free swinging is tried first, so routes whose quickdraws stay clear are bit-for-bit
+  as before (all six ready-made walls, `friction-study.js`, `sweep.js` but one raw roof line).
+- **Contact search**: `ropeOver()` and `contactRuns()` no longer leave out corners within 5 cm of a bolt; that margin
+  let the rope cut the lip without a contact once the carabiner lay on the roof.
+- **What still jumps** (`node web/sweep.js` prints it as `note` lines): a rigid quickdraw cannot bend over a corner, so
+  (1) where the bolt rounds the corner the carabiner moves about 25-40 cm at once, from along the rope under the roof
+  to hanging below the lip, and (2) where the carabiner passes the corner's height (bolt one quickdraw length above
+  it) the bend (60-100°) moves at once from the carabiner to the rock. The rope's line stays put at (2). A quickdraw
+  that drapes over the corner (pivoting about it with what is left of its length) would remove both; that is a new
+  mechanism and needs the user's yes.
 
 ## Suggested next steps
 

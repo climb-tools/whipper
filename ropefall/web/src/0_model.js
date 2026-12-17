@@ -74,6 +74,9 @@ function runLead(q) {
     drawPeaks: Array.from(o.subarray(OUT_HEADER, OUT_HEADER + nd), kN),
     height: col(1), speed: col(2), climberForce: col(3, kN), belayerForce: col(4, kN), topDrawLoad: col(5, kN), belayerAlong: col(6), belayerUp: col(7), slipSeries: col(8), climberOut: col(9),
     pieces: Array.from({ length: nd + 1 }, (_, p) => col(OUT_SAMPLE + p, kN)),
+    // each piece of rope, belayer to climber: at the climber's peak its tension (kN) and stretch (m), and the unstretched
+    // rope in it (m) when the rope came tight, at that peak and at the end; only for studying the model
+    atPeak: Array.from({ length: nd + 1 }, (_, p) => { const v = x.slice(4 + 5 * p, 9 + 5 * p); return { kN: kN(v[0]), stretch: v[1] * v[3], rope0: v[2], ropePeak: v[3], ropeEnd: v[4] }; }),
   };
 }
 

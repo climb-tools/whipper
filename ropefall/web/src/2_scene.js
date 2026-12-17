@@ -332,7 +332,11 @@ function stateAt(D, run, s) {
   if (phase === 'caught') H = [!D.front && sc.summary.climber_swings ? sample(sc, 'climber_out_m', t) : onLedge ? D.start[0] : C[n - 1][0], H[1]];
   // the rope's way up: through every carabiner, and over the rock wherever it lies on it
   const path = [], pathS = []; // and how far along the wall each of them is, for laying the drawn rope over the corners
-  C.forEach((c, i) => { path.push(c); pathS.push(S.geo.draws[i]); D.rocks.forEach((r) => { if (r.after === i) { path.push(r.p); pathS.push(D.prof.S[r.j]); } }); });
+  const mi = [-1]; // which point of the model each point of the way is: a contact's corners are all one point there
+  C.forEach((c, i) => { path.push(c); pathS.push(S.geo.draws[i]); mi.push(D.qIdx[i]); D.rocks.forEach((r) => { if (r.after === i) { path.push(r.p); pathS.push(D.prof.S[r.j]); mi.push(D.contacts[r.contact].at); } }); });
+  mi.push(D.route.draws.length);
+  // the tension along each piece of the way drawn; over a contact, halfway between the rope coming in and going out
+  if (pieces) pieces = mi.slice(1).map((b, k) => (mi[k] === b ? (pieces[b] + pieces[b + 1]) / 2 : pieces[mi[k] + 1]));
   // a belayer who has jumped off a drop has the ground that far below their stance
   const floorY = sc && sc.summary.ledge_m > 0 && up < -0.3 ? -sc.summary.ledge_m : 0;
   return { H, B, C, path, pathS, bolts, loop, spare, phase, t, tau, force, along, up, vy, vb, tff, s, floorY, pieces };
@@ -576,8 +580,8 @@ function buildLive(D) {
   let h = '', lab = '';
   // rope turn at the first quickdraw, and where the rope turns most on the rock
   if (D.turns[0] >= 1) { const p = add(st.C[0], [1, 0], 0.62); lab += pill(X(p[0]) + 6, Y(p[1]) - 4, 'rope turns ' + Math.round(D.turns[0]) + '° under load', { anchor: 'start' }); }
-  const big = D.rocks.reduce((a, r) => (!a || r.turn > a.turn ? r : a), null);
-  if (big && big.turn >= 3) lab += pill(X(big.p[0]) + 16, Y(big.p[1]) + 2, 'rope on rock, turns ' + Math.round(big.turn) + '°', { anchor: 'start', bg: '#ff8a1f', fg: '#171a4a' });
+  const big = D.contacts.reduce((a, c) => (!a || c.turn > a.turn ? c : a), null), bp = big && D.rocks[big.idx[big.idx.length >> 1]].p;
+  if (big && big.turn >= 3) lab += pill(X(bp[0]) + 16, Y(bp[1]) + 2, 'rope on rock ' + rockLen(big.len) + ', turns ' + Math.round(big.turn) + '°', { anchor: 'start', bg: '#ff8a1f', fg: '#171a4a' });
   const fd = fallDims(D, st); h += fd.h; lab += fd.lab;
   // belayer distance and slack
   const by = cam.gy + cam.k * 0.36 + 16, fx = D.prof.foot[0];

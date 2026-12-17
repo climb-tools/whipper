@@ -68,7 +68,11 @@
 //! * after `rf_lead`: 0 whether the fall was simulated past its duration to
 //!   follow the belayer (1 or 0), 1 the time of the last step simulated in
 //!   s, 2 whether the ground hit (header 16) was on a ledge of the outline
-//!   (1 or 0), 3 that ledge's height in m (0 if not);
+//!   (1 or 0), 3 that ledge's height in m (0 if not); then `PER_PIECE`
+//!   numbers for every piece of rope, belayer to climber: its tension in N
+//!   and its strain at the climber's peak force, and the unstretched rope
+//!   it holds in m when the rope came taut, at that peak and at the end
+//!   (only reported; the rope slid through each point follows from them);
 //! * after `rf_route`: 0 whether the climber swings (1 or 0), 1 how far out
 //!   from the foot of the wall their harness starts, in m (0 if they do not
 //!   swing).
@@ -98,6 +102,8 @@ const FIXED_INPUTS: usize = 23;
 const PER_POINT: usize = 8;
 /// Numbers in `rf_extra` after `rf_lead` and after `rf_route`.
 const EXTRA_LEAD: usize = 4;
+/// Numbers in `rf_extra` after `rf_lead` for every piece of rope, after those.
+const PER_PIECE: usize = 5;
 const EXTRA_ROUTE: usize = 2;
 
 /// The settings that stay between calls.
@@ -409,13 +415,24 @@ fn lead_with(input: &[f64], settings: &Settings) -> Result<(Vec<f64>, Vec<f64>),
         ]);
         out.extend_from_slice(&outcome.span_tension_samples[i * spans..(i + 1) * spans]);
     }
-    let extra = vec![
+    let mut extra = vec![
         f64::from(u8::from(outcome.followed_slide)),
         outcome.simulated_time,
         f64::from(u8::from(outcome.ledge_hit.is_some())),
         outcome.ledge_hit.unwrap_or(0.0),
     ];
     debug_assert_eq!(extra.len(), EXTRA_LEAD);
+    for i in 0..spans {
+        let before = extra.len();
+        extra.extend_from_slice(&[
+            outcome.span_tensions_at_peak[i],
+            outcome.span_strains_at_peak[i],
+            outcome.span_materials_at_start[i],
+            outcome.span_materials_at_peak[i],
+            outcome.span_materials_at_end[i],
+        ]);
+        debug_assert_eq!(extra.len() - before, PER_PIECE);
+    }
     Ok((out, extra))
 }
 
@@ -513,7 +530,18 @@ mod tests {
         for (a, b) in plane.iter().zip(&out) {
             assert!((a - b).abs() <= 1e-6 * a.abs().max(1.0), "{a} {b}");
         }
-        assert_eq!(extra, [0.0, 2.0, 0.0, 0.0]);
+        assert_eq!(extra[..EXTRA_LEAD], [0.0, 2.0, 0.0, 0.0]);
+        // Then each piece of rope: its tension at the climber's peak (the
+        // last piece's is that peak), and its rope, which all together grows
+        // by what slipped through the device and nothing else.
+        let pieces = out[1] as usize + 1;
+        assert_eq!(extra.len(), EXTRA_LEAD + PER_PIECE * pieces);
+        let piece = |i: usize, k: usize| extra[EXTRA_LEAD + PER_PIECE * i + k];
+        assert!((piece(pieces - 1, 0) - out[4]).abs() < 1e-9);
+        for k in [3, 4] {
+            let grown: f64 = (0..pieces).map(|i| piece(i, k) - piece(i, 2)).sum();
+            assert!(grown.abs() < 1e-9 && out[12] == 0.0, "{grown}");
+        }
         // The survey says where the climber starts: 0.3 m out from the face.
         let plain_route = route(&input).unwrap();
         let (survey, extra) = route_with(&input, &outlined).unwrap();
