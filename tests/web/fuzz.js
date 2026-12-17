@@ -21,11 +21,8 @@ function loadPage(dir) {
   const wasm = fs.readFileSync(path.join(dir, 'out/whipper.wasm')).toString('base64');
   const code = [src('0_model.js').replace('/*__WASM__*/', wasm), src('0_wall.js'), src('1_core.js')].join('\n');
   const window = { matchMedia: () => ({ matches: false }) };
-  // the belayer's figure as the picture draws it (2_scene.js: SEG, ik, rig), which validate() and belayAt() measure against the rock
-  const scene = src('2_scene.js'), seg = scene.match(/const SEG = [^\n]*\n/), a = scene.indexOf('function ik('), b = scene.indexOf('function mixRig(');
-  const figure = seg && a >= 0 && b > a ? seg[0] + scene.slice(a, b) : "const rig = (hip) => Object.fromEntries(['head', 'hip', 'neck', 'eL', 'hL', 'eR', 'hR', 'kL', 'fL', 'kR', 'fR'].map((k) => [k, hip]));";
   const ret = '{' + NAMES.map((n) => `${n}: typeof ${n} === 'undefined' ? undefined : ${n}`).join(',') + '}';
-  const pg = new Function('window', 'performance', figure + '\n' + code + '\n;let LAST_LEAD = null; const __rl = runLead; runLead = function (q) { return (LAST_LEAD = __rl(q)); };\nreturn Object.assign(' + ret + ', { lastLead: () => LAST_LEAD });')(window, { now: () => Number(process.hrtime.bigint()) / 1e6 });
+  const pg = new Function('window', 'performance', code + '\n;let LAST_LEAD = null; const __rl = runLead; runLead = function (q) { return (LAST_LEAD = __rl(q)); };\nreturn Object.assign(' + ret + ', { lastLead: () => LAST_LEAD });')(window, { now: () => Number(process.hrtime.bigint()) / 1e6 });
   return pg.loadModel().then(() => pg);
 }
 

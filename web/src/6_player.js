@@ -1,7 +1,7 @@
 /* ---------- player ---------- */
 let lastT = 0, atEnd = false; // atEnd: the fall stands at its end and stays there as the shown set's falls come in
 const SPEED_MIN = 0.1;
-const speedLabel = (v) => (v >= 0.995 ? 'Real time' : (Math.round(v * 100) / 100) + ' × speed');
+const speedLabel = (v) => (v >= 0.995 ? 'Real time' : round(v, 0.01) + ' × speed');
 function frame(now) {
   if (!S.playing) return;
   const tl = timeline(), dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
@@ -58,7 +58,7 @@ function renderDockWatch() {
   if (f.sc) {
     const tf = f.sc.summary.free_fall_time_s, a = f.sc.series.climber_force_kN, mx = Math.max(...a) || 1; // a fall that lands before the rope pulls has no force at all
     sil = `M${xs(tf).toFixed(2)} 34`; for (let i = 0; i < a.length; i += 2) sil += `L${xs(tf + i * DT).toFixed(2)} ${(34 - a[i] / mx * 26).toFixed(1)}`; sil += `L${xs(tl.max).toFixed(2)} 34Z`;
-    marks = [0, tf, tf + f.sc.summary.time_of_peak_s].map((s) => `<path d="M${xs(s).toFixed(2)} 4V36" stroke="#171a4a" stroke-width="2" vector-effect="non-scaling-stroke" stroke-dasharray="2 3"/>`).join('');
+    marks = [0, tf, tf + f.sc.summary.time_of_peak_s].map((s) => `<path d="M${xs(s).toFixed(2)} 4V36" stroke="${INK}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-dasharray="2 3"/>`).join('');
   }
   $('#dockWatch').innerHTML = `<button class="playb" data-act="play" aria-label="${S.playing ? 'Pause' : 'Start the fall'}">${S.playing ? IC.pause : S.s >= tl.max - 1e-3 ? IC.replay : IC.play}</button>
   <div class="scrub"><div class="trk" id="trk" role="slider" tabindex="0" aria-label="Time in the fall" aria-valuemin="${tl.min.toFixed(2)}" aria-valuemax="${tl.max.toFixed(2)}"><svg viewBox="0 0 100 40" preserveAspectRatio="none"><rect x="0" y="14" width="100" height="20" rx="3" fill="#f1f4fd"/><path d="${sil}" fill="${f.color}" opacity=".85"/>${marks}</svg><div class="th" id="thumb"></div></div><div class="cap" id="cap"></div></div>
@@ -78,45 +78,47 @@ function renderDockWatch() {
 /* ---------- boot ---------- */
 const EXAMPLE_SETS = [{ rope: 'joker' }, { belayer_kg: 60 }, { slack_m: 1.5 }, { rope: 'joker', belayer_kg: 60, draw_m: 0.75 }, { device: 'tube', climber_kg: 90 }]; // what #sets= adds to the example
 function boot() {
-  const q = location.hash;
-  const opt = (k, re) => q.match(new RegExp('[#&]' + k + '=(' + re + ')(?=&|$)')); // every option is name=value, after # or &
-  const num = (k) => { const m = opt(k, '-?[\\d.]+'); return m ? +m[1] : null; };
+  // every option is name=value after # or &, the whole value matching re (so len= is not read inside drawlen=); a flag is a name alone
+  const q = location.hash, has = (k, re) => q.match(new RegExp('[#&]' + k + (re == null ? '' : '=(' + re + ')') + '(?=&|$)'));
+  const opt = (k, re) => { const m = has(k, re); return m ? m[1] : null; };
+  const num = (k) => { const v = opt(k, '-?[\\d.]+'); return v == null ? null : +v; };
+  const list = (k, re) => { const v = opt(k, re); return v == null ? [] : v.split(','); };
   if (opt('view', 'front')) S.view = 'front';
   // the wall: shape=roof (a ready-made one: example, slab, roof, lip, ledge, tall), or kinks=x,y;x,y;… (every point of its
   // outline after the foot, in metres, the last the top); then wall=40 stretches it to that height, angle=15 turns it
-  const sh = opt('shape', '\\w+'); if (sh && SHAPES[sh[1]]) loadShape(sh[1]);
+  const sh = opt('shape', '\\w+'); if (sh && SHAPES[sh]) loadShape(sh);
   const kk = opt('kinks', '[-\\d.,;]+');
-  if (kk) { const c = [[0, 0]].concat(kk[1].split(';').filter(Boolean).map((p) => p.split(',').map(Number))); if (c.every((p) => p.length === 2 && p.every(isFinite)) && !validate(c)) { W.ctrl = c; W.sel = -1; setDraws(fitDraws(W.draws, wprof()) || fitDraws([1.0], wprof())); } }
+  if (kk) { const c = [[0, 0]].concat(kk.split(';').filter(Boolean).map((p) => p.split(',').map(Number))); if (c.every((p) => p.length === 2 && p.every(isFinite)) && !validate(c)) { W.ctrl = c; W.sel = -1; setDraws(fitDraws(W.draws, wprof()) || fitDraws([1.0], wprof())); } }
   if (num('wall') != null) setHeightTo(clamp(num('wall'), H_MIN, H_MAX));
   if (num('angle') != null) turnTo(wallEdit(), W.ctrl.map((p) => p.slice()), Math.round(num('angle')));
-  const dr = opt('draws', '[\\d.,]+'); if (dr) { const f = fitDraws(dr[1].split(',').map(Number).slice(0, MAX_DRAWS), wprof()); if (f) setDraws(f); }
-  const sd = opt('side', '[-\\d.,]+'); if (sd) sd[1].split(',').forEach((v, i) => { if (i < W.ids.length) W.zs[W.ids[i]] = clamp(+v, -SIDE_MAX, SIDE_MAX); });
+  const dr = opt('draws', '[\\d.,]+'); if (dr) { const f = fitDraws(dr.split(',').map(Number).slice(0, MAX_DRAWS), wprof()); if (f) setDraws(f); }
+  list('side', '[-\\d.,]+').forEach((v, i) => { if (i < W.ids.length) W.zs[W.ids[i]] = clamp(+v, -SIDE_MAX, SIDE_MAX); });
   if (num('belayz') != null) W.belayZ = clamp(num('belayz'), -SIDE_MAX, SIDE_MAX);
-  const ln = opt('len', '[\\d.,]+'); if (ln) ln[1].split(',').forEach((v, i) => { if (v && i < W.ids.length) W.ls[W.ids[i]] = clamp(+v, LEN_MIN, LEN_MAX); });
+  list('len', '[\\d.,]+').forEach((v, i) => { if (v && i < W.ids.length) W.ls[W.ids[i]] = clamp(+v, LEN_MIN, LEN_MAX); });
   // settings in the address go to set A
   const A = S.sets[0];
-  const rk = opt('rock', '\\w+'); if (rk && ROCKS.some((r) => r.id === rk[1])) A.rock = rk[1];
-  const pu = opt('push', '[\\d.]+'); if (pu && PUSHES.some((p) => p.v === +pu[1])) A.push = +pu[1];
+  const rk = opt('rock', '\\w+'); if (rk && ROCKS.some((r) => r.id === rk)) A.rock = rk;
+  const pu = opt('push', '[\\d.]+'); if (pu && PUSHES.some((p) => p.v === +pu)) A.push = +pu;
   if (num('belayx') != null) S.geo.belayX = num('belayx');
   if (num('above') != null) S.geo.above = num('above');
   ['drawlen:draw_m', 'ledge', 'reaction', 'climber:climber_kg', 'belayer:belayer_kg'].forEach((o) => { const [name, k] = o.split(':'), v = num(name); if (v != null) setValue(k || name, v); });
   // catches=soft,rescue: the catches of set A
-  const ca = opt('catches', '[\\w,]+'), cs = ca ? CATCHES.map((c) => c.v).filter((c) => ca[1].split(',').includes(c)) : [];
+  const ca = list('catches', '[\\w,]+'), cs = CATCHES.map((c) => c.v).filter((c) => ca.includes(c));
   if (cs.length) A.catches = cs;
   // sets=4: the example and three sets that each differ from it, to look at the page with several; set=C: which one is shown
   const ns = num('sets'); if (ns > 1) EXAMPLE_SETS.slice(0, Math.min(ns, MAX_SETS) - 1).forEach((d) => S.sets.push(Object.assign(newSet(A), d)));
-  const st = opt('set', '[A-F]'); if (st) S.cur = Math.min(LETTER.indexOf(st[1]), S.sets.length - 1);
+  const st = opt('set', '[A-F]'); if (st) S.cur = Math.min(LETTER.indexOf(st), S.sets.length - 1);
   fixGeo(S.geo);
   if (opt('tab', 'results')) { S.tab = 'results'; S.shown = true; }
-  if (/[#&]detailed(?=&|$)/.test(q)) S.depth = 'detailed';
+  if (has('detailed')) S.depth = 'detailed';
   // look=bars: how the results are drawn (cards, bars or table); group=catch: what they are grouped by (set, catch or a setting's key, as rope)
-  const lk = opt('look', 'cards|bars|table'); if (lk) S.look = lk[1];
-  const gb = opt('group', '\\w+'); if (gb && (gb[1] === 'set' || gb[1] === 'catch' || fieldOf(gb[1]))) S.group = gb[1];
+  const lk = opt('look', 'cards|bars|table'); if (lk) S.look = lk;
+  const gb = opt('group', '\\w+'); if (gb && (gb === 'set' || gb === 'catch' || fieldOf(gb))) S.group = gb;
   // open=gear: the shown set's settings unfolded at that group (catch, gear, people or fine)
-  const op = opt('open', '\\w+'); if (op && GROUPS.some((g) => g[0] === op[1])) { S.bar = true; S.facet = op[1]; }
+  const op = opt('open', '\\w+'); if (op && GROUPS.some((g) => g[0] === op)) { S.bar = true; S.facet = op; }
   if (opt('bar', '1')) S.bar = true; // the page opens with the settings closed
   if (opt('bar', '0')) { S.bar = false; S.facet = null; }
-  const m = opt('s', '[\\d.]+'); if (m) S.s = +m[1];
+  const m = opt('s', '[\\d.]+'); if (m) S.s = +m;
   cam.recenter = true; refreshAll();
   startWorker();
   booted = true;

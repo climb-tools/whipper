@@ -1,11 +1,13 @@
 /* ---------- camera ----------
    cam.view: null shows the whole wall; { cx, cy, z } closes in z times on the world point (cx, cy). Only the user sets it
    (Scroll to zoom: the wheel, two fingers, + and −), between the whole wall and K_MAX px a metre. */
+/* the colours the drawings write out: the style sheet's own (app.css) */
+const rootCSS = getComputedStyle(document.documentElement), INK = rootCSS.getPropertyValue('--ink').trim(), SUN = rootCSS.getPropertyValue('--sun').trim(), CRIT = rootCSS.getPropertyValue('--crit').trim();
 const stageEl = $('#stage'), svg = $('#scene'), lStatic = $('#lStatic'), lLive = $('#lLive'), lHandles = $('#lHandles'), defs = $('#defs');
 const cam = { recenter: true, k: 30, k0: 30, ox: 100, gy: 700, W: 600, H: 900, frozen: false, view: null, box: null, pit: 0 };
 const X = (x) => cam.ox + x * cam.k, Y = (y) => cam.gy - y * cam.k;
 const P2 = (p) => [X(p[0]), Y(p[1])];
-const n1 = (v) => (Math.round(v * 10) / 10);
+const n1 = (v) => round(v, 0.1);
 const pt = (p) => n1(X(p[0])) + ' ' + n1(Y(p[1]));
 const K_MAX = 60; // the closest view: 60 px a metre (two quickdraws 2 m apart are 120 px apart)
 const zMax = () => Math.max(1, K_MAX / cam.k0);
@@ -38,8 +40,7 @@ function layout(D) {
   v.cy = top + 0.5 < 2 * hh ? (top + 0.5) / 2 : clamp(v.cy, hh, top + 0.5 - hh);
   { const a = left + hw - 0.6, b = right - hw + 0.6; v.cx = clamp(v.cx, Math.min(a, b), Math.max(a, b)); } // a narrow wall may sit anywhere across, as long as it is all in
   // and the face itself stays in the picture, at least a metre of it in from either side
-  const y0 = v.cy - hh, y1 = v.cy + hh, P = prof.pts, fx = [];
-  P.forEach((p, i) => { if (p[1] >= y0 && p[1] <= y1) fx.push(p[0]); const q = P[i + 1]; if (q) [y0, y1].forEach((y) => { if ((p[1] - y) * (q[1] - y) < 0) fx.push(lerp(p[0], q[0], (y - p[1]) / (q[1] - p[1]))); }); });
+  const y0 = v.cy - hh, y1 = v.cy + hh, fx = prof.pts.filter((p) => p[1] >= y0 && p[1] <= y1).map((p) => p[0]).concat(levelXs(prof.pts, y0), levelXs(prof.pts, y1));
   if (fx.length && !D.front) { const m = Math.min(1, hw * 0.5), lo = Math.min(...fx) + m - hw, hi = Math.max(...fx) - m + hw; if (lo <= hi) v.cx = clamp(v.cx, lo, hi); }
   cam.ox = cam.W / 2 - v.cx * cam.k;
   cam.gy = head + (cam.H - floor - head) / 2 + v.cy * cam.k;
@@ -117,7 +118,7 @@ function pill(x, y, text, o) {
   // a label stays inside the picture: set a little smaller if that is enough, pushed in from the edge if not
   if (left(w) + w > cam.W - 4 && !o.fs) { fs = 11.5; pad = 12; w = tw(text, '600 ' + fs + 'px Figtree') + pad; }
   const ax = cam.W > w + 8 ? clamp(left(w), o.minX || 4, cam.W - w - 4) : left(w);
-  return `<g><rect x="${n1(ax)}" y="${n1(y - h / 2)}" width="${n1(w)}" height="${h}" rx="${h / 2}" fill="${o.bg || '#fff'}"${o.stroke ? ` stroke="${o.stroke}" stroke-width="1.5"` : ''}/><text x="${n1(ax + w / 2)}" y="${n1(y + fs * 0.35)}" text-anchor="middle" font-size="${fs}" font-weight="600" fill="${o.fg || '#171a4a'}">${esc(text)}</text></g>`;
+  return `<g><rect x="${n1(ax)}" y="${n1(y - h / 2)}" width="${n1(w)}" height="${h}" rx="${h / 2}" fill="${o.bg || '#fff'}"${o.stroke ? ` stroke="${o.stroke}" stroke-width="1.5"` : ''}/><text x="${n1(ax + w / 2)}" y="${n1(y + fs * 0.35)}" text-anchor="middle" font-size="${fs}" font-weight="600" fill="${o.fg || INK}">${esc(text)}</text></g>`;
 }
 const shade = (hex, f) => {
   const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(f < 0 ? v * (1 + f) : v + (255 - v) * f));
@@ -125,7 +126,7 @@ const shade = (hex, f) => {
 };
 
 /* ---------- the static scenery: air, wall, floor ---------- */
-const HOLD_COL = ['#ffffff', '#b9c5ff', '#171a4a', '#8ea0ff'];
+const HOLD_COL = ['#ffffff', '#b9c5ff', INK, '#8ea0ff'];
 let HOLDS = { L: -1, o: [] };
 function holds(L) { // the same holds low down whatever the height, and more of them on a taller wall
   if (Math.abs(HOLDS.L - L) < 1e-9) return HOLDS.o;
@@ -145,7 +146,7 @@ function scaleSVG(col, rim) {
   const named = (m) => m % big === 0 && m <= rim - 9 / k && Y(m) > Math.max(-12, rb) && Y(m) < cam.H + 12; // only what is on the screen
   let h = '', last = 0;
   for (let m = 1; m <= top; m++) if (named(m)) last = m;
-  if (!col) { for (let m = 1; m <= top + 3; m++) if (m % big === 0) h += `<path d="M0 ${n1(Y(m))}H${W_}" stroke="#171a4a" stroke-opacity=".06"/>`; return h; }
+  if (!col) { for (let m = 1; m <= top + 3; m++) if (m % big === 0) h += `<path d="M0 ${n1(Y(m))}H${W_}" stroke="${INK}" stroke-opacity=".06"/>`; return h; }
   for (let m = 1; m <= top; m++) {
     if (m % small || m > rim - 3 / k || Y(m) < Math.max(-12, rb) || Y(m) > cam.H + 12) continue;
     h += `<path d="M0 ${n1(Y(m))}h${m % big ? 6 : 11}" stroke="${col}" stroke-width="1.5" stroke-linecap="round"/>`;
@@ -164,32 +165,41 @@ function wallPath(prof) {
 }
 /* a layer is written only when it changes: during most drags the scenery stays as it is */
 const put = (el, h) => { if (el._html !== h) { el.innerHTML = h; el._html = h; } };
-function renderStatic(D) {
-  const k = cam.k, W_ = cam.W, H = cam.H, gy = cam.gy, prof = D.prof, wall = wallPath(prof), F = P2(prof.foot);
-  const e = Math.max(5, k * 0.13);
+/* What both views have: the rock's patterns, laid from ox on the ground; the sky; the rock; the ground, with the strip in
+   front of the wall (GROUND_M deep) from x, w wide. The belayer's labels and handle sit under that strip, at groundY(). */
+const GROUND_M = 0.36;
+const groundY = () => cam.gy + cam.k * GROUND_M + 16;
+function wallDefs(ox, wall) {
+  const k = cam.k, at0 = `patternUnits="userSpaceOnUse" patternTransform="translate(${n1(ox)} ${cam.gy})"`;
   put(defs,
-    `<pattern id="nuts" width="${n1(k * 0.5)}" height="${n1(k * 0.5)}" patternUnits="userSpaceOnUse" patternTransform="translate(${n1(F[0])} ${gy})"><circle cx="${n1(k * 0.25)}" cy="${n1(k * 0.25)}" r="${n1(Math.max(1.1, k * 0.032))}" fill="#fff" opacity=".2"/></pattern>` +
-    `<pattern id="seams" width="${n1(k * 2.44)}" height="${n1(k * 2.44)}" patternUnits="userSpaceOnUse" patternTransform="translate(${n1(F[0])} ${gy})"><path d="M0 0H${n1(k * 2.44)}M${n1(k * 1.22)} 0V${n1(k * 2.44)}M0 ${n1(k * 1.22)}H${n1(k * 1.22)}" stroke="#101c9c" stroke-width="1.5" opacity=".28" fill="none"/></pattern>` +
+    `<pattern id="nuts" width="${n1(k * 0.5)}" height="${n1(k * 0.5)}" ${at0}><circle cx="${n1(k * 0.25)}" cy="${n1(k * 0.25)}" r="${n1(Math.max(1.1, k * 0.032))}" fill="#fff" opacity=".2"/></pattern>` +
+    `<pattern id="seams" width="${n1(k * 2.44)}" height="${n1(k * 2.44)}" ${at0}><path d="M0 0H${n1(k * 2.44)}M${n1(k * 1.22)} 0V${n1(k * 2.44)}M0 ${n1(k * 1.22)}H${n1(k * 1.22)}" stroke="#101c9c" stroke-width="1.5" opacity=".28" fill="none"/></pattern>` +
     `<clipPath id="wallclip"><path d="${wall}"/></clipPath>`);
-  let h = `<rect width="${W_}" height="${H}" fill="#e6ecff"/><circle cx="${n1(W_ * 0.8)}" cy="${n1(H * 0.2)}" r="${n1(W_ * 0.34)}" fill="#eef2ff"/>`;
-  h += scaleSVG(null, prof.top[1]);
+}
+const skySVG = () => `<rect width="${cam.W}" height="${cam.H}" fill="#e6ecff"/><circle cx="${n1(cam.W * 0.8)}" cy="${n1(cam.H * 0.2)}" r="${n1(cam.W * 0.34)}" fill="#eef2ff"/>`;
+const rockSVG = (wall) => `<path d="${wall}" fill="#3248f2"/><path d="${wall}" fill="url(#seams)"/><path d="${wall}" fill="url(#nuts)"/>`;
+const groundSVG = (x, w) => { const gy = cam.gy; return `<rect x="0" y="${gy}" width="${cam.W}" height="${Math.max(0, cam.H - gy)}" fill="${INK}"/><rect x="${n1(x)}" y="${gy}" width="${n1(w)}" height="${n1(cam.k * GROUND_M)}" rx="7" fill="#4a5be0"/><rect x="${n1(x)}" y="${gy}" width="${n1(w)}" height="4" rx="2" fill="#8ea0ff"/>`; };
+function renderStatic(D) {
+  const k = cam.k, prof = D.prof, wall = wallPath(prof), F = P2(prof.foot);
+  const e = Math.max(5, k * 0.13);
+  wallDefs(F[0], wall);
+  let h = skySVG() + scaleSVG(null, prof.top[1]);
   holds(prof.L).forEach((o) => { const f = at(prof, o[0]), c = P2(f.p); h += `<ellipse cx="${n1(c[0])}" cy="${n1(c[1])}" rx="${n1(o[2] * k)}" ry="${n1(o[1] * k * 0.5)}" transform="rotate(${n1(f.ang)} ${n1(c[0])} ${n1(c[1])})" fill="${HOLD_COL[o[3]]}"/>`; });
   // the face catches the light in a strip along its edge
   const rim = 'M' + prof.pts.map(pt).join('L') + `L${n1(Math.min(-80, X(Math.min(...prof.pts.map((p) => p[0])) - 5)))} ${n1(Y(prof.top[1]))}`;
-  h += `<path d="${wall}" fill="#3248f2"/><path d="${wall}" fill="url(#seams)"/><path d="${wall}" fill="url(#nuts)"/><g clip-path="url(#wallclip)"><path d="${rim}" fill="none" stroke="#6c7fff" stroke-width="${n1(e * 2)}" stroke-linejoin="round"/></g>`;
+  h += rockSVG(wall) + `<g clip-path="url(#wallclip)"><path d="${rim}" fill="none" stroke="#6c7fff" stroke-width="${n1(e * 2)}" stroke-linejoin="round"/></g>`;
   h += scaleSVG('#dfe5ff', prof.top[1]);
-  h += `<rect x="0" y="${gy}" width="${W_}" height="${Math.max(0, H - gy)}" fill="#171a4a"/><rect x="${n1(F[0] - k * 0.5)}" y="${gy}" width="${n1(W_ - F[0] + k * 0.5 + 40)}" height="${n1(k * 0.36)}" rx="7" fill="#4a5be0"/><rect x="${n1(F[0] - k * 0.5)}" y="${gy}" width="${n1(W_ - F[0] + k * 0.5 + 40)}" height="4" rx="2" fill="#8ea0ff"/>`;
+  h += groundSVG(F[0] - k * 0.5, cam.W - F[0] + k * 0.5 + 40);
   // over the wall: the whole wall's angle, the sections' names (in Wall a press on one picks it), the kinks
   const build = stageEl.dataset.mode === 'build', wallTool = build && S.tool === 'wall', c = W.ctrl;
   h += bigAngle(D);
   if (build) {
     const avoid = (wallTool ? c.slice(1).map((p) => P2(p).concat(16)).concat([tiltAt(D).concat(20)]) : D.P.map((p) => P2(p).concat(16))).concat(D.bigBox ? [D.bigBox] : []);
     if (c.length > 2) h += sectionLabels(D, runs(c, false), { sel: wallTool ? W.sel : -1, tab: wallTool, avoid }); // one section: the big figure says it
-    if (!wallTool) c.slice(1, -1).forEach((p) => { const q = P2(p); h += `<circle cx="${n1(q[0])}" cy="${n1(q[1])}" r="3.5" fill="#fff" stroke="#171a4a" stroke-width="1.5"/>`; }); // kinks, small and still
+    if (!wallTool) c.slice(1, -1).forEach((p) => { const q = P2(p); h += `<circle cx="${n1(q[0])}" cy="${n1(q[1])}" r="3.5" fill="#fff" stroke="${INK}" stroke-width="1.5"/>`; }); // kinks, small and still
   }
   put(lStatic, h);
 }
-const kindWord = (a) => (Math.abs(a) < 0.5 ? 'vertical' : a > 0 ? 'overhang' : 'slab');
 /* the turn handle: in the rock beside the top */
 function tiltAt(D) {
   const t = P2(W.ctrl[W.ctrl.length - 1]), p = [t[0] - Math.max(1.3 * cam.k, 46), t[1] + Math.max(0.6 * cam.k, 20)], cl = D.cl;
@@ -202,13 +212,13 @@ function bigAngle(D) {
   let h = ''; D.bigBox = null;
   if (zoomed()) return h; // in a close view the dock says the angle; the figure would sit anywhere
   if (Math.abs(a) >= 1 && gy < cam.H) {
-    const u = norm(sub(c[c.length - 1], c[0])), R = Math.min(k * 2.3, 90), a2 = [F[0] + u[0] * R, gy - u[1] * R], col = a > 0 ? '#fff' : '#171a4a';
+    const u = norm(sub(c[c.length - 1], c[0])), R = Math.min(k * 2.3, 90), a2 = [F[0] + u[0] * R, gy - u[1] * R], col = a > 0 ? '#fff' : INK;
     h += `<path d="M${n1(F[0])} ${gy}V${n1(gy - R - 8)}" stroke="${col}" stroke-width="1.5" stroke-dasharray="1 6" stroke-linecap="round" opacity=".8"/><path d="M${n1(F[0])} ${n1(gy - R)}A${n1(R)} ${n1(R)} 0 0 ${a > 0 ? 1 : 0} ${n1(a2[0])} ${n1(a2[1])}" fill="none" stroke="${col}" stroke-width="2" stroke-linecap="round" opacity=".9"/>`;
   }
-  if (drag && drag.kind === 'tilt') { const T = P2(c[c.length - 1]); h += `<path d="M${n1(F[0])} ${n1(F[1])}L${n1(T[0])} ${n1(T[1])}" stroke="#ffd23f" stroke-width="2.5" stroke-dasharray="2 7" stroke-linecap="round"/>`; }
-  const big = clamp(cam.W * 0.1, 38, 70), word = kindWord(a) + (c.length > 2 ? ' overall' : ''), wd = Math.max(tw(Math.abs(a) + '°', '800 ' + big + 'px Gabarito'), tw(word, '700 17px Gabarito')), x = SCALE_W + 16;
+  if (drag && drag.kind === 'tilt') { const T = P2(c[c.length - 1]); h += `<path d="M${n1(F[0])} ${n1(F[1])}L${n1(T[0])} ${n1(T[1])}" stroke="${SUN}" stroke-width="2.5" stroke-dasharray="2 7" stroke-linecap="round"/>`; }
+  const big = clamp(cam.W * 0.1, 38, 70), word = kindOf(a) + (c.length > 2 ? ' overall' : ''), wd = Math.max(tw(Math.abs(a) + '°', '800 ' + big + 'px Gabarito'), tw(word, '700 17px Gabarito')), x = SCALE_W + 16;
   // on the rock: the face must lie to the right of the figure all the way down it
-  const faceX = (yy) => { let m = 1e9; const P = D.prof.pts; for (let i = 0; i < P.length - 1; i++) { const p = P[i], q = P[i + 1]; if ((p[1] - yy) * (q[1] - yy) <= 0 && q[1] !== p[1]) m = Math.min(m, lerp(p[0], q[0], (yy - p[1]) / (q[1] - p[1]))); } return m; };
+  const faceX = (yy) => Math.min(...levelXs(D.prof.pts, yy));
   for (let ty = gy - Math.max(k * 4.3, 104); ty > cam.box.head + big; ty -= 24) {
     const wy0 = (gy - ty - 28) / k, wy1 = (gy - ty + big) / k;
     if (wy0 < 0 || wy1 > c[c.length - 1][1]) continue;
@@ -225,7 +235,7 @@ function sectionLabels(D, rs, o) {
   o = o || {}; const k = cam.k, placed = []; let h = '';
   rs.map((r, i) => [r, i]).sort((a, b) => (b[1] === o.sel) - (a[1] === o.sel)).forEach(([r, i]) => {
     const on = o.sel === i, mid = mixp(r.a, r.b, 0.5), u = norm(sub(r.b, r.a)), nn = [u[1], -u[0]], len = dist(r.a, r.b), into = 5 / k;
-    if (on) h += `<path d="M${pt(add(r.a, nn, -into * 1.5))}L${pt(add(r.b, nn, -into * 1.5))}" stroke="#ffd23f" stroke-width="5" stroke-linecap="round" stroke-dasharray="0.1 9"/>`; // the chosen section: a dotted line on the rock beside it
+    if (on) h += `<path d="M${pt(add(r.a, nn, -into * 1.5))}L${pt(add(r.b, nn, -into * 1.5))}" stroke="${SUN}" stroke-width="5" stroke-linecap="round" stroke-dasharray="0.1 9"/>`; // the chosen section: a dotted line on the rock beside it
     const steep = Math.abs(nn[0]) >= 0.5;
     if (len * k < (steep ? 30 : 12) && !on) return;
     // written on the rock beside its section: left of a face, above and behind a roof, below and behind a ledge
@@ -240,7 +250,7 @@ function sectionLabels(D, rs, o) {
     if (tryY == null) { if (!on) return; } else y = tryY;
     if (y < (cam.box ? cam.box.head : 0) - 4 || y > cam.H) return;
     placed.push([x0, x1, y]);
-    const g = pill(x, y, r.label, { anchor: 'end', bg: on ? '#ffd23f' : 'rgba(16,28,156,.6)', fg: on ? '#171a4a' : '#fff', minX: SCALE_W + 4 });
+    const g = pill(x, y, r.label, { anchor: 'end', bg: on ? SUN : 'rgba(16,28,156,.6)', fg: on ? INK : '#fff', minX: SCALE_W + 4 });
     h += o.tab ? `<g class="hd lbl" data-h="sec" data-i="${i}" tabindex="0" role="button" aria-label="Section ${i + 1}: ${esc(r.label)}. Arrows up and down change its angle.">${g}</g>` : g;
   });
   return h;
@@ -250,22 +260,17 @@ function sectionLabels(D, rs, o) {
    across the face at its height; each section between is shaded by how it leans: lighter where the rock leans out towards
    you, darker under a roof, a little darker where it lies back as a slab. */
 function renderStaticFront(D) {
-  const k = cam.k, W_ = cam.W, H = cam.H, gy = cam.gy, prof = D.prof, c = prof.ctrl, top = prof.top[1];
+  const k = cam.k, gy = cam.gy, prof = D.prof, c = prof.ctrl, top = prof.top[1];
   const xl = X(-WALL_HALF), xr = X(WALL_HALF), ty = Y(top), rr = Math.min(30, k * 0.6);
   const wall = `M${n1(xl)} ${gy + 4}V${n1(ty + rr)}Q${n1(xl)} ${n1(ty)} ${n1(xl + rr)} ${n1(ty)}H${n1(xr - rr)}Q${n1(xr)} ${n1(ty)} ${n1(xr)} ${n1(ty + rr)}V${gy + 4}Z`;
-  put(defs,
-    `<pattern id="nuts" width="${n1(k * 0.5)}" height="${n1(k * 0.5)}" patternUnits="userSpaceOnUse" patternTransform="translate(${n1(X(0))} ${gy})"><circle cx="${n1(k * 0.25)}" cy="${n1(k * 0.25)}" r="${n1(Math.max(1.1, k * 0.032))}" fill="#fff" opacity=".2"/></pattern>` +
-    `<pattern id="seams" width="${n1(k * 2.44)}" height="${n1(k * 2.44)}" patternUnits="userSpaceOnUse" patternTransform="translate(${n1(X(0))} ${gy})"><path d="M0 0H${n1(k * 2.44)}M${n1(k * 1.22)} 0V${n1(k * 2.44)}M0 ${n1(k * 1.22)}H${n1(k * 1.22)}" stroke="#101c9c" stroke-width="1.5" opacity=".28" fill="none"/></pattern>` +
-    `<clipPath id="wallclip"><path d="${wall}"/></clipPath>`);
-  let h = `<rect width="${W_}" height="${H}" fill="#e6ecff"/><circle cx="${n1(W_ * 0.8)}" cy="${n1(H * 0.2)}" r="${n1(W_ * 0.34)}" fill="#eef2ff"/>`;
-  h += scaleSVG(null, top);
-  h += `<path d="${wall}" fill="#3248f2"/><path d="${wall}" fill="url(#seams)"/><path d="${wall}" fill="url(#nuts)"/><g clip-path="url(#wallclip)">`;
+  wallDefs(X(0), wall);
+  let h = skySVG() + scaleSVG(null, top) + rockSVG(wall) + '<g clip-path="url(#wallclip)">';
   // each section's light: out towards you is lighter, under a roof is shade; a roof seen face on is a thin band, drawn 6 px at least
   const bands = [];
   for (let i = 0; i < c.length - 1; i++) {
     const a = c[i], b = c[i + 1], ang = angOf(a, b), y0 = Y(Math.max(a[1], b[1])), y1 = Y(Math.min(a[1], b[1])), kind = kindOf(ang);
     const hh = Math.max(y1 - y0, kind === 'roof' || kind === 'ledge' ? 6 : 0), ym = (y0 + y1) / 2;
-    const fill = kind === 'roof' ? ['#0b1470', 0.55] : kind === 'ledge' ? ['#fff', 0.4] : ang > 2.5 ? ['#fff', 0.08 + 0.4 * ang / 60] : ang < -2.5 ? ['#0b1470', 0.08 + 0.35 * -ang / 60] : null;
+    const fill = kind === 'roof' ? ['#0b1470', 0.55] : kind === 'ledge' ? ['#fff', 0.4] : kind === 'overhang' ? ['#fff', 0.08 + 0.4 * ang / 60] : kind === 'slab' ? ['#0b1470', 0.08 + 0.35 * -ang / 60] : null;
     if (fill) h += `<rect x="${n1(xl)}" y="${n1(ym - hh / 2)}" width="${n1(xr - xl)}" height="${n1(hh)}" fill="${fill[0]}" opacity="${fill[1].toFixed(2)}"/>`;
     bands.push({ ym, hh, label: kind === 'roof' || kind === 'ledge' ? secLabel(a, b) : kind === 'vertical' ? 'vertical' : Math.round(Math.abs(ang)) + '°', thin: kind === 'roof' || kind === 'ledge' });
   }
@@ -283,8 +288,8 @@ function renderStaticFront(D) {
     last = y; h += `<text x="${n1(xr - 8)}" y="${n1(y + 4)}" text-anchor="end" font-size="11.5" font-weight="700" fill="#fff" opacity=".85">${esc(b.label)}</text>`;
   });
   h += scaleSVG(xl > 52 ? '#7f84ad' : '#dfe5ff', top);
-  h += `<rect x="0" y="${gy}" width="${W_}" height="${Math.max(0, H - gy)}" fill="#171a4a"/><rect x="${n1(xl - k * 0.5)}" y="${gy}" width="${n1(xr - xl + k)}" height="${n1(k * 0.36)}" rx="7" fill="#4a5be0"/><rect x="${n1(xl - k * 0.5)}" y="${gy}" width="${n1(xr - xl + k)}" height="4" rx="2" fill="#8ea0ff"/>`;
-  for (let m = -10; m <= 10; m += 2) h += `<path d="M${n1(X(m))} ${n1(gy + k * 0.36 + 3)}v${m ? 5 : 9}" stroke="#fff" stroke-width="1.5" stroke-linecap="round" opacity=".5"/>`; // every 2 m across, the middle longer; the labels say how far
+  h += groundSVG(xl - k * 0.5, xr - xl + k);
+  for (let m = -10; m <= 10; m += 2) h += `<path d="M${n1(X(m))} ${n1(gy + k * GROUND_M + 3)}v${m ? 5 : 9}" stroke="#fff" stroke-width="1.5" stroke-linecap="round" opacity=".5"/>`; // every 2 m across, the middle longer; the labels say how far
   put(lStatic, h);
 }
 
@@ -342,21 +347,7 @@ function stateAt(D, run, s) {
   return { H, B, C, path, pathS, bolts, loop, spare, phase, t, tau, force, along, up, vy, vb, tff, s, floorY, pieces };
 }
 
-/* ---------- figures: two-bone limbs so hands and feet land where they should ---------- */
-const SEG = { torso: 0.5, neck: 0.2, ua: 0.29, fa: 0.29, th: 0.47, sh: 0.47 };
-function ik(A, T, l1, l2, sgn) {
-  const dx = T[0] - A[0], dy = T[1] - A[1], d = clamp(Math.hypot(dx, dy), Math.abs(l1 - l2) + 0.01, l1 + l2 - 0.004);
-  const b = Math.atan2(dy, dx), a = Math.acos(clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1));
-  return [[A[0] + l1 * Math.cos(b + sgn * a), A[1] + l1 * Math.sin(b + sgn * a)], [A[0] + d * Math.cos(b), A[1] + d * Math.sin(b)]];
-}
-function rig(hip, lean, tilt, hands, feet, sg, squash) {
-  const tl = SEG.torso * (1 - (squash || 0));
-  const neck = [hip[0] + Math.sin(lean) * tl, hip[1] + Math.cos(lean) * tl];
-  const head = [neck[0] + Math.sin(lean + tilt) * SEG.neck, neck[1] + Math.cos(lean + tilt) * SEG.neck];
-  const aL = ik(neck, hands[0], SEG.ua, SEG.fa, sg[0]), aR = ik(neck, hands[1], SEG.ua, SEG.fa, sg[1]);
-  const gL = ik(hip, feet[0], SEG.th, SEG.sh, sg[2]), gR = ik(hip, feet[1], SEG.th, SEG.sh, sg[3]);
-  return { hip, neck, head, eL: aL[0], hL: aL[1], eR: aR[0], hR: aR[1], kL: gL[0], fL: gL[1], kR: gR[0], fR: gR[1], ha: lean + tilt };
-}
+/* ---------- figures (rig: 0_wall.js) ---------- */
 function mixRig(a, b, u) {
   if (u <= 0) return a; if (u >= 1) return b;
   const o = {};
@@ -395,22 +386,6 @@ function climberRig(D, st) {
   }
   return mid;
 }
-function belayerRig(D, st, ropeTo) {
-  const hip = add(st.B, D.front ? [0, -0.07] : [0.07, -0.07]);
-  // feet stay under the belayer and take strides while they are pulled over the ground
-  const stride = Math.sin(st.along * 6.5), bx = st.B[0], reachX = D.hd[0] * 0.24 * stride;
-  const fy = st.floorY;
-  const plant = D.front ? [[bx + 0.2 + reachX, fy + Math.max(0, 0.1 * stride)], [bx - 0.2 - reachX, fy + Math.max(0, -0.1 * stride)]]
-    : [[bx + 0.21 + reachX, fy + Math.max(0, 0.1 * stride)], [bx - 0.1 - reachX, fy + Math.max(0, -0.1 * stride)]];
-  const need = Math.max(dist(hip, plant[0]), dist(hip, plant[1])), air = smooth((need - 0.9) / 0.1);
-  const t = st.t, lag = clamp(st.vb * 0.07, -0.3, 0.3), sw = st.phase === 'caught' ? Math.exp(-1.8 * t) * Math.sin(7 * t) * 0.1 : 0;
-  const feet = [mixp(plant[0], add(hip, [0.13 + lag * 0.8 + sw, -0.86 + Math.abs(lag) * 0.2]), air), mixp(plant[1], add(hip, [-0.07 + lag + sw * 1.4, -0.9 + Math.abs(lag) * 0.25]), air)];
-  const dir = norm([ropeTo[0] - st.B[0], ropeTo[1] - st.B[1]]);
-  const guide = add(st.B, dir, 0.42), brake = add(st.B, [0.2, -0.17]);
-  const lean = 0.1 + 0.1 * air - lag * 0.3;
-  const r = D.front ? rig(hip, -lag * 0.3, 0, [guide, brake], feet, [1, -1, -1, 1]) : rig(hip, lean, 0.3, [guide, brake], feet, [1, 1, -1, -1]);
-  r.brake = r.hR; return r;
-}
 function figSVG(r, col, o) {
   const k = cam.k, limb = Math.max(3.4, k * 0.125), torso = limb * 1.75, hr = k * 0.155, ol = o.ghost ? 0 : Math.max(2, k * 0.045);
   const q = (a) => a.map((p, i) => (i ? 'L' : 'M') + pt(p)).join('');
@@ -418,18 +393,18 @@ function figSVG(r, col, o) {
   const hd = P2(r.head), hip = P2(r.hip);
   const lc = 'fill="none" stroke-linecap="round" stroke-linejoin="round"';
   let h = `<g${o.ghost ? ' opacity=".5"' : ''}>`;
-  if (ol) h += `<g stroke="#171a4a" ${lc}><path d="${far + near}" stroke-width="${n1(limb + ol * 2)}"/><path d="${tor}" stroke-width="${n1(torso + ol * 2)}"/></g><circle cx="${n1(hd[0])}" cy="${n1(hd[1])}" r="${n1(hr + ol)}" fill="#171a4a"/>`;
+  if (ol) h += `<g stroke="${INK}" ${lc}><path d="${far + near}" stroke-width="${n1(limb + ol * 2)}"/><path d="${tor}" stroke-width="${n1(torso + ol * 2)}"/></g><circle cx="${n1(hd[0])}" cy="${n1(hd[1])}" r="${n1(hr + ol)}" fill="${INK}"/>`;
   const dark = shade(col, -0.24);
   h += `<path d="${far}" stroke="${o.ghost ? col : dark}" stroke-width="${n1(limb)}" ${lc}/><path d="${tor}" stroke="${col}" stroke-width="${n1(torso)}" ${lc}/><circle cx="${n1(hd[0])}" cy="${n1(hd[1])}" r="${n1(hr)}" fill="${col}"/><path d="${near}" stroke="${col}" stroke-width="${n1(limb)}" ${lc}/>`;
   if (!o.ghost) {
     const a = r.ha * 180 / Math.PI;
-    if (o.helmet) h += `<path transform="translate(${n1(hd[0])} ${n1(hd[1])}) rotate(${n1(a - 14)})" d="M${n1(-hr - 1.2)} ${n1(hr * 0.12)}A${n1(hr + 1.2)} ${n1(hr + 1.2)} 0 0 1 ${n1(hr + 1.2)} ${n1(hr * 0.12)}Z" fill="#fff" stroke="#171a4a" stroke-width="${n1(ol * 0.85)}" stroke-linejoin="round"/>`;
-    else h += `<path transform="translate(${n1(hd[0])} ${n1(hd[1])}) rotate(${n1(a + 8)})" d="M${n1(-hr * 0.2)} ${n1(-hr - 0.6)}A${n1(hr + 0.6)} ${n1(hr + 0.6)} 0 0 1 ${n1(hr + 0.6)} ${n1(hr * 0.1)}L${n1(hr * 0.3)} ${n1(-hr * 0.05)}Z" fill="#171a4a"/>`;
+    if (o.helmet) h += `<path transform="translate(${n1(hd[0])} ${n1(hd[1])}) rotate(${n1(a - 14)})" d="M${n1(-hr - 1.2)} ${n1(hr * 0.12)}A${n1(hr + 1.2)} ${n1(hr + 1.2)} 0 0 1 ${n1(hr + 1.2)} ${n1(hr * 0.12)}Z" fill="#fff" stroke="${INK}" stroke-width="${n1(ol * 0.85)}" stroke-linejoin="round"/>`;
+    else h += `<path transform="translate(${n1(hd[0])} ${n1(hd[1])}) rotate(${n1(a + 8)})" d="M${n1(-hr * 0.2)} ${n1(-hr - 0.6)}A${n1(hr + 0.6)} ${n1(hr + 0.6)} 0 0 1 ${n1(hr + 0.6)} ${n1(hr * 0.1)}L${n1(hr * 0.3)} ${n1(-hr * 0.05)}Z" fill="${INK}"/>`;
     // harness and, on the climber, a chalk bag
     const nx = r.neck[0] - r.hip[0], ny = r.neck[1] - r.hip[1], nl = Math.hypot(nx, ny) || 1, px = -ny / nl, py = nx / nl;
     const hb = add(r.hip, [nx / nl, ny / nl], 0.07);
-    h += `<path d="M${pt(add(hb, [px, py], torso / k * 0.5))}L${pt(add(hb, [px, py], -torso / k * 0.5))}" stroke="#171a4a" stroke-width="${n1(Math.max(2.5, k * 0.06))}" stroke-linecap="butt"/>`;
-    if (o.helmet) { const cb = add(r.hip, [-px, -py], torso / k * 0.5 + 0.05); h += `<circle cx="${n1(X(cb[0]))}" cy="${n1(Y(cb[1]) + 2)}" r="${n1(k * 0.075)}" fill="#fff" stroke="#171a4a" stroke-width="${n1(ol * 0.8)}"/>`; }
+    h += `<path d="M${pt(add(hb, [px, py], torso / k * 0.5))}L${pt(add(hb, [px, py], -torso / k * 0.5))}" stroke="${INK}" stroke-width="${n1(Math.max(2.5, k * 0.06))}" stroke-linecap="butt"/>`;
+    if (o.helmet) { const cb = add(r.hip, [-px, -py], torso / k * 0.5 + 0.05); h += `<circle cx="${n1(X(cb[0]))}" cy="${n1(Y(cb[1]) + 2)}" r="${n1(k * 0.075)}" fill="#fff" stroke="${INK}" stroke-width="${n1(ol * 0.8)}"/>`; }
   }
   return h + '</g>';
 }
@@ -494,7 +469,7 @@ function ropeSVG(D, st, col, ghost) {
   const k = cam.k, rp = ropePath(D, st), w = Math.max(2.6, k * 0.07);
   if (ghost) return `<path d="${rp.d}" fill="none" stroke="${col}" stroke-width="${n1(w * 0.7)}" stroke-linecap="round" stroke-linejoin="round" opacity=".45"/>`;
   const thin = 1 - 0.22 * (st.phase === 'caught' ? clamp(st.force / 4, 0, 1) : 0);
-  const edge = `<path d="${rp.d}" fill="none" stroke="#171a4a" stroke-width="${n1(w * thin + 3.6)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const edge = `<path d="${rp.d}" fill="none" stroke="${INK}" stroke-width="${n1(w * thin + 3.6)}" stroke-linecap="round" stroke-linejoin="round"/>`;
   if (st.pieces && !rp.lc && st.spare <= 0.03) {
     // Caught: every piece between two quickdraws, or a quickdraw and the rock, carries its own tension, and is coloured by it.
     const n = st.path.length, full = heatFull(), pts = [st.B].concat(st.path, [st.H]);
@@ -507,7 +482,7 @@ function ropeSVG(D, st, col, ghost) {
 /* where the rope lies on the rock: a scuff mark on it */
 function rubSVG(D) {
   const k = cam.k; let h = '';
-  D.rocks.forEach((r) => { const c = P2(r.p), q = Math.max(5.5, k * 0.13); h += `<g class="rub"><circle cx="${n1(c[0])}" cy="${n1(c[1])}" r="${n1(q)}" fill="#ff8a1f" stroke="#171a4a" stroke-width="2"/><path d="M${n1(c[0] - q * 0.45)} ${n1(c[1] - q * 0.45)}l${n1(q * 0.9)} ${n1(q * 0.9)}M${n1(c[0] - q * 0.45)} ${n1(c[1] + q * 0.45)}l${n1(q * 0.9)} ${n1(-q * 0.9)}" stroke="#171a4a" stroke-width="1.6" stroke-linecap="round"/></g>`; });
+  D.rocks.forEach((r) => { const c = P2(r.p), q = Math.max(5.5, k * 0.13); h += `<g class="rub"><circle cx="${n1(c[0])}" cy="${n1(c[1])}" r="${n1(q)}" fill="#ff8a1f" stroke="${INK}" stroke-width="2"/><path d="M${n1(c[0] - q * 0.45)} ${n1(c[1] - q * 0.45)}l${n1(q * 0.9)} ${n1(q * 0.9)}M${n1(c[0] - q * 0.45)} ${n1(c[1] + q * 0.45)}l${n1(q * 0.9)} ${n1(-q * 0.9)}" stroke="${INK}" stroke-width="1.6" stroke-linecap="round"/></g>`; });
   return h;
 }
 /* quickdraws: sling, bolt, carabiner; drawn small while the wall is being shaped (q), the dragged one's sling white */
@@ -515,8 +490,8 @@ function hardwareSVG(D, st, q, hot) {
   const k = cam.k; let h = ''; q = q || 1;
   st.C.forEach((c, i) => {
     const b = P2(st.bolts[i]), cc = P2(c);
-    h += `<path d="M${n1(b[0])} ${n1(b[1])}L${n1(cc[0])} ${n1(cc[1])}" stroke="#171a4a" stroke-width="${n1(q * Math.max(5, k * 0.13))}" stroke-linecap="round"/><path d="M${n1(b[0])} ${n1(b[1])}L${n1(cc[0])} ${n1(cc[1])}" stroke="${hot === i ? '#fff' : '#ffd23f'}" stroke-width="${n1(q * Math.max(2.4, k * 0.07))}" stroke-linecap="round"/><circle cx="${n1(b[0])}" cy="${n1(b[1])}" r="${n1(q * Math.max(3, k * 0.075))}" fill="#dfe5ff" stroke="#171a4a" stroke-width="${q < 1 ? 1.4 : 2}"/>`;
-    h += `<circle cx="${n1(cc[0])}" cy="${n1(cc[1])}" r="${n1(q * Math.max(4.5, k * 0.11))}" fill="#fff" stroke="#171a4a" stroke-width="${n1(q * Math.max(2.4, k * 0.06))}"/>`;
+    h += `<path d="M${n1(b[0])} ${n1(b[1])}L${n1(cc[0])} ${n1(cc[1])}" stroke="${INK}" stroke-width="${n1(q * Math.max(5, k * 0.13))}" stroke-linecap="round"/><path d="M${n1(b[0])} ${n1(b[1])}L${n1(cc[0])} ${n1(cc[1])}" stroke="${hot === i ? '#fff' : SUN}" stroke-width="${n1(q * Math.max(2.4, k * 0.07))}" stroke-linecap="round"/><circle cx="${n1(b[0])}" cy="${n1(b[1])}" r="${n1(q * Math.max(3, k * 0.075))}" fill="#dfe5ff" stroke="${INK}" stroke-width="${q < 1 ? 1.4 : 2}"/>`;
+    h += `<circle cx="${n1(cc[0])}" cy="${n1(cc[1])}" r="${n1(q * Math.max(4.5, k * 0.11))}" fill="#fff" stroke="${INK}" stroke-width="${n1(q * Math.max(2.4, k * 0.06))}"/>`;
   });
   return h;
 }
@@ -524,17 +499,17 @@ function tailSVG(D, st, br, col, ghost) {
   if (ghost) return '';
   const k = cam.k, w = Math.max(2.6, k * 0.07), pile = [D.belay[0] + 0.5, 0.05];
   const d = `M${pt(st.B)}L${pt(br.brake)}Q${pt([br.brake[0] + 0.12, lerp(br.brake[1], 0, 0.6)])} ${pt(pile)}`;
-  return `<ellipse cx="${n1(X(pile[0] + 0.1))}" cy="${n1(Y(0.07))}" rx="${n1(k * 0.24)}" ry="${n1(k * 0.065)}" fill="none" stroke="#171a4a" stroke-width="${n1(w + 3)}"/><ellipse cx="${n1(X(pile[0] + 0.1))}" cy="${n1(Y(0.07))}" rx="${n1(k * 0.24)}" ry="${n1(k * 0.065)}" fill="none" stroke="${col}" stroke-width="${n1(w)}"/><path d="${d}" fill="none" stroke="#171a4a" stroke-width="${n1(w + 3.6)}" stroke-linecap="round"/><path d="${d}" fill="none" stroke="${col}" stroke-width="${n1(w)}" stroke-linecap="round"/>`;
+  return `<ellipse cx="${n1(X(pile[0] + 0.1))}" cy="${n1(Y(0.07))}" rx="${n1(k * 0.24)}" ry="${n1(k * 0.065)}" fill="none" stroke="${INK}" stroke-width="${n1(w + 3)}"/><ellipse cx="${n1(X(pile[0] + 0.1))}" cy="${n1(Y(0.07))}" rx="${n1(k * 0.24)}" ry="${n1(k * 0.065)}" fill="none" stroke="${col}" stroke-width="${n1(w)}"/><path d="${d}" fill="none" stroke="${INK}" stroke-width="${n1(w + 3.6)}" stroke-linecap="round"/><path d="${d}" fill="none" stroke="${col}" stroke-width="${n1(w)}" stroke-linecap="round"/>`;
 }
 function actorSVG(D, run, s, o) {
   const st = stateAt(D, run, s), col = o.color, n = st.C.length;
   const lc = loopCtrl(st.B, st.C[0], st.loop), ropeTo = lc ? lc[0] : st.C[0];
-  const br = belayerRig(D, st, lc ? add(st.B, [-0.25, 0.5]) : ropeTo), cr = climberRig(D, st);
+  const br = belayerRig(st.B, lc ? slackHand(st.B) : ropeTo, D.front, D.hd[0], st), cr = climberRig(D, st);
   let h = '';
   if (!o.ghost) h += hardwareSVG(D, st, o.small, o.hot);
   h += tailSVG(D, st, br, col, o.ghost) + ropeSVG(D, st, col, o.ghost);
   if (!o.ghost) h += rubSVG(D);
-  if (!o.ghost) { const q = o.small || 1; st.C.forEach((c) => { const cc = P2(c), r = q * cam.k * 0.11; h += `<path d="M${n1(cc[0] - r)} ${n1(cc[1])}a${n1(r)} ${n1(r)} 0 0 0 ${n1(2 * r)} 0" fill="none" stroke="#171a4a" stroke-width="${n1(q * Math.max(2.4, cam.k * 0.06))}" stroke-linecap="round"/>`; }); }
+  if (!o.ghost) { const q = o.small || 1; st.C.forEach((c) => { const cc = P2(c), r = q * cam.k * 0.11; h += `<path d="M${n1(cc[0] - r)} ${n1(cc[1])}a${n1(r)} ${n1(r)} 0 0 0 ${n1(2 * r)} 0" fill="none" stroke="${INK}" stroke-width="${n1(q * Math.max(2.4, cam.k * 0.06))}" stroke-linecap="round"/>`; }); }
   h += figSVG(br, col, { ghost: o.ghost }) + figSVG(cr, col, { ghost: o.ghost, helmet: true });
   return { h, st, cr, br };
 }
@@ -549,16 +524,16 @@ function fallDims(D, st) {
   let h = '', lab = '';
   // climber height above the last quickdraw
   const xc = D.start[0] + Math.max(0.85, 30 / k); // through the climber's grip
-  h += dimV(xc, D.P[n - 1][1], D.yh, '#171a4a') + `<path d="M${pt(st.bolts[n - 1])}H${n1(X(xc))}" stroke="#171a4a" stroke-width="1.5" stroke-dasharray="1 5" stroke-linecap="round" opacity=".6"/>`;
-  if (D.cl) lab += pill(D.cl.ax, D.cl.y, D.cl.t, { anchor: D.cl.anchor, bg: drag && drag.kind === 'climber' ? '#ffd23f' : '#fff', minX: SCALE_W + 4 });
+  h += dimV(xc, D.P[n - 1][1], D.yh, INK) + `<path d="M${pt(st.bolts[n - 1])}H${n1(X(xc))}" stroke="${INK}" stroke-width="1.5" stroke-dasharray="1 5" stroke-linecap="round" opacity=".6"/>`;
+  if (D.cl) lab += pill(D.cl.ax, D.cl.y, D.cl.t, { anchor: D.cl.anchor, bg: drag && drag.kind === 'climber' ? SUN : '#fff', minX: SCALE_W + 4 });
   // free fall and what is left to the ground
   const xf = D.front ? WALL_HALF + 0.75 : D.top[0] + 1.25, hit = D.tightY <= HARNESS_M, ty = Math.max(D.tightY, HARNESS_M);
   const gr = rig([D.top[0], ty], 0.3, -0.08, [[D.top[0] + 0.01, ty + 0.62], [D.top[0], ty + 0.46]], [[D.top[0] - 0.6, ty - 0.3], [D.top[0] - 0.5, ty - 0.54]], [1, 1, -1, -1]);
   const q = (a) => a.map((p, i) => (i ? 'L' : 'M') + pt(p)).join('');
-  h += `<g fill="none" stroke="${hit ? '#dc3c3d' : '#171a4a'}" stroke-width="2" stroke-dasharray="1 5.5" stroke-linecap="round" opacity=".75"><path d="M${pt(D.top)}L${pt([D.top[0], ty])}"/><path d="${q([gr.neck, gr.eL, gr.hL]) + q([gr.hip, gr.kL, gr.fL]) + q([gr.neck, gr.eR, gr.hR]) + q([gr.hip, gr.kR, gr.fR]) + q([gr.hip, gr.neck])}"/><circle cx="${n1(X(gr.head[0]))}" cy="${n1(Y(gr.head[1]))}" r="${n1(k * 0.155)}"/></g>`;
-  h += dimV(xf, D.yh, ty, hit ? '#dc3c3d' : '#171a4a');
-  lab += pill(X(xf) + 12, Y((D.yh + ty) / 2), 'free fall ' + f1(D.freeFall) + ' m', { anchor: 'start', bg: '#171a4a', fg: '#fff' });
-  if (hit) lab += pill(X(xf) + 12, Y(0) - 46, 'hits the ground first', { anchor: 'start', bg: '#dc3c3d', fg: '#fff' });
+  h += `<g fill="none" stroke="${hit ? CRIT : INK}" stroke-width="2" stroke-dasharray="1 5.5" stroke-linecap="round" opacity=".75"><path d="M${pt(D.top)}L${pt([D.top[0], ty])}"/><path d="${q([gr.neck, gr.eL, gr.hL]) + q([gr.hip, gr.kL, gr.fL]) + q([gr.neck, gr.eR, gr.hR]) + q([gr.hip, gr.kR, gr.fR]) + q([gr.hip, gr.neck])}"/><circle cx="${n1(X(gr.head[0]))}" cy="${n1(Y(gr.head[1]))}" r="${n1(k * 0.155)}"/></g>`;
+  h += dimV(xf, D.yh, ty, hit ? CRIT : INK);
+  lab += pill(X(xf) + 12, Y((D.yh + ty) / 2), 'free fall ' + f1(D.freeFall) + ' m', { anchor: 'start', bg: INK, fg: '#fff' });
+  if (hit) lab += pill(X(xf) + 12, Y(0) - 46, 'hits the ground first', { anchor: 'start', bg: CRIT, fg: '#fff' });
   else {
     if (ty * k > 46) h += dimV(xf, ty, HARNESS_M, '#7f84ad');
     lab += pill(X(xf) + 12, Y(ty * 0.5) + (ty * k > 46 ? 0 : -16), 'rope comes tight ' + f1(D.tightY) + ' m up', { anchor: 'start', bg: '#fff' });
@@ -581,14 +556,14 @@ function buildLive(D) {
   // rope turn at the first quickdraw, and where the rope turns most on the rock
   if (D.turns[0] >= 1) { const p = add(st.C[0], [1, 0], 0.62); lab += pill(X(p[0]) + 6, Y(p[1]) - 4, 'rope turns ' + Math.round(D.turns[0]) + '° under load', { anchor: 'start' }); }
   const big = D.contacts.reduce((a, c) => (!a || c.turn > a.turn ? c : a), null), bp = big && D.rocks[big.idx[big.idx.length >> 1]].p;
-  if (big && big.turn >= 3) lab += pill(X(bp[0]) + 16, Y(bp[1]) + 2, 'rope on rock ' + rockLen(big.len) + ', turns ' + Math.round(big.turn) + '°', { anchor: 'start', bg: '#ff8a1f', fg: '#171a4a' });
+  if (big && big.turn >= 3) lab += pill(X(bp[0]) + 16, Y(bp[1]) + 2, 'rope on rock ' + rockLen(big.len) + ', turns ' + Math.round(big.turn) + '°', { anchor: 'start', bg: '#ff8a1f', fg: INK });
   const fd = fallDims(D, st); h += fd.h; lab += fd.lab;
   // belayer distance and slack
-  const by = cam.gy + cam.k * 0.36 + 16, fx = D.prof.foot[0];
+  const by = groundY(), fx = D.prof.foot[0];
   h += `<path d="M${n1(X(fx))} ${n1(by - 5)}v10M${n1(X(fx))} ${n1(by)}H${n1(X(D.belay[0]))}M${n1(X(D.belay[0]))} ${n1(by - 5)}v10" stroke="#fff" stroke-width="2" stroke-linecap="round" fill="none" opacity=".8"/>`;
-  lab += pill(X(D.belay[0]) + 22, by, f1(D.belay[0] - fx) + ' m from the wall', { anchor: 'start', bg: drag && drag.kind === 'belayer' ? '#ffd23f' : '#3c3f67', fg: drag && drag.kind === 'belayer' ? '#171a4a' : '#fff' });
+  lab += pill(X(D.belay[0]) + 22, by, f1(D.belay[0] - fx) + ' m from the wall', { anchor: 'start', bg: drag && drag.kind === 'belayer' ? SUN : '#3c3f67', fg: drag && drag.kind === 'belayer' ? INK : '#fff' });
   const low = loopLow(st);
-  lab += pill(X(Math.max(low[0], D.belay[0]) + 0.75) + 8, Y(Math.max(low[1], 0.25)) - 2, f1(D.slack) + ' m slack', { anchor: 'start', bg: drag && drag.kind === 'slack' ? '#ffd23f' : '#fff' });
+  lab += pill(X(Math.max(low[0], D.belay[0]) + 0.75) + 8, Y(Math.max(low[1], 0.25)) - 2, f1(D.slack) + ' m slack', { anchor: 'start', bg: drag && drag.kind === 'slack' ? SUN : '#fff' });
   lLive.innerHTML = h + act.h + lab;
   return { st, low };
 }
@@ -605,11 +580,11 @@ function buildLiveFront(D) {
     if (i < n - 1 && t >= 1) parts.push('rope turns ' + t + '°');
     if (!parts.length && !on) continue;
     const out = z >= 0 ? 1 : -1;
-    lab += pill(X(st.C[i][0]) + out * 20, Y(st.C[i][1]), parts.join(', ') || 'in the middle', { anchor: out > 0 ? 'start' : 'end', bg: on ? '#ffd23f' : 'rgba(16,28,156,.6)', fg: on ? '#171a4a' : '#fff' });
+    lab += pill(X(st.C[i][0]) + out * 20, Y(st.C[i][1]), parts.join(', ') || 'in the middle', { anchor: out > 0 ? 'start' : 'end', bg: on ? SUN : 'rgba(16,28,156,.6)', fg: on ? INK : '#fff' });
   }
   const fd = fallDims(D, st); h += fd.h; lab += fd.lab;
-  const by = cam.gy + cam.k * 0.36 + 16, bz = S.geo.belayZ, hotB = drag && drag.kind === 'belayer';
-  lab += pill(X(D.belay[0]) + 22, by, Math.abs(bz) < 0.05 ? 'belayer in the middle' : 'belayer ' + f1(Math.abs(bz)) + ' m ' + (bz > 0 ? 'right' : 'left'), { anchor: 'start', bg: hotB ? '#ffd23f' : '#3c3f67', fg: hotB ? '#171a4a' : '#fff' });
+  const by = groundY(), bz = S.geo.belayZ, hotB = drag && drag.kind === 'belayer';
+  lab += pill(X(D.belay[0]) + 22, by, Math.abs(bz) < 0.05 ? 'belayer in the middle' : 'belayer ' + f1(Math.abs(bz)) + ' m ' + (bz > 0 ? 'right' : 'left'), { anchor: 'start', bg: hotB ? SUN : '#3c3f67', fg: hotB ? INK : '#fff' });
   const low = loopLow(st);
   const away = D.P[0][0] >= D.belay[0] ? -1 : 1; // on the side away from the first quickdraw
   if (D.slack >= 0.05) lab += pill(X(D.belay[0] + away * 0.5), Y(0.5), f1(D.slack) + ' m slack', { anchor: away < 0 ? 'end' : 'start' });
@@ -618,8 +593,10 @@ function buildLiveFront(D) {
 }
 
 /* the label of something that happens in the fall has the colour of its warning: red, amber, or ink when there is none */
-const lvl = (level) => (level === 'red' ? { bg: '#dc3c3d', fg: '#fff' } : level === 'amber' ? { bg: '#fbb315', fg: '#171a4a' } : { bg: '#171a4a', fg: '#fff' });
-const burst = (c, k, col = '#dc3c3d') => { let h = ''; for (let i = 0; i < 7; i++) { const an = Math.PI * (0.08 + i * 0.14), r1_ = k * 0.5, r2 = k * 0.85; h += `<path d="M${n1(c[0] + Math.cos(an) * r1_)} ${n1(c[1] - Math.sin(an) * r1_)}L${n1(c[0] + Math.cos(an) * r2)} ${n1(c[1] - Math.sin(an) * r2)}" stroke="${col}" stroke-width="4" stroke-linecap="round"/>`; } return h; };
+const lvl = (level) => (level === 'red' ? { bg: CRIT, fg: '#fff' } : level === 'amber' ? { bg: '#fbb315', fg: INK } : { bg: INK, fg: '#fff' });
+/* a warning in the fall: a burst at p and its label, dx px to the right and dy px down */
+const warnAt = (p, dx, dy, text, level) => burst(P2(p), cam.k, lvl(level).bg) + pill(X(p[0]) + dx, Y(p[1]) + dy, text, { anchor: 'start', ...lvl(level) });
+const burst = (c, k, col = CRIT) => { let h = ''; for (let i = 0; i < 7; i++) { const an = Math.PI * (0.08 + i * 0.14), r1_ = k * 0.5, r2 = k * 0.85; h += `<path d="M${n1(c[0] + Math.cos(an) * r1_)} ${n1(c[1] - Math.sin(an) * r1_)}L${n1(c[0] + Math.cos(an) * r2)} ${n1(c[1] - Math.sin(an) * r2)}" stroke="${col}" stroke-width="4" stroke-linecap="round"/>`; } return h; };
 /* ---------- the falls of the shown set, all at once ---------- */
 function watchLive() {
   const k = cam.k, fr = focusRun(), tl = timeline();
@@ -627,57 +604,57 @@ function watchLive() {
   if (tl.preview) {
     const D = derive(S.geo), a = actorSVG(D, null, S.s, { color: baseRun().color });
     h = a.h;
-    if (a.st.phase === 'tight') ov += pill(X(a.st.H[0]) + 46, Y(a.st.H[1]), 'the rope comes tight here, ' + f1(D.tightY) + ' m up', { anchor: 'start', bg: '#171a4a', fg: '#fff' });
+    if (a.st.phase === 'tight') ov += pill(X(a.st.H[0]) + 46, Y(a.st.H[1]), 'the rope comes tight here, ' + f1(D.tightY) + ' m up', { anchor: 'start', bg: INK, fg: '#fff' });
     lLive.innerHTML = h + ov; return;
   }
   const rd = ready(), main = fr.sc ? fr : rd[0];
   if (cam.pit > 0) { // the drop the rescue belayer jumps off: the ground falls away on the far side of their stance
     const D1 = derive(S.geo, main.set), x0 = D1.front ? X(D1.belay[0] - 0.7) : X(D1.belay[0] + 0.02), x1 = D1.front ? X(D1.belay[0] + 0.7) : cam.W;
     h += `<rect x="${n1(x0)}" y="${cam.gy - 1}" width="${n1(x1 - x0)}" height="${n1(cam.pit * k + 1)}" fill="#e6ecff"/><path d="M${n1(x0)} ${cam.gy}V${n1(cam.gy + cam.pit * k)}H${n1(x1)}" fill="none" stroke="#8ea0ff" stroke-width="3"/>`;
-    ov += pill(x0 + 10, cam.gy + cam.pit * k - 14, f1(cam.pit) + ' m drop', { anchor: 'start', bg: '#171a4a', fg: '#fff' });
+    ov += pill(x0 + 10, cam.gy + cam.pit * k - 14, f1(cam.pit) + ' m drop', { anchor: 'start', bg: INK, fg: '#fff' });
   }
   rd.filter((r) => r !== main).forEach((r) => { h += actorSVG(derive(S.geo, r.set), r, S.s, { color: r.color, ghost: true }).h; });
   const D = derive(S.geo, main.set), a = actorSVG(D, main, S.s, { color: main.color }), st = a.st, sm = main.sc.summary;
   // start marker, and how far the climber has dropped so far
   const fallen = D.yh - (S.s <= 0 ? D.yh : st.phase === 'caught' ? Math.min(...main.sc.series.climber_height_m.slice(0, Math.max(1, Math.round(st.t / DT) + 1))) : st.H[1]);
   const xb = D.start[0] + 0.95;
-  h += `<path d="M${n1(X(D.start[0]) - k * 0.2)} ${n1(Y(D.yh))}H${n1(X(xb) + 5)}" stroke="#171a4a" stroke-width="1.5" stroke-dasharray="1 5" stroke-linecap="round" opacity=".55"/>`;
-  if (fallen > 0.15) { ov += dimV(xb, D.yh, D.yh - fallen, '#171a4a') + pill(X(xb) + 12, Y(D.yh - fallen / 2), 'fallen ' + f1(fallen) + ' m', { anchor: 'start', bg: '#171a4a', fg: '#fff' }); }
+  h += `<path d="M${n1(X(D.start[0]) - k * 0.2)} ${n1(Y(D.yh))}H${n1(X(xb) + 5)}" stroke="${INK}" stroke-width="1.5" stroke-dasharray="1 5" stroke-linecap="round" opacity=".55"/>`;
+  if (fallen > 0.15) { ov += dimV(xb, D.yh, D.yh - fallen, INK) + pill(X(xb) + 12, Y(D.yh - fallen / 2), 'fallen ' + f1(fallen) + ' m', { anchor: 'start', bg: INK, fg: '#fff' }); }
   // motion lines while dropping
-  if (st.phase === 'fall' && st.vy < -2.5) { const L = clamp(-st.vy * 0.05, 0.1, 0.5); [-0.3, 0, 0.3].forEach((dx, i) => { ov += `<path d="M${pt([st.H[0] + dx, st.H[1] + 1.15 + (i === 1 ? 0.12 : 0)])}v${n1(-L * k)}" stroke="#171a4a" stroke-width="3" stroke-linecap="round" opacity=".28"/>`; }); }
+  if (st.phase === 'fall' && st.vy < -2.5) { const L = clamp(-st.vy * 0.05, 0.1, 0.5); [-0.3, 0, 0.3].forEach((dx, i) => { ov += `<path d="M${pt([st.H[0] + dx, st.H[1] + 1.15 + (i === 1 ? 0.12 : 0)])}v${n1(-L * k)}" stroke="${INK}" stroke-width="3" stroke-linecap="round" opacity=".28"/>`; }); }
   if (st.phase === 'caught') {
     const fc = st.force, fb = sample(main.sc, 'belayer_force_kN', st.t), ft = sample(main.sc, 'top_draw_load_kN', st.t), n = st.C.length;
     const pk = clamp(1 - Math.abs(st.t - sm.time_of_peak_s) / 0.12, 0, 1);
-    if (pk > 0) { const c = P2(st.C[n - 1]); for (let i = 0; i < 5; i++) { const an = -0.3 + i * 0.42, r1_ = k * 0.34, r2 = k * (0.48 + 0.16 * pk); ov += `<path d="M${n1(c[0] + Math.cos(an) * r1_)} ${n1(c[1] - Math.sin(an) * r1_)}L${n1(c[0] + Math.cos(an) * r2)} ${n1(c[1] - Math.sin(an) * r2)}" stroke="#171a4a" stroke-width="3" stroke-linecap="round" opacity="${n1(pk)}"/>`; } }
+    if (pk > 0) { const c = P2(st.C[n - 1]); for (let i = 0; i < 5; i++) { const an = -0.3 + i * 0.42, r1_ = k * 0.34, r2 = k * (0.48 + 0.16 * pk); ov += `<path d="M${n1(c[0] + Math.cos(an) * r1_)} ${n1(c[1] - Math.sin(an) * r1_)}L${n1(c[0] + Math.cos(an) * r2)} ${n1(c[1] - Math.sin(an) * r2)}" stroke="${INK}" stroke-width="3" stroke-linecap="round" opacity="${n1(pk)}"/>`; } }
     ov += pill(X(st.C[n - 1][0]) + 30, Y(st.C[n - 1][1]) - 20, 'last quickdraw ' + f1(ft) + ' kN', { anchor: 'start' });
     ov += pill(X(st.H[0]) + 42, Y(st.H[1]) + 26, 'climber ' + f1(fc) + ' kN', { anchor: 'start' });
     ov += pill(X(st.B[0]) + 40, Y(st.B[1]) - 2, 'belayer ' + f1(fb) + ' kN', { anchor: 'start' });
     const lift = (st.B[1] - D.belay[1]);
-    if (lift > 0.08) ov += pill(X(st.B[0]) + 40, Y(st.B[1]) + 26, 'lifted ' + f1(lift) + ' m', { anchor: 'start', bg: '#171a4a', fg: '#fff' });
-    else if (st.along > 0.15) ov += pill(X(st.B[0]) + 40, Y(st.B[1]) + 26, 'pulled ' + f1(st.along) + ' m towards the wall', { anchor: 'start', bg: '#171a4a', fg: '#fff' });
+    if (lift > 0.08) ov += pill(X(st.B[0]) + 40, Y(st.B[1]) + 26, 'lifted ' + f1(lift) + ' m', { anchor: 'start', bg: INK, fg: '#fff' });
+    else if (st.along > 0.15) ov += pill(X(st.B[0]) + 40, Y(st.B[1]) + 26, 'pulled ' + f1(st.along) + ' m towards the wall', { anchor: 'start', bg: INK, fg: '#fff' });
     const ri = sm.belayer_ran_in;
-    if (ri && st.t >= ri.t_s && st.t < ri.t_s + 0.6) ov += burst(P2(st.B), k, lvl(ri.level).bg) + pill(X(st.B[0]) + 40, Y(st.B[1]) - 30, 'under the first quickdraw at ' + kmh(ri.speed_m_s) + ' km/h', { anchor: 'start', ...lvl(ri.level) });
+    if (ri && st.t >= ri.t_s && st.t < ri.t_s + 0.6) ov += warnAt(st.B, 40, -30, 'under the first quickdraw at ' + kmh(ri.speed_m_s) + ' km/h', ri.level);
     // the swing ends on the rock: a mark where the climber meets it, in red when it is a hard one
     const cw = sm.climber_wall_hit;
-    if (cw && st.t >= cw.t_s && st.t < cw.t_s + 0.8) ov += burst(P2(st.H), k, lvl(cw.level).bg) + pill(X(st.H[0]) + 42, Y(st.H[1]) - 6, 'into the wall at ' + kmh(cw.speed_m_s) + ' km/h', { anchor: 'start', ...lvl(cw.level) });
+    if (cw && st.t >= cw.t_s && st.t < cw.t_s + 0.8) ov += warnAt(st.H, 42, -6, 'into the wall at ' + kmh(cw.speed_m_s) + ' km/h', cw.level);
     const bw = sm.belayer_hit_wall;
-    if (bw && st.t >= bw.t_s && st.t < bw.t_s + 0.6) ov += burst(P2(st.B), k, lvl(bw.level).bg) + pill(X(st.B[0]) + 40, Y(st.B[1]) - 30, 'hits the wall at ' + kmh(bw.speed_m_s) + ' km/h', { anchor: 'start', ...lvl(bw.level) });
+    if (bw && st.t >= bw.t_s && st.t < bw.t_s + 0.6) ov += warnAt(st.B, 40, -30, 'hits the wall at ' + kmh(bw.speed_m_s) + ' km/h', bw.level);
     // the rope's colours: a scale, and with the fall stopped the tension written on every piece
     const full = heatFull(), lw = Math.min(130, Math.max(74, cam.W * 0.3 - SCALE_W)), lx = SCALE_W + 21, ly = cam.gy - 38; // at the foot of the wall, where nothing else is written
     ov += `<g><rect x="${lx - 9}" y="${n1(ly - 22)}" width="${n1(lw + 18)}" height="50" rx="10" fill="#fff" opacity=".94"/>` + Array.from({ length: 24 }, (_, i) => `<rect x="${n1(lx + i * lw / 24)}" y="${n1(ly)}" width="${n1(lw / 24 + 0.6)}" height="8" fill="${heat((i + 0.5) / 24 * full, full)}"/>`).join('') +
-      `<rect x="${lx}" y="${n1(ly)}" width="${n1(lw)}" height="8" rx="2" fill="none" stroke="#171a4a" stroke-width="1.5"/><text x="${lx}" y="${n1(ly - 6)}" font-size="11.5" font-weight="700" fill="#171a4a">Rope tension</text><text x="${lx}" y="${n1(ly + 21)}" font-size="11" font-weight="600" fill="#171a4a">0</text><text x="${n1(lx + lw)}" y="${n1(ly + 21)}" text-anchor="end" font-size="11" font-weight="600" fill="#171a4a">${full} kN</text></g>`;
+      `<rect x="${lx}" y="${n1(ly)}" width="${n1(lw)}" height="8" rx="2" fill="none" stroke="${INK}" stroke-width="1.5"/><text x="${lx}" y="${n1(ly - 6)}" font-size="11.5" font-weight="700" fill="${INK}">Rope tension</text><text x="${lx}" y="${n1(ly + 21)}" font-size="11" font-weight="600" fill="${INK}">0</text><text x="${n1(lx + lw)}" y="${n1(ly + 21)}" text-anchor="end" font-size="11" font-weight="600" fill="${INK}">${full} kN</text></g>`;
     if (!S.playing && st.pieces) {
       const pts = [st.B].concat(st.path, [st.H]);
       for (let i = 1; i < st.path.length; i++) { // the pieces between quickdraws; the two end pieces have their own labels
         if (dist(pts[i], pts[i + 1]) * k < 34) continue;
         const m = mixp(pts[i], pts[i + 1], 0.5);
-        ov += pill(X(m[0]) - 14, Y(m[1]), f1(st.pieces[i]) + ' kN', { anchor: 'end', h: 20, fs: 11.5, bg: heat(st.pieces[i], full), stroke: '#171a4a' });
+        ov += pill(X(m[0]) - 14, Y(m[1]), f1(st.pieces[i]) + ' kN', { anchor: 'end', h: 20, fs: 11.5, bg: heat(st.pieces[i], full), stroke: INK });
       }
     }
     const bh = sm.belayer_hit;
-    if (bh && st.t >= bh.t_s) ov += burst(P2(st.B), k, lvl(bh.level).bg) + pill(X(st.B[0]) + 40, Y(st.B[1]) - 30, 'hits the first quickdraw at ' + kmh(bh.speed_m_s) + ' km/h', { anchor: 'start', ...lvl(bh.level) });
+    if (bh && st.t >= bh.t_s) ov += warnAt(st.B, 40, -30, 'hits the first quickdraw at ' + kmh(bh.speed_m_s) + ' km/h', bh.level);
   }
   const gh = sm.ground_hit;
-  if (gh && S.s >= sm.free_fall_time_s + Math.max(0, gh.t_s) - 1e-6) { const gl = gh.ledge_m || 0; ov += burst([X(st.H[0]), Y(gl + 0.1)], k) + pill(X(st.H[0]) + 46, Y(gl + 1.9), (gh.ledge_m != null ? 'lands on a ledge at ' : 'hits the ground at ') + kmh(gh.speed_m_s) + ' km/h', { anchor: 'start', bg: '#dc3c3d', fg: '#fff' }); }
+  if (gh && S.s >= sm.free_fall_time_s + Math.max(0, gh.t_s) - 1e-6) { const gl = gh.ledge_m || 0; ov += burst([X(st.H[0]), Y(gl + 0.1)], k) + pill(X(st.H[0]) + 46, Y(gl + 1.9), (gh.ledge_m != null ? 'lands on a ledge at ' : 'hits the ground at ') + kmh(gh.speed_m_s) + ' km/h', { anchor: 'start', bg: CRIT, fg: '#fff' }); }
   lLive.innerHTML = h + a.h + ov;
 }

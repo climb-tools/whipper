@@ -10,11 +10,13 @@ const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
 const cross = (a, b) => a[0] * b[1] - a[1] * b[0];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
 const dgr = (r) => r * 180 / Math.PI;
-const snap = (v) => Math.round(v * 10) / 10;
 const H_MIN = 10, H_MAX = 100, GAP = 0.6, MIN_GAP = 0.2, ROOF_DEG = 60, MIN_SEC = 0.1, MAX_KINKS = 30; // 30 kinks, the foot and the top: 32 points, what the model takes
 /* GAP: the room a new quickdraw gets; MIN_GAP: how close quickdraws may come when dragged or carried by the wall */
 const SIDE_MAX = 9.7, WALL_HALF = 10; // in Front the wall is 20 m wide; quickdraws and the belayer keep 0.3 m in from its edges
 const W = {};
+/* the climber: at least ABOVE_MIN above the last bolt and TOP_ROOM below the top; quickdraws stay DRAW_ROOM below the top */
+const ABOVE_MIN = 0.4, TOP_ROOM = 0.35, DRAW_ROOM = 0.75;
+const aboveMax = (prof, boltY) => Math.max(ABOVE_MIN, Math.floor((prof.top[1] - TOP_ROOM - boltY) * 10) / 10);
 
 /* ---------- a wall profile ---------- */
 function makeProf(ctrl) {
@@ -74,6 +76,9 @@ function faceAt(prof, y) {
   }
   return best > -1e8 ? best : 0;
 }
+/* where the outline P crosses the level line at height y: the x of each crossing (a point at exactly y counts with the
+   section above it) */
+const levelXs = (P, y) => { const o = []; for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1]; if ((a[1] > y) !== (b[1] > y)) o.push(a[0] + (y - a[1]) / (b[1] - a[1]) * (b[0] - a[0])); } return o; };
 const kindOf = (ang) => (ang > ROOF_DEG ? 'roof' : ang < -ROOF_DEG ? 'ledge' : Math.abs(ang) < 2.5 ? 'vertical' : ang > 0 ? 'overhang' : 'slab');
 function secLabel(a, b) {
   const ang = angOf(a, b), k = kindOf(ang);
@@ -115,7 +120,7 @@ function validate(ctrl) {
 /* rock lying within 10° of level, or sloping down into the wall: a quickdraw there would lie on the rock */
 const FLAT_DEG = 80;
 const ledgesOf = (prof) => { const o = []; for (let i = 0; i < prof.pts.length - 1; i++) if (angOf(prof.pts[i], prof.pts[i + 1]) < -FLAT_DEG) o.push([prof.S[i], prof.S[i + 1]]); return o; };
-const maxTop = (prof) => prof.L - 0.75;
+const maxTop = (prof) => prof.L - DRAW_ROOM;
 const nextHeight = (h, dir) => clamp(dir > 0 ? Math.floor(h / 5 + 1e-6) * 5 + 5 : Math.ceil(h / 5 - 1e-6) * 5 - 5, H_MIN, H_MAX);
 const stretch = (ctrl, f) => ctrl.map((p) => [p[0], p[1] * f]);
 
@@ -126,7 +131,7 @@ const stretch = (ctrl, f) => ctrl.map((p) => [p[0], p[1] * f]);
    inwards only if nothing is free outwards. They do not go back by themselves. BELAY_MAX is a cap with no word at it. */
 const BELAY_MIN = 0.8, BELAY_MAX = 30, BELAY_PAD = 0.1;
 function belayerClear(prof, x) {
-  const r = standRig([x, BELAY_Y], [x - 0.25, BELAY_Y + 0.5]); // as drawn, with the slack loop
+  const B = [x, BELAY_Y], r = belayerRig(B, slackHand(B), false, 0, STILL); // as drawn, with the slack loop
   const segs = [[r.hip, r.neck], [r.neck, r.eL], [r.eL, r.hL], [r.neck, r.eR], [r.eR, r.hR], [r.hip, r.kL], [r.kL, r.fL], [r.hip, r.kR], [r.kR, r.fR]];
   if (inRock(prof, r.head, 0.16 + BELAY_PAD)) return false;
   return segs.every(([a, b]) => [0, 0.5, 1].every((t) => { const p = mixp(a, b, t); return !inRock(prof, [p[0], Math.max(p[1], 0.06)], 0.07 + BELAY_PAD); }));
@@ -138,20 +143,47 @@ function belayAt(prof, x) {
   for (let v = x0 - 1; v >= lo; v--) if (belayerClear(prof, v / 10)) return v / 10;
   return null;
 }
-/* the belayer standing still, as the wall's rules see them: the same figure the picture draws at rest */
-function standRig(B, ropeTo) {
-  const hip = add(B, [0.07, -0.07]), feet = [[B[0] + 0.21, 0], [B[0] - 0.1, 0]];
+/* ---------- figures: two-bone limbs so hands and feet land where they should (the picture draws them, 2_scene.js) ---------- */
+const SEG = { torso: 0.5, neck: 0.2, ua: 0.29, fa: 0.29, th: 0.47, sh: 0.47 };
+function ik(A, T, l1, l2, sgn) {
+  const dx = T[0] - A[0], dy = T[1] - A[1], d = clamp(Math.hypot(dx, dy), Math.abs(l1 - l2) + 0.01, l1 + l2 - 0.004);
+  const b = Math.atan2(dy, dx), a = Math.acos(clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1));
+  return [[A[0] + l1 * Math.cos(b + sgn * a), A[1] + l1 * Math.sin(b + sgn * a)], [A[0] + d * Math.cos(b), A[1] + d * Math.sin(b)]];
+}
+function rig(hip, lean, tilt, hands, feet, sg, squash) {
+  const tl = SEG.torso * (1 - (squash || 0));
+  const neck = [hip[0] + Math.sin(lean) * tl, hip[1] + Math.cos(lean) * tl];
+  const head = [neck[0] + Math.sin(lean + tilt) * SEG.neck, neck[1] + Math.cos(lean + tilt) * SEG.neck];
+  const aL = ik(neck, hands[0], SEG.ua, SEG.fa, sg[0]), aR = ik(neck, hands[1], SEG.ua, SEG.fa, sg[1]);
+  const gL = ik(hip, feet[0], SEG.th, SEG.sh, sg[2]), gR = ik(hip, feet[1], SEG.th, SEG.sh, sg[3]);
+  return { hip, neck, head, eL: aL[0], hL: aL[1], eR: aR[0], hR: aR[1], kL: gL[0], fL: gL[1], kR: gR[0], fR: gR[1], ha: lean + tilt };
+}
+/* The belayer, one figure for the picture and for the wall's rules: standing at B, the guide hand towards ropeTo (a slack
+   loop takes it to slackHand(B)); front: seen face on. m is how they move in the fall (stateAt, 2_scene.js): pulled
+   along towards the wall (hdx: which way that is), lifted at vb, swaying once caught, over the ground at floorY. */
+const slackHand = (B) => add(B, [-0.25, 0.5]);
+const STILL = { along: 0, floorY: 0, vb: 0, t: 0, phase: 'ready' };
+function belayerRig(B, ropeTo, front, hdx, m) {
+  const hip = add(B, front ? [0, -0.07] : [0.07, -0.07]);
+  // feet stay under the belayer and take strides while they are pulled over the ground
+  const stride = Math.sin(m.along * 6.5), bx = B[0], reachX = hdx * 0.24 * stride;
+  const fy = m.floorY;
+  const plant = front ? [[bx + 0.2 + reachX, fy + Math.max(0, 0.1 * stride)], [bx - 0.2 - reachX, fy + Math.max(0, -0.1 * stride)]]
+    : [[bx + 0.21 + reachX, fy + Math.max(0, 0.1 * stride)], [bx - 0.1 - reachX, fy + Math.max(0, -0.1 * stride)]];
+  const need = Math.max(dist(hip, plant[0]), dist(hip, plant[1])), air = smooth((need - 0.9) / 0.1);
+  const t = m.t, lag = clamp(m.vb * 0.07, -0.3, 0.3), sw = m.phase === 'caught' ? Math.exp(-1.8 * t) * Math.sin(7 * t) * 0.1 : 0;
+  const feet = [mixp(plant[0], add(hip, [0.13 + lag * 0.8 + sw, -0.86 + Math.abs(lag) * 0.2]), air), mixp(plant[1], add(hip, [-0.07 + lag + sw * 1.4, -0.9 + Math.abs(lag) * 0.25]), air)];
   const guide = add(B, norm(sub(ropeTo, B)), 0.42), brake = add(B, [0.2, -0.17]);
-  return rig(hip, 0.1, 0.3, [guide, brake], feet, [1, 1, -1, -1]);
+  const lean = 0.1 + 0.1 * air - lag * 0.3;
+  const r = front ? rig(hip, -lag * 0.3, 0, [guide, brake], feet, [1, -1, -1, 1]) : rig(hip, lean, 0.3, [guide, brake], feet, [1, 1, -1, -1]);
+  r.brake = r.hR; return r;
 }
 /* is the point inside the rock (or closer to it than pad)? */
 function inRock(prof, p, pad) {
   const nr = nearest(prof, p); if (nr.dd < (pad || 0)) return true;
   if (p[1] < 0) return true;
   if (p[1] > prof.top[1]) return false;
-  let c = 0; const P = prof.pts; // the rock is everything left of the face at that height: count crossings of a ray to the left
-  for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1]; if ((a[1] > p[1]) !== (b[1] > p[1])) { const x = a[0] + (p[1] - a[1]) / (b[1] - a[1]) * (b[0] - a[0]); if (x < p[0]) c++; } }
-  return c % 2 === 0;
+  return levelXs(prof.pts, p[1]).filter((x) => x < p[0]).length % 2 === 0; // the rock is everything left of the face at that height: crossings of a ray to the left
 }
 
 /* ---------- rope on rock ----------
@@ -208,7 +240,7 @@ function fitDraws(want, prof) {
     for (let i = n - 1; i >= 0; i--) { let s = Math.min(ds[i], i < n - 1 ? ds[i + 1] - MIN_GAP : hi); const l = inNoGo(ng, s); if (l) s = l[0]; ds[i] = s; }
   }
   for (let i = 0; i < n; i++) {
-    ds[i] = Math.round(ds[i] * 1e6) / 1e6;
+    ds[i] = round(ds[i], 1e-6);
     if (ds[i] < lo - 1e-6 || ds[i] > hi + 1e-6 || inNoGo(ng, ds[i]) || (i && ds[i] - ds[i - 1] < MIN_GAP - 1e-6)) return null;
   }
   return ds;
@@ -227,8 +259,8 @@ function freeStretches(prof, ds, gap) {
 function putDraw(s, z) {
   let i = W.draws.findIndex((x) => x > s); if (i < 0) i = W.draws.length;
   const id = W.nextId++, zz = (j) => W.zs[W.ids[j]] || 0, y = climberY(); // the climber keeps their place, see removeDraw
-  W.zs[id] = z != null ? z : snap(i === 0 ? zz(0) : i >= W.draws.length ? zz(i - 1) : (zz(i - 1) + zz(i)) / 2);
-  W.draws.splice(i, 0, Math.round(s * 1000) / 1000); W.ids.splice(i, 0, id); W.added.push(id);
+  W.zs[id] = z != null ? z : round(i === 0 ? zz(0) : i >= W.draws.length ? zz(i - 1) : (zz(i - 1) + zz(i)) / 2, 0.1);
+  W.draws.splice(i, 0, round(s, 0.001)); W.ids.splice(i, 0, id); W.added.push(id);
   holdClimber(y);
   return i;
 }
@@ -238,7 +270,7 @@ function addDrawGap() {
   const fs = freeStretches(wprof(), W.draws);
   if (!fs.length) return -1; // no room: nothing happens (the + is shown disabled)
   const f = fs.reduce((m, q) => (q.b - q.a > m.b - m.a + 1e-9 ? q : m));
-  return putDraw(clamp(snap((f.a + f.b) / 2), f.a, f.b));
+  return putDraw(clamp(round((f.a + f.b) / 2, 0.1), f.a, f.b));
 }
 /* a new quickdraw where the wall is pressed, or as near as there is room (within 0.5 m) */
 function addDrawAt(s, z) {
@@ -247,13 +279,13 @@ function addDrawAt(s, z) {
   let best = null, bd = 0.5 + 1e-9;
   fs.forEach((f) => { const c = clamp(s, f.a, f.b), d = Math.abs(c - s); if (d < bd) { bd = d; best = c; } });
   if (best == null) return -1; // no room there: nothing happens
-  const c = snap(best);
+  const c = round(best, 0.1);
   return putDraw(fs.some((f) => c >= f.a - 1e-9 && c <= f.b + 1e-9) ? c : best, z);
 }
 /* The climber keeps their place when a quickdraw goes: with the last one gone, the height above the last quickdraw grows
    by what that one stood above the next. climberY() before the change, holdClimber(y) after it. */
 const climberY = () => at(wprof(), W.draws[W.draws.length - 1]).p[1] + W.above;
-const holdClimber = (y) => { W.above = Math.max(0.4, Math.round((y - at(wprof(), W.draws[W.draws.length - 1]).p[1]) * 100) / 100); };
+const holdClimber = (y) => { W.above = Math.max(ABOVE_MIN, round(y - at(wprof(), W.draws[W.draws.length - 1]).p[1], 0.01)); };
 /* a dragged quickdraw is off the wall (the climber stays), or on it again (the height above is what it was) */
 function drawOff(d) { W.draws = d.base.slice(); W.ids = d.ids.slice(); holdClimber(d.y); d.held = true; }
 function drawOn(d) { if (d.held) { W.above = d.above0; d.held = false; } }
@@ -287,15 +319,14 @@ function tryWall(E, ctrl) {
   const ds = fitDraws(ord.map((o) => o[0]), makeProf(ctrl)); if (!ds) return 'fit';
   W.ctrl = ctrl; W.draws = ds; W.ids = ord.map((o) => o[1]); return null;
 }
-const r2 = (v) => Math.round(v * 100) / 100;
-/* is kink i back in line with its neighbours? within 15 cm, or for a kink just made, within 12 px on the screen too */
-const inLine = (c, i, fresh) => { const a = c[i - 1], b = c[i + 1], p = c[i], ab = sub(b, a); return Math.abs(cross(ab, sub(p, a))) / (Math.hypot(ab[0], ab[1]) || 1) < Math.max(0.15, fresh ? 12 / cam.k : 0) && dot(sub(p, a), ab) > 0 && dot(sub(b, p), ab) > 0; };
+/* is kink i back in line with its neighbours? within 15 cm, or within near m (a kink just made: 12 px on the screen) */
+const inLine = (c, i, near) => { const a = c[i - 1], b = c[i + 1], p = c[i], ab = sub(b, a); return Math.abs(cross(ab, sub(p, a))) / (Math.hypot(ab[0], ab[1]) || 1) < Math.max(0.15, near) && dot(sub(p, a), ab) > 0 && dot(sub(b, p), ab) > 0; };
 /* move a kink (or the top) towards a point, as far as the wall allows; returns why it stopped short, or null */
 function movePoint(E, i, want) {
   const c = W.ctrl, top = i === c.length - 1, yHi = top ? H_MAX : c[c.length - 1][1], yLo = top ? H_MIN : 0.05;
   const held = want[1] < yLo || want[1] > yHi ? 'held' : null; // up and down it slides along the ground, the top or the height limits
-  const goal = [snap(want[0]), clamp(snap(want[1]), yLo, yHi)];
-  const was = c[i].slice(), tryAt = (p) => { const cc = W.ctrl.map((q) => q.slice()); cc[i] = [r2(p[0]), r2(p[1])]; return tryWall(E, cc); };
+  const goal = [round(want[0], 0.1), clamp(round(want[1], 0.1), yLo, yHi)];
+  const was = c[i].slice(), tryAt = (p) => { const cc = W.ctrl.map((q) => q.slice()); cc[i] = [round(p[0], 0.01), round(p[1], 0.01)]; return tryWall(E, cc); };
   const why = tryAt(goal); if (!why) return held;
   let lo = 0, hi = 1;
   for (let k = 0; k < 12; k++) { const m = (lo + hi) / 2; if (!tryAt(mixp(was, goal, m))) lo = m; else hi = m; }
@@ -338,7 +369,7 @@ function setSecAngle(j, d) {
 }
 /* the points above section j move by v, the quickdraws on them with them */
 function shiftAbove(j, v) {
-  const cc = W.ctrl.map((p, k) => (k > j ? [Math.round((p[0] + v[0]) * 1000) / 1000, Math.round((p[1] + v[1]) * 1000) / 1000] : p.slice()));
+  const cc = W.ctrl.map((p, k) => (k > j ? [round(p[0] + v[0], 0.001), round(p[1] + v[1], 0.001)] : p.slice()));
   return !tryWall(wallEdit(), cc);
 }
 /* ---------- the whole wall's angle ----------
@@ -380,18 +411,18 @@ function drawDown(i) { const base = W.draws.slice(), ids = W.ids.slice(), id = i
 /* the dragged quickdraw at s, or the nearest free place to it (it may pass the others) */
 function slideTo(d, s, prof) {
   const fs = freeStretches(prof, d.base, MIN_GAP); let best = null, bd = 1e9;
-  fs.forEach((f) => { const c = clamp(snap(s), f.a, f.b), c2 = clamp(s, f.a, f.b), dd = Math.abs(c2 - s); if (dd < bd - 1e-9) { bd = dd; best = c >= f.a - 1e-9 && c <= f.b + 1e-9 ? c : c2; } });
+  fs.forEach((f) => { const c = clamp(round(s, 0.1), f.a, f.b), c2 = clamp(s, f.a, f.b), dd = Math.abs(c2 - s); if (dd < bd - 1e-9) { bd = dd; best = c >= f.a - 1e-9 && c <= f.b + 1e-9 ? c : c2; } });
   if (best == null) return;
   const k = d.base.findIndex((x) => x > best), i = k < 0 ? d.base.length : k;
-  W.draws = d.base.slice(); W.draws.splice(i, 0, Math.round(best * 1000) / 1000); W.ids = d.ids.slice(); W.ids.splice(i, 0, d.qid); d.i = i; d.s = W.draws[i];
+  W.draws = d.base.slice(); W.draws.splice(i, 0, round(best, 0.001)); W.ids = d.ids.slice(); W.ids.splice(i, 0, d.qid); d.i = i; d.s = W.draws[i];
 }
 /* Dragging a quickdraw in Side: it follows the wall under the pointer; pulled away from the rock far enough it comes off:
    1.5 m on a wall drawn at 40 px a metre or closer, the same 60 px of finger travel when the wall is drawn smaller; once off,
    it comes back within 1.0 m. While the pointer is level with the quickdraw's own section, the distance is to that section,
    so a pull down from under a roof takes it off even where the wall below is near; past the section's ends it moves on to
-   the next rock. The last quickdraw stays. */
-function drawMove(d, w) {
-  const prof = wprof(), ok = (a) => a >= -FLAT_DEG, lim = (d.detached ? 1.0 : 1.5) / reach();
+   the next rock. The last quickdraw stays. zoom: how much of that, reach() in 3_interact.js. */
+function drawMove(d, w, zoom) {
+  const prof = wprof(), ok = (a) => a >= -FLAT_DEG, lim = (d.detached ? 1.0 : 1.5) / zoom;
   const j = clamp(segAt(prof, d.s), 0, prof.pts.length - 2), A = prof.pts[j], B = prof.pts[j + 1], ab = sub(B, A), l2 = dot(ab, ab) || 1e-9;
   const t = dot(sub(w.w, A), ab) / l2; // where the pointer is along its own section
   let s, dd;

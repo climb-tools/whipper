@@ -68,12 +68,12 @@ function measHTML(D) {
 const sideText = (z) => (Math.abs(z) < 0.05 ? 'in line' : f1(Math.abs(z)) + ' m ' + (z > 0 ? 'right' : 'left'));
 function qdHTML(D) {
   const n = D.P.length, own = lens0().some((l) => l != null), rock = rockById(curSet().rock);
-  const stepper = (act, i, v, what) => `<span class="step in"><button data-act="${act}"${i == null ? '' : ` data-i="${i}"`} data-d="-1" aria-label="Shorter, ${what}">${IC.minus}</button><output>${cm(v)}</output><button data-act="${act}"${i == null ? '' : ` data-i="${i}"`} data-d="1" aria-label="Longer, ${what}">${IC.plus}</button></span>`;
+  const lenStepper = (i, v, what) => `<span class="step in"><button data-act="qlen" data-i="${i}" data-d="-1" aria-label="Shorter, ${what}">${IC.minus}</button><output>${cm(v)}</output><button data-act="qlen" data-i="${i}" data-d="1" aria-label="Longer, ${what}">${IC.plus}</button></span>`;
   const place = (i) => sideText(sideOf(i));
   const rockRow = (c) => `<tr class="rk"><td><span class="dotr"></span>Rope on rock · ${rockLen(c.len)}</td><td colspan="3">${esc(rock.name.toLowerCase())}, friction ${f2(c.mu)}</td><td>${Math.round(c.turn)}°</td><td title="tension ratio ${c.hold.toFixed(3)}">${Math.round((1 - 1 / c.hold) * 100)} %</td></tr>`;
   // the way back from quickdraws of their own length is a small symbol behind "Length": it has its place whether it shows or not, so nothing on the page moves when it comes and goes
   let h = `<div class="qdw"><table class="qd"><thead><tr><th>Quickdraw</th><th>Along the wall</th><th>Off the line</th><th>Length<button class="qreset" data-act="qsame" title="Make all ${cm(D.L)} again" aria-label="Make all quickdraws ${cm(D.L)} again"${own ? '' : ' disabled'}>${IC.reset}</button></th><th>Rope turns</th><th>Friction loss</th></tr></thead><tbody>`;
-  for (let i = n - 1; i >= 0; i--) h += D.contacts.filter((c) => c.after === i).reverse().map(rockRow).join('') + `<tr><td><span class="dotq"></span>${i === n - 1 ? 'Last' : i === 0 ? 'First' : 'No. ' + (i + 1)}</td><td>${f1(S.geo.draws[i])} m</td><td>${place(i)}</td><td class="${lenOf(i) != null ? 'own' : ''}">${stepper('qlen', i, D.lens[i], 'quickdraw ' + (i + 1))}</td><td>${Math.round(D.turns[i])}°${i === n - 1 ? ' <span class="note">in the fall</span>' : ''}</td><td>${Math.round((1 - 1 / D.holds[i]) * 100)} %</td></tr>`;
+  for (let i = n - 1; i >= 0; i--) h += D.contacts.filter((c) => c.after === i).reverse().map(rockRow).join('') + `<tr><td><span class="dotq"></span>${i === n - 1 ? 'Last' : i === 0 ? 'First' : 'No. ' + (i + 1)}</td><td>${f1(S.geo.draws[i])} m</td><td>${place(i)}</td><td class="${lenOf(i) != null ? 'own' : ''}">${lenStepper(i, D.lens[i], 'quickdraw ' + (i + 1))}</td><td>${Math.round(D.turns[i])}°${i === n - 1 ? ' <span class="note">in the fall</span>' : ''}</td><td>${Math.round((1 - 1 / D.holds[i]) * 100)} %</td></tr>`;
   return h + `</tbody></table></div>`;
 }
 /* ---------- the sets: one row of them under the top bar, the same on every screen ----------
@@ -164,16 +164,16 @@ function patchRows(el, h) {
 }
 
 /* ---------- stage chrome ---------- */
-const stepper = (lab, act, val, unit, lo, hi, aria) => `<div class="dk"><span class="lab">${esc(lab)}</span><button data-act="${act}" data-d="-1" aria-label="${esc(aria[0])}"${lo ? ' disabled' : ''}>${IC.minus}</button><output>${val}${unit ? `<small>${unit}</small>` : ''}</output><button data-act="${act}" data-d="1" aria-label="${esc(aria[1])}"${hi ? ' disabled' : ''}>${IC.plus}</button></div>`;
+const dockStepper = (lab, act, val, unit, lo, hi, aria) => `<div class="dk"><span class="lab">${esc(lab)}</span><button data-act="${act}" data-d="-1" aria-label="${esc(aria[0])}"${lo ? ' disabled' : ''}>${IC.minus}</button><output>${val}${unit ? `<small>${unit}</small>` : ''}</output><button data-act="${act}" data-d="1" aria-label="${esc(aria[1])}"${hi ? ' disabled' : ''}>${IC.plus}</button></div>`;
 /* the dock: the chosen section's angle (or the whole wall's), the height, the number of quickdraws; a step that would
    change nothing looks off */
 function renderDockBuild() {
   const c = W.ctrl, j = W.sel, h = c[c.length - 1][1], n = W.draws.length, off = (fn) => !wouldAct(fn);
   let first;
-  if (j >= 0 && S.view === 'side') { const ang = Math.round(angOf(c[j], c[j + 1])); first = stepper('Section ' + (j + 1) + ' angle', 'ang', ang + '°', '', off(() => setSecAngle(j, -1)), off(() => setSecAngle(j, 1)), ['Towards slab', 'Towards overhang']); }
-  else { const a = Math.round(leanOf(c)); first = stepper('Wall angle', 'lean', a + '°', '', off(() => leanBy(-1)), off(() => leanBy(1)), ['Lean the whole wall back', 'Lean the whole wall out']); }
-  const html = first + stepper('Wall height', 'wall', Math.round(h), 'm', h <= H_MIN + 1e-6 || off(() => setHeight(-1)), h >= H_MAX - 1e-6 || off(() => setHeight(1)), ['Lower the wall', 'Raise the wall']) +
-    stepper('Quickdraws', 'qd', n, '', n <= 1, n >= MAX_DRAWS || !freeStretches(wprof(), W.draws).length, ['Remove a quickdraw', 'Add a quickdraw']);
+  if (j >= 0 && S.view === 'side') { const ang = Math.round(angOf(c[j], c[j + 1])); first = dockStepper('Section ' + (j + 1) + ' angle', 'ang', ang + '°', '', off(() => setSecAngle(j, -1)), off(() => setSecAngle(j, 1)), ['Towards slab', 'Towards overhang']); }
+  else { const a = Math.round(leanOf(c)); first = dockStepper('Wall angle', 'lean', a + '°', '', off(() => leanBy(-1)), off(() => leanBy(1)), ['Lean the whole wall back', 'Lean the whole wall out']); }
+  const html = first + dockStepper('Wall height', 'wall', Math.round(h), 'm', h <= H_MIN + 1e-6 || off(() => setHeight(-1)), h >= H_MAX - 1e-6 || off(() => setHeight(1)), ['Lower the wall', 'Raise the wall']) +
+    dockStepper('Quickdraws', 'qd', n, '', n <= 1, n >= MAX_DRAWS || !freeStretches(wprof(), W.draws).length, ['Remove a quickdraw', 'Add a quickdraw']);
   const el = $('#dockBuild'); if (el._html === html) return;
   const a = document.activeElement, fk = a && el.contains(a) ? `[data-act="${a.dataset.act}"][data-d="${a.dataset.d}"]` : null;
   el.innerHTML = html; el._html = html;
@@ -246,9 +246,12 @@ function refreshAll() {
 /* A fall is simulated only when Simulate is pressed. A setting changed while the results are shown takes the page back
    to the wall, where the button says Simulate again, instead of putting new numbers and a new fall there by itself. */
 function setChanged() {
-  if (S.tab === 'results') { S.tab = 'setup'; S.playing = false; }
+  if (S.tab === 'results') toWall();
   refreshAll();
 }
+const toWall = () => { S.tab = 'setup'; S.playing = false; };
+/* the Settings button and S: the row of settings folds away or comes back */
+function toggleBar() { S.bar = !S.bar; S.facet = null; removing = false; barAuto = false; renderBar(); }
 /* Simulating folds the settings away, so the fall and the results have the screen; going back to the
    wall brings them back. The page opens with them closed; nothing about them is remembered. */
 let barAuto = false, lastGroup = 'catch'; // lastGroup: the group of settings that opens with a set
@@ -289,48 +292,51 @@ function warnTip(el) {
 document.addEventListener('pointerover', (e) => { const el = e.pointerType === 'mouse' && e.target.closest && e.target.closest('[data-warn]'); if (el && !warnPinned) warnTip(el); });
 document.addEventListener('pointerout', (e) => { if (e.pointerType === 'mouse' && !warnPinned && e.target.closest && e.target.closest('[data-warn]')) warnTip(null); });
 window.addEventListener('scroll', () => { if (warnPinned) { warnPinned = null; warnTip(null); } }, { passive: true, capture: true });
+/* what a press on a control does, by its data-act; d is its data-d (−1 or 1 on a stepper) */
+const ACTS = {
+  tab: () => { toWall(); if (barAuto) { S.bar = true; barAuto = false; } refreshAll(); window.scrollTo({ top: 0 }); }, // Edit the wall
+  run: doRun,
+  reset: resetAll,
+  view: (b) => setView(b.dataset.v),
+  bar: toggleBar,
+  // the sets: show one and unfold its settings, copy the shown one, remove it, and change what it holds
+  edit: (b) => { const i = +b.dataset.v, shut = i === S.cur && S.facet; showSet(i); S.bar = true; S.facet = shut ? null : lastGroup; refreshAll(); },
+  group: (b) => { S.facet = lastGroup = b.dataset.v; renderBar(); },
+  clone: () => { if (cloneSet(S.cur)) { undoSteps = []; clearTimeout(undoT); S.bar = true; S.facet = lastGroup; setChanged(); } },
+  drop: () => { S.facet = null; if (dropSets([S.cur]) !== false) focusChip(S.cur); },
+  removing: () => { removing = !removing; S.facet = null; renderBar(); if (!removing) undoLater(); }, // after Done the Undo has its full time again
+  rmset: (b) => { const i = dropSets([+b.dataset.v]); if (i !== false) focusChip(removing ? i : S.cur); },
+  undo: undoDrop,
+  show: (b) => { showSet(+b.dataset.v); refreshAll(); },
+  step: (b, d) => { showSet((S.cur + d + S.sets.length) % S.sets.length); refreshAll(); },
+  stepf: (b, d) => { const rd = ready(), i = rd.findIndex((r) => r.id === focusRun().id); if (rd.length) { showFall(rd[(i + d + rd.length) % rd.length].id); refreshAll(); } }, // round the catches of the set on the wall
+  pick: (b) => { const f = fieldOf(b.dataset.k); undoSteps = []; setValue(f.k, f.opts[+b.dataset.i].v); setChanged(); },
+  catch: (b) => { if (toggleCatch(b.dataset.v)) { undoSteps = []; setChanged(); } },
+  by: (b) => { S.group = b.dataset.v; renderResults(); },
+  look: (b) => { S.look = b.dataset.v; renderResults(); },
+  qlen: (b, d) => { const i = +b.dataset.i, id = W.ids[i], all = curSet().draw_m, v = clamp(round((lenOf(i) == null ? all : lenOf(i)) + d * 0.05, 0.01), LEN_MIN, LEN_MAX); if (Math.abs(v - all) < 1e-9) delete W.ls[id]; else W.ls[id] = v; geoChanged(false); },
+  qsame: () => { W.ls = {}; geoChanged(false); },
+  tool: (b) => { S.tool = b.dataset.v; W.sel = -1; refreshAll(); },
+  zoomtog: () => { S.zoomOn = !S.zoomOn; if (!S.zoomOn) cam.view = null; refreshAll(); },
+  lean: (b, d) => { W.sel = -1; leanBy(d); geoChanged(false); },
+  ang: (b, d) => { if (W.sel >= 0) setSecAngle(W.sel, d); geoChanged(false); },
+  wall: (b, d) => { setHeight(d); geoChanged(false); },
+  qd: (b, d) => { if (d > 0) addDrawGap(); else removeOne(); geoChanged(false); },
+  focus: (b) => { showFall(b.dataset.v); refreshAll(); },
+  depth: (b) => { S.depth = b.dataset.v; refreshAll(); },
+  csv: (b) => downloadCSV(b.dataset.v),
+  play: () => { if (S.playing) pause(); else play(); },
+  about: (b) => { // a link in the page's footer shows its section below the links, one at a time; again hides it
+    const was = b.getAttribute('aria-expanded') === 'true';
+    document.querySelectorAll('.plinks button').forEach((x) => { const on = x === b && !was; x.setAttribute('aria-expanded', on); $('#' + x.dataset.v).hidden = !on; });
+    if (!was) $('#' + b.dataset.v).scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+  },
+};
 document.addEventListener('click', (e) => {
   const w = e.target.closest('[data-warn]');
   if (w || warnPinned) { const again = w && warnPinned === w.dataset.warn; warnPinned = w && !again ? w.dataset.warn : null; warnTip(warnPinned ? w : null); if (w) return; }
   const b = e.target.closest('[data-act]'); if (!b) return;
-  const a = b.dataset.act, d = +b.dataset.d || 0;
-  if (a === 'tab') { S.tab = 'setup'; S.playing = false; if (barAuto) { S.bar = true; barAuto = false; } refreshAll(); window.scrollTo({ top: 0 }); } // Edit the wall
-  else if (a === 'run') doRun();
-  else if (a === 'reset') resetAll();
-  else if (a === 'view') setView(b.dataset.v);
-  else if (a === 'bar') { S.bar = !S.bar; S.facet = null; removing = false; barAuto = false; renderBar(); }
-  // the sets: show one and unfold its settings, copy the shown one, remove it, and change what it holds
-  else if (a === 'edit') { const i = +b.dataset.v, shut = i === S.cur && S.facet; showSet(i); S.bar = true; S.facet = shut ? null : lastGroup; refreshAll(); }
-  else if (a === 'group') { S.facet = lastGroup = b.dataset.v; renderBar(); }
-  else if (a === 'clone') { if (cloneSet(S.cur)) { undoSteps = []; clearTimeout(undoT); S.bar = true; S.facet = lastGroup; setChanged(); } }
-  else if (a === 'drop') { S.facet = null; if (dropSets([S.cur]) !== false) focusChip(S.cur); }
-  else if (a === 'removing') { removing = !removing; S.facet = null; renderBar(); if (!removing) undoLater(); } // after Done the Undo has its full time again
-  else if (a === 'rmset') { const i = dropSets([+b.dataset.v]); if (i !== false) focusChip(removing ? i : S.cur); }
-  else if (a === 'undo') undoDrop();
-  else if (a === 'show') { showSet(+b.dataset.v); refreshAll(); }
-  else if (a === 'step') { showSet((S.cur + d + S.sets.length) % S.sets.length); refreshAll(); }
-  else if (a === 'stepf') { const rd = ready(), i = rd.findIndex((r) => r.id === focusRun().id); if (rd.length) { showFall(rd[(i + d + rd.length) % rd.length].id); refreshAll(); } } // round the catches of the set on the wall
-  else if (a === 'pick') { const f = fieldOf(b.dataset.k); undoSteps = []; setValue(f.k, f.opts[+b.dataset.i].v); setChanged(); }
-  else if (a === 'catch') { if (toggleCatch(b.dataset.v)) { undoSteps = []; setChanged(); } }
-  else if (a === 'by') { S.group = b.dataset.v; renderResults(); }
-  else if (a === 'look') { S.look = b.dataset.v; renderResults(); }
-  else if (a === 'qlen') { const i = +b.dataset.i, id = W.ids[i], all = curSet().draw_m, v = clamp(Math.round(((lenOf(i) == null ? all : lenOf(i)) + d * 0.05) * 100) / 100, LEN_MIN, LEN_MAX); if (Math.abs(v - all) < 1e-9) delete W.ls[id]; else W.ls[id] = v; geoChanged(false); }
-  else if (a === 'qsame') { W.ls = {}; geoChanged(false); }
-  else if (a === 'tool') { S.tool = b.dataset.v; W.sel = -1; refreshAll(); }
-  else if (a === 'zoomtog') { S.zoomOn = !S.zoomOn; if (!S.zoomOn) cam.view = null; refreshAll(); }
-  else if (a === 'lean') { W.sel = -1; leanBy(d); geoChanged(false); }
-  else if (a === 'ang') { if (W.sel >= 0) setSecAngle(W.sel, d); geoChanged(false); }
-  else if (a === 'wall') { setHeight(d); geoChanged(false); }
-  else if (a === 'qd') { if (d > 0) addDrawGap(); else removeOne(); geoChanged(false); }
-  else if (a === 'focus') { showFall(b.dataset.v); refreshAll(); }
-  else if (a === 'depth') { S.depth = b.dataset.v; refreshAll(); }
-  else if (a === 'csv') downloadCSV(b.dataset.v);
-  else if (a === 'play') { if (S.playing) pause(); else play(); }
-  else if (a === 'about') { // a link in the page's footer shows its section below the links, one at a time; again hides it
-    const was = b.getAttribute('aria-expanded') === 'true';
-    document.querySelectorAll('.plinks button').forEach((x) => { const on = x === b && !was; x.setAttribute('aria-expanded', on); $('#' + x.dataset.v).hidden = !on; });
-    if (!was) $('#' + b.dataset.v).scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
-  }
+  const f = ACTS[b.dataset.act]; if (f) f(b, +b.dataset.d || 0);
 });
 /* R runs the falls from anywhere, Escape goes back to the wall. */
 document.addEventListener('keydown', (e) => {
@@ -353,8 +359,8 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'Escape' && S.facet) { S.facet = null; renderBar(); }
   else if (e.key === 'Escape' && S.tab === 'setup' && W.sel >= 0) { W.sel = -1; refreshAll(); }
   else if (e.key === 'Escape' && zoomed()) { cam.view = null; refreshAll(); }
-  else if (e.key === 'Escape' && S.tab === 'results') { S.tab = 'setup'; S.playing = false; refreshAll(); }
-  else if (e.key === 's' || e.key === 'S') { S.bar = !S.bar; S.facet = null; removing = false; barAuto = false; renderBar(); }
+  else if (e.key === 'Escape' && S.tab === 'results') { toWall(); refreshAll(); }
+  else if (e.key === 's' || e.key === 'S') toggleBar();
 });
 /* a slider says its value while it moves and sets it when it is let go */
 document.addEventListener('input', (e) => { const k = e.target.dataset && e.target.dataset.k, f = k && e.target.id === 'sv_' + k ? fieldOf(k) : null; if (f) $('#sv_' + k + 'Out').textContent = f.fmt(+e.target.value); });
