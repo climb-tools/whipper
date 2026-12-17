@@ -1774,6 +1774,14 @@ pub struct Outcome {
     /// and stretch less the further they are from the climber.
     pub span_tensions_at_peak: Vec<f64>,
     pub span_strains_at_peak: Vec<f64>,
+    /// Unstretched rope in each piece, in m: when the rope came taut, at the
+    /// moment of the climber's peak force, and at the end. Only reported:
+    /// the rope that slid through each quickdraw or over each place on the
+    /// rock follows from them (see `web/friction-study.js`), and the stretch
+    /// of a piece is its strain times its rope.
+    pub span_materials_at_start: Vec<f64>,
+    pub span_materials_at_peak: Vec<f64>,
+    pub span_materials_at_end: Vec<f64>,
     /// Drop of the climber from the start of the fall to the lowest point, in m.
     pub fall_distance: f64,
     /// Height of the climber above the ground at the lowest point, in m.
@@ -1993,6 +2001,9 @@ pub fn simulate(
         peak_draw_loads: vec![0.0; draws],
         span_tensions_at_peak: vec![0.0; draws + 1],
         span_strains_at_peak: vec![0.0; draws + 1],
+        span_materials_at_start: lengths.clone(),
+        span_materials_at_peak: lengths.clone(),
+        span_materials_at_end: lengths.clone(),
         fall_distance: 0.0,
         lowest_height: 0.0,
         ground_hit: None,
@@ -2280,6 +2291,7 @@ pub fn simulate(
                 out.t_peak = t;
                 out.span_tensions_at_peak.copy_from_slice(tensions);
                 out.span_strains_at_peak.copy_from_slice(rope.strains());
+                out.span_materials_at_peak.copy_from_slice(rope.materials());
             }
             out.peak_belayer_force = out.peak_belayer_force.max(belayer_force);
             for (k, peak) in peak_loads_squared.iter_mut().enumerate() {
@@ -2335,6 +2347,7 @@ pub fn simulate(
     out.belayer_ran_in = belayer.ran_in;
     out.belayer_hit_wall = belayer.hit_wall;
     out.device_slip = rope.paid_out();
+    out.span_materials_at_end.copy_from_slice(rope.materials());
     out.solver = rope.stats();
     out.followed_slide = following;
     Ok(out)

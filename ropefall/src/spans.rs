@@ -280,6 +280,13 @@ impl Spans {
         &self.strain
     }
 
+    /// Unstretched rope in each span, in m. Rope that has slid through
+    /// contact `k` toward the climber since the start is the rope paid out
+    /// less the growth of the spans below it.
+    pub(crate) fn materials(&self) -> &[f64] {
+        &self.material
+    }
+
     pub(crate) fn paid_out(&self) -> f64 {
         self.paid_out
     }
