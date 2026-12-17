@@ -149,10 +149,12 @@ climber thinks normal.
    they see at the crag before proposing a rule.
 2. **Planned, not built** (the owner: "that would be cool yes"; plan each first): the
    climber sliding down a slab; a quickdraw draping over a lip.
-3. **Rope on rock**: keep the 1 m cap per contact? (each contact up to ×1.93, compounding
-   along the rope). Send each corner as its own point with the contact's coefficient, in
-   place of one bend? A sturdier solver only if unsettled steps stay common, and only with
-   `stress` unchanged.
+3. **Rope on rock, decided**: 1 m counted per contact (the owner: "1m per spot yes");
+   a contact over several corners stays one bend (each corner as its own point was
+   tried: rope at most 5 cm shorter on the study's bulges, but unsettled steps came back
+   and a soft-catch spike 2.54 → 2.77 kN; the owner: "drop"). **Unsettled steps** are
+   being diagnosed (tall wall soft catch ~497 per fall; share across the fuzzer): a
+   sturdier solver only if not complicated and with `stress` unchanged.
 4. **Friction**: raise the default carabiner friction from 0.17 to 0.20? Build the slack
    correction (the slack the climber pulls through the quickdraws, about −0.15 to −0.2 m)?
 5. **Results the owner finds too small**: hard catch against static, the weights, zigzag
@@ -165,8 +167,8 @@ climber thinks normal.
    most", "Keep one catch") take the title "Unsupported setup". The texts on the wall
    configuration page: ask which and how.
 7. **Still the owner's to decide**: the "Side by side" table under the fold, warning
-   marks in grid cells, renaming "Settings" to "Sets", a byte-order mark in the CSV,
-   whether Wall height should keep the wall's angles (today it scales heights only).
+   marks in grid cells, renaming "Settings" to "Sets", a byte-order mark in the CSV.
+   Wall height scales heights only (angles change): the owner, "todays approach is okay".
 8. **Code clean-up** from the frontend review's "Slop and consistency": one belayer figure
    (`standRig` in `0_wall.js` and `belayerRig` in `2_scene.js` can drift), shared
    rounding and face-height helpers, the action dispatcher (about 30 `else if` arms), one
