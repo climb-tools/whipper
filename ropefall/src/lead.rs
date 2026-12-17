@@ -1622,6 +1622,21 @@ fn fly(
         if stopped > hit.map_or(0.0, |(_, speed)| speed) {
             hit = Some((t, stopped));
         }
+        if taut(x, y) {
+            // The rock has put them out past the rope's length: the rope
+            // comes taut here, with the climber on its circle.
+            let (out, drop) = (x - top[0], top[1] - y);
+            let scale = material / out.hypot(drop);
+            (x, y) = (top[0] + out * scale, top[1] - drop * scale);
+            return Ok(Flight {
+                x,
+                out_speed,
+                down_speed: -up_speed,
+                drop: start[1] - y,
+                hit: hit.map(|(at, speed)| WallHit { t: at - t, speed }),
+                landing: None,
+            });
+        }
         if let Some(surface) = face.ledge_under(x, y, HARNESS_HEIGHT) {
             landing = Some((t, -up_speed, surface));
         }
@@ -2107,6 +2122,11 @@ pub fn simulate(
     } else {
         route.top_height - below
     };
+    if swings {
+        // The distance as it is, not as the flight meant it to be.
+        let top = route.carabiners[draws - 1];
+        below = (out_there - top[0]).hypot(top[1] - height);
+    }
     let standoff = fall.climber_swing.map_or(0.0, |swing| swing.standoff);
     // The face as the climber meets it: its slope, and the unit normal out of it.
     let face = match (swings, fall.wall_overhang) {
@@ -4175,6 +4195,21 @@ mod tests {
             }),
             ..LeadFall::example()
         }
+    }
+
+    #[test]
+    fn rock_that_pushes_a_falling_climber_out_does_not_stretch_the_rope() {
+        // A climber who starts against a slab is pushed out by it, past
+        // the rope's length: the rope comes taut on its circle, not past it.
+        let face = Face::new(&[[3.0, 0.0], [3.0, 5.0], [2.0, 10.0], [2.0, 20.0]]).unwrap();
+        let swing = Swing {
+            standoff: 0.25,
+            push_off: 0.0,
+        };
+        let (top, material) = ([2.0, 11.0, 0.0], 2.02);
+        let flight = fly(&face, [2.0, 9.0], swing, 9.81, top, material).unwrap();
+        let length = (flight.x - top[0]).hypot(top[1] - (9.0 - flight.drop));
+        assert!((length - material).abs() < 1e-9, "{length}");
     }
 
     #[test]
