@@ -141,3 +141,5 @@ Promise.all([loadModel(), fontsReady]).then(() => { loaded = true; boot(); }).ca
   const el = $('#setup'); el.hidden = false;
   el.innerHTML = '<div class="notice"><div><b>Whipper could not start</b><p>' + (loaded ? 'The page could not set itself up' : 'The model did not load in this browser') + ' (' + esc(e && e.message || e) + '). Reload the page or try another browser.</p></div></div>';
 });
+/* The name in the top bar starts the page again: a fresh page, without the address's options. */
+$('#brand').addEventListener('click', (e) => { e.preventDefault(); history.replaceState(null, '', location.pathname + location.search); location.reload(); });

@@ -74,7 +74,7 @@ function qdHTML(D) {
   // the way back from quickdraws of their own length is a small symbol behind "Length": it has its place whether it shows or not, so nothing on the page moves when it comes and goes
   let h = `<div class="qdw"><table class="qd"><thead><tr><th>Quickdraw</th><th>Along the wall</th><th>Off the line</th><th>Length<button class="qreset" data-act="qsame" title="Make all ${cm(D.L)} again" aria-label="Make all quickdraws ${cm(D.L)} again"${own ? '' : ' disabled'}>${IC.reset}</button></th><th>Rope turns</th><th>Friction loss</th></tr></thead><tbody>`;
   for (let i = n - 1; i >= 0; i--) h += D.contacts.filter((c) => c.after === i).reverse().map(rockRow).join('') + `<tr><td><span class="dotq"></span>${i === n - 1 ? 'Last' : i === 0 ? 'First' : 'No. ' + (i + 1)}</td><td>${f1(S.geo.draws[i])} m</td><td>${place(i)}</td><td class="${lenOf(i) != null ? 'own' : ''}">${stepper('qlen', i, D.lens[i], 'quickdraw ' + (i + 1))}</td><td>${Math.round(D.turns[i])}°${i === n - 1 ? ' <span class="note">in the fall</span>' : ''}</td><td>${Math.round((1 - 1 / D.holds[i]) * 100)} %</td></tr>`;
-  return h + `</tbody></table></div><p class="qdnote">Rope turns is the bend of the loaded rope at each quickdraw. Friction loss is the share of a 2 kN pull that friction takes there. <b>Rope drag:</b> the leader pulls ${f1(D.drag)} times as hard as on a straight rope.</p>`;
+  return h + `</tbody></table></div>`;
 }
 /* ---------- the sets: one row of them under the top bar, the same on every screen ----------
    Each set is a chip with its letter and what makes it different. Pressing one puts that set on the wall and unfolds its
@@ -141,8 +141,7 @@ function renderBar() {
 function renderSetup() {
   const D = derive(S.geo);
   patch($('#setup'), `
-  <h2 class="h">Build the fall</h2>
-  <p class="lede">Drag the wall, the quickdraws, the climber and the belayer, then press Simulate.</p>
+  <h2 class="h">Overview</h2>
   <div class="pan" style="margin-top:18px"><div class="meas" id="meas">${measHTML(D)}</div><div id="qd">${qdHTML(D)}</div></div>`);
 }
 let lastMeas = '';
@@ -158,7 +157,7 @@ function renderMeasOnly() { // cheap update while dragging
 function patchRows(el, h) {
   if (el._h === h) return;
   const t = document.createElement('template'); t.innerHTML = h;
-  const now = t.content.querySelectorAll('tr, .qdnote'), old = el.querySelectorAll('tr, .qdnote');
+  const now = t.content.querySelectorAll('tr'), old = el.querySelectorAll('tr');
   if (el._h == null || now.length !== old.length) el.replaceChildren(t.content);
   else now.forEach((n, i) => { if (!n.isEqualNode(old[i])) old[i].replaceWith(n); });
   el._h = h;

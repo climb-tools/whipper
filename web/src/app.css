@@ -26,7 +26,7 @@ h1,h2,h3,p{margin:0}
 .bar{position:sticky;top:0;z-index:30;background:rgba(255,255,255,.94);backdrop-filter:saturate(1.4) blur(10px);-webkit-backdrop-filter:saturate(1.4) blur(10px);box-shadow:0 1px 0 var(--line)}
 .bar1{display:flex;align-items:center;gap:10px;padding:9px 16px}
 .bar .grow{flex:1}
-.brand{display:flex;align-items:center;gap:9px;min-width:0}
+.brand{display:flex;align-items:center;gap:9px;min-width:0;color:inherit;text-decoration:none}
 .brand svg{width:36px;height:36px;flex:none}
 .brand b{font:800 24px/1 var(--display);letter-spacing:-.02em}
 .brand span{display:block;font:500 12.5px/1.2 var(--body);color:var(--ink2);margin-top:2px;white-space:nowrap}
@@ -87,7 +87,6 @@ h1,h2,h3,p{margin:0}
 
 /* ---------- type ---------- */
 .h{font:800 30px/1.08 var(--display);letter-spacing:-.015em}
-.lede{color:var(--ink2);font-size:16.5px;margin-top:8px;max-width:56ch}
 .pan{background:var(--haze);border-radius:var(--r-l);padding:20px 22px}
 
 /* ---------- measurements ---------- */
@@ -395,7 +394,7 @@ details.more summary{cursor:pointer;font:600 14.5px var(--body);color:var(--ink2
 table.t.as{margin-bottom:6px}
 table.t.as th,table.t.as td{text-align:left;white-space:normal;line-height:1.35}
 table.t.as td:first-child{font-weight:700;color:var(--ink);min-width:0;white-space:nowrap}
-table.t.as td:last-child{white-space:nowrap}
+table.t.as td:last-child{width:28%;color:var(--ink2)}
 
 /* ---------- stage chrome ---------- */
 .dock{position:absolute;left:14px;right:14px;bottom:14px;z-index:3;background:#fff;border-radius:24px;padding:10px;display:flex;align-items:center;gap:8px;box-shadow:0 10px 30px -10px rgba(10,14,60,.55)}
@@ -485,7 +484,7 @@ table.t.as td:last-child{white-space:nowrap}
   .psec{padding:16px 14px}
   .defs{grid-template-columns:1fr;gap:2px}
   .defs dd{margin-bottom:8px}
-  table.t.as td:first-child,table.t.as td:last-child{white-space:normal}
+  table.t.as td:first-child{white-space:normal}
   .fpin{padding:12px 12px 18px}
   .h{font-size:26px}
   .meas{grid-template-columns:1fr 1fr}
@@ -519,8 +518,6 @@ table.t.as td:last-child{white-space:nowrap}
 .stage[data-view="front"] .facehit{cursor:copy}
 .btn.quick{height:44px;padding:0 16px 0 13px;font-size:15.5px;gap:8px}
 .btn.quick svg{width:15px;height:15px}
-.qdnote{font-size:13.5px;line-height:1.45;color:var(--ink2);margin-top:12px}
-.qdnote b{color:var(--ink)}
 .btn.ghost svg{width:16px;height:16px}
 
 /* every number, as files */
