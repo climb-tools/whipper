@@ -1824,12 +1824,50 @@ impl BelayerBody {
     /// it does not move one who is not heading that way. The carabiner
     /// swings as the rope loads, and for a belayer who stands right under
     /// the first bolt it can swing past them: they stay where they are.
+    ///
+    /// Keeping them `stop_short` from the quickdraw can put them back into
+    /// the ground or the rock, and those can bring them closer again: the
+    /// corrections are repeated until all hold, and ground and rock have the
+    /// last say.
     fn constrain(
         &mut self,
         along_before: f64,
         reached_limit: &mut bool,
         face: Option<&Face>,
     ) -> Option<f64> {
+        let mut hit = None;
+        let mut at_draw = false;
+        let mut held = false;
+        for _ in 0..4 {
+            self.hold_off(along_before, reached_limit, face);
+            let (length, along, up) = self.rope_line();
+            if length >= self.stop_short - 1e-9 {
+                held = true;
+                break;
+            }
+            (self.along, self.up) = (
+                self.reach - self.stop_short * along,
+                (self.rise - self.stop_short * up).max(self.floor),
+            );
+            let toward = (self.speed_along * along + self.speed_up * up).max(0.0);
+            self.speed_along -= toward * along;
+            self.speed_up -= toward * up;
+            *reached_limit = true;
+            if !at_draw && !self.at_draw {
+                hit = Some(toward);
+            }
+            at_draw = true;
+        }
+        if !held {
+            self.hold_off(along_before, reached_limit, face);
+        }
+        self.at_draw = at_draw;
+        hit
+    }
+
+    /// The ground, the step back, the point under the first quickdraw, the
+    /// rock and the tether of [`BelayerBody::constrain`].
+    fn hold_off(&mut self, along_before: f64, reached_limit: &mut bool, face: Option<&Face>) {
         if self.up < self.floor {
             self.up = self.floor;
             self.speed_up = self.speed_up.max(0.0);
@@ -1867,7 +1905,15 @@ impl BelayerBody {
                 self.at_wall = false;
             }
         } else if let Some(face) = face {
-            self.keep_off(face);
+            self.keep_off(face, false);
+            if self.up < self.floor {
+                // Rock that leans out over the ground has pushed them into
+                // it: the ground holds them, and the rock pushes them out
+                // along it.
+                self.up = self.floor;
+                self.speed_up = self.speed_up.max(0.0);
+                self.keep_off(face, true);
+            }
         }
         let moved = self.along.hypot(self.up);
         if moved > self.tether {
@@ -1878,30 +1924,15 @@ impl BelayerBody {
             self.speed_up -= outward * out_up;
             *reached_limit = true;
         }
-        let (length, along, up) = self.rope_line();
-        if length >= self.stop_short {
-            self.at_draw = false;
-            return None;
-        }
-        (self.along, self.up) = (
-            self.reach - self.stop_short * along,
-            (self.rise - self.stop_short * up).max(self.floor),
-        );
-        let toward = (self.speed_along * along + self.speed_up * up).max(0.0);
-        self.speed_along -= toward * along;
-        self.speed_up -= toward * up;
-        *reached_limit = true;
-        let just_hit = !self.at_draw;
-        self.at_draw = true;
-        just_hit.then_some(toward)
     }
 
     /// The outline of rock stops a belayer who is dragged or lifted into
     /// it, as the plane does: [`WALL_STANDOFF`] from every part of it,
     /// measured level against steep rock and plumb against flat rock (see
     /// `src/wall.rs`), pushed back out along the ground from steep rock and
-    /// down or up from flat rock. The speed into the rock is removed.
-    fn keep_off(&mut self, face: &Face) {
+    /// down or up from flat rock, or along the ground from any rock if
+    /// `level`. The speed into the rock is removed.
+    fn keep_off(&mut self, face: &Face, level: bool) {
         let heading = self.wall_heading;
         let (mut touching, mut clear) = (false, true);
         // A second and third look for an inside corner, where two faces meet.
@@ -1919,8 +1950,8 @@ impl BelayerBody {
                 break;
             }
             clear = false;
-            let steep = near.steep();
-            if short <= 0.0 || (steep && heading == 0.0) {
+            let steep = near.steep() || level;
+            if short <= 0.0 || (steep && near.out[0] * heading == 0.0) {
                 break;
             }
             touching = true;
@@ -4386,6 +4417,40 @@ mod tests {
             ..ledge(3.0, false)
         };
         assert!(run(&plain, 3.0).lowest_height < 5.5);
+    }
+
+    #[test]
+    fn rock_over_the_ground_does_not_push_the_belayer_into_it() {
+        // Dragged in under rock that leans out over the ground, the belayer
+        // stays on the ground and out of the rock.
+        let fall = LeadFall {
+            climber_mass: 70.0,
+            belayer_mass: Some(118.0),
+            belay: Point::new(27.3, 1.0),
+            draws: vec![Point::new(-0.042, 34.509)],
+            draw_length: 0.25,
+            friction: 0.06,
+            height_above_last_draw: 0.4,
+            slack: 0.5,
+            wall_profile: outline(&[(0.0, 0.0), (1.428, 1.213), (-0.042, 34.509)]),
+            climber_body: Some(Body::person()),
+            belayer_body: Some(Body::person()),
+            climber_swing: Some(Swing {
+                standoff: 0.34,
+                push_off: 0.5,
+            }),
+            follow_slide: true,
+            ..LeadFall::example()
+        }
+        .with_catch(Catch::Hard);
+        let o = simulate(&fall, 1e-4, 2.8, 100).unwrap();
+        let floor = -fall.sit_depth - fall.ledge_height;
+        let face = Face::new(&[[0.0, 0.0], [1.428, 1.213], [-0.042, 34.509]]).unwrap();
+        for s in &o.samples {
+            assert!(s.belayer_up >= floor - 1e-9, "{} at {}", s.belayer_up, s.t);
+            let at = [27.3 - s.belayer_along, 1.0 + s.belayer_up];
+            assert!(face.nearest(at).is_none_or(|near| near.gap > 0.0), "{at:?} at {}", s.t);
+        }
     }
 
     #[test]
