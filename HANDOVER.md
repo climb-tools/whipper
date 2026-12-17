@@ -53,11 +53,11 @@ merged or dropped).
    rebuilt and served; full UI test 333 ok. The user said earlier "after I
    reviewed these fixes we can commit": wait for their word, then commit (the
    `HANDOVER.md` changes go in too).
-2. **Speed (`page-speed` branch, worktree
-   `/home/agent/worktrees/fall-simulator-speed`): an Opus subagent was still
-   working** (no commit when last looked). When it reports: check numbers are
-   identical, merge into `main` after item 1 is committed (expect a small
-   conflict in `renderStatic`: the bug fixes removed `class="wallface"`).
+2. **Speed: merged into `main`** (`e3d7aee`, full UI test 333 ok; branch and
+   worktree removed). Press → first frame 716 → 40 ms at 4× CPU, playback 28 →
+   59 fps; falls simulated in a Blob-URL Web Worker (`startWorker` in
+   `0_model.js`, falls back to the page). Not tested on real phones, Firefox,
+   Safari.
 3. **Friction (`rock-contact-friction`, worktree
    `/home/agent/worktrees/fall-simulator-friction`): finished.** Commits
    `5a6da1f`, `70338f0`, `ae34373`, `8607ffd`; page at
@@ -103,6 +103,24 @@ merged or dropped).
    `web/whipper-carabiner.html`, excluded). It was kept apart from the friction
    worktree because the fuzzer runs there: when the fix is done, merge
    `carabiner-rock` into `rock-contact-friction`.
+
+**The user's merge decisions (17 December, after the compaction).** "commit the
+bug fixes on main" → done, `a3e143d`. "merge the speed branch once it's done" →
+merge `page-speed` into `main` without asking again, if 6 × 4 results are
+identical and the full UI test passes (else stop and report). "once the new
+engine with improved friction was fully tested and reviewed we can merge it" →
+merge `rock-contact-friction` (with `carabiner-rock` in it) into `main` after:
+the fuzz findings are dealt with, the carabiner fix is in, the physics and
+mathematics review is done and its real findings fixed, and the full test suite
+passes on the rebased branch. Bring the review's findings to the user before
+fixing anything in the physics (rule: plan physics with the user).
+
+**After every lined-up task: tidy the project (planned 17 December, not
+started).** The user: "Once all the task we have just lined up are done, we'll
+need to tidy up this project. (ropefall -> whipper) remove unused files. follow
+best practices in how everything is set up. move all test and verification data
+into one folder or delete (.gitignore it)". The plan as given to the user is in
+the section "Tidy-up plan" at the end of this file.
 
 **Jobs that were running when the session's model changed (17 December, about
 15:30; the user switched from Fable to Opus 5.5).** Three Opus subagents, each
@@ -1563,3 +1581,49 @@ literals; `sweep.js` copies `BASE`/`BODY`/`EXPONENT`.
 4. Rock the rope can touch away from the quickdraws: edges, roofs, ledges.
 5. Ask the user whether the body should scale with the person's weight, and whether
    their half-metre jump is the flight or the whole rise.
+
+## Tidy-up plan (17 December 2026; to run after all merges, on branch `tidy`)
+
+**The user's decisions:** "engine at the top, delete the domains script,
+shorten handover significantly"; "execute all other parts of the plan when
+everything else is merged" (no further ask needed). The repo/folder name
+`fall-simulator` stays unless the user says otherwise. HANDOVER becomes a short
+current-state document (~150–200 lines: what it is, build/test/serve, the
+user's rules, what is open); model details go to `docs/`; history is dropped
+(git log has it) unless the user wants `docs/history.md`.
+
+Prerequisites: speed, carabiner fix and friction merged into `main`; branches
+and worktrees deleted (`git worktree remove`, `git branch -d`), preview pages
+`web/whipper-*.html` deleted and their lines in `.git/info/exclude` removed.
+
+1. **Rename ropefall → whipper**, one name everywhere: crate and binary
+   (`Cargo.toml`, `use ropefall::` in examples), `ropefall.wasm` → `whipper.wasm`,
+   `window.ropefall` → `window.whipper`, `ROPEFALL_URL`/`ROPEFALL_PORT` →
+   `WHIPPER_URL`/`WHIPPER_PORT`, the docs. Wasm exports `rf_*` stay unless the
+   user wants them renamed (internal only).
+2. **Layout** (with `git mv`, so history follows):
+   - `Cargo.toml`, `src/`, `examples/` at the repo root (no `ropefall/` folder),
+   - `web/` for the page only: `src/`, `fonts/`, `build.py`, `serve.sh`,
+   - `tests/web/` for the page and model checks: `uitest.mjs`, `sweep.js`,
+     `test-model.js`, `fuzz.js`, `friction-study.js`, `pagecore.js`,
+   - `tools/` for `build-wasm.sh`, `site.mjs`, `shots.sh`,
+   - `docs/`: `HANDOVER.md` (shortened to the current state), the model
+     description (today `ropefall/README.md`), the history and decisions moved
+     out of HANDOVER into `docs/history.md`; `HANDOFF-settings-sets.md` folded in,
+   - `README.md` at the root: what it is, how to build, test, serve.
+3. **One ignored output folder `out/`**: the wasm, the built page, the site,
+   test and screenshot output, CLI CSVs (`*_uiaa.csv`), branch previews; all
+   scripts write there; `.gitignore` reduced to `out/`, `target/` and the OS /
+   editor lines.
+4. **Delete**: `Ropefall.html`, `ropefall.zip` (old exports beside the repo),
+   the stray `cobra_uiaa.csv`, `joker_uiaa.csv`; `allow-research-domains.sh`
+   moves to `tools/` or goes (sandbox helper; the user decides).
+5. **Best practice**: one entry point for the commands (`Makefile` or
+   `package.json` scripts: build, test, serve, bench); `cargo fmt --check` and
+   `cargo clippy -D warnings` in CI; `.editorconfig`; CI workflow paths updated
+   and the Pages publish checked to still work.
+6. **Check**: the built page byte-identical before and after apart from the
+   names; every test passes; CI runs green on the branch.
+Then, as its own step, the code clean-up from the frontend review ("Slop and
+consistency": shared helpers, one belayer figure, the action dispatcher, CSS by
+component).
