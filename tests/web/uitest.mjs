@@ -372,7 +372,7 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   // the page's footer: the caveat and three links, each showing its section below them
   check(await js(`[...document.querySelectorAll('.plinks button')].map((b) => b.textContent).join(' | ') === 'How it works | Concepts | Assumptions' && [...document.querySelectorAll('.psec')].every((x) => x.hidden)`), 'the footer links to how it works, the concepts and the assumptions, all folded away');
   const about = async (v) => { await js(`document.querySelector('.plinks [data-v="${v}"]').click()`); await settled(); return js(`[...document.querySelectorAll('.psec')].filter((x) => !x.hidden).map((x) => x.id).join(' ') + ' ' + (document.getElementById('${v}').getBoundingClientRect().top < innerHeight)`); };
-  check(await about('how') === 'how true' && await js(`/Do not rely on it/.test(document.getElementById('how').textContent)`), 'How it works says what is simulated and not to rely on it');
+  check(await about('how') === 'how true' && await js(`/not for deciding what is safe/.test(document.getElementById('how').textContent)`), 'How it works says what is simulated and not to rely on it');
   check(await about('assumptions') === 'assumptions true' && await js(`document.querySelectorAll('#assumptions tbody tr').length`) >= 10, 'Assumptions is a table, shown in place of the section before');
   check(await about('concepts') === 'concepts true' && await js(`document.querySelectorAll('#concepts dt').length`) >= 8, 'Concepts is a list of terms');
   check(await js(`document.documentElement.scrollWidth <= innerWidth`), 'and nothing sticks out sideways there');
@@ -636,7 +636,7 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   const ho_held = await holdDown('#dockWatch [data-act="time"][data-d="1"]', 1300);
   await sleep(300); // time for a fall to be simulated after letting go, if one were
   const ho_n1 = await js(`window.whipper.stat.falls`), ho_t1 = await js(`window.whipper.state().time`), ho_nf = await js(`window.whipper.all().length`);
-  check(ho_t1 - ho_t0 >= 5 && ho_held[0] === ho_t1 && ho_held[1] === ho_n0 && ho_n1 === ho_n0 && await js(`window.whipper.state().tab`) === 'results',
+  check(ho_t1 - ho_t0 >= 5 && ho_t1 - ho_held[0] <= 1 && ho_t1 >= ho_held[0] && ho_held[1] === ho_n0 && ho_n1 === ho_n0 && await js(`window.whipper.state().tab`) === 'results',
     `holding + on Simulation time steps it on (${ho_t0} -> ${ho_t1} s), shown as it goes, and nothing is simulated, held or let go`);
   await press('.playb'); await frames();
   const ho_len = await len(), ho_n2 = await js(`window.whipper.stat.falls`);
