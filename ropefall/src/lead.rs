@@ -201,13 +201,13 @@ pub struct LeadFall {
     /// on straight. See `src/wall.rs` for how clearances are measured.
     pub wall_profile: Vec<Point>,
     /// Simulate past the duration while the belayer is still sliding over
-    /// the ground, and then while the climber is still coming down, up to
-    /// [`MAX_FOLLOW_TIME`] in all. Off, the duration is the duration.
+    /// the ground, and until the climber has passed their lowest point and
+    /// both bodies have all but stopped, up to [`MAX_FOLLOW_TIME`] in all. Off, the duration is the duration.
     pub follow_slide: bool,
 }
 
 /// [`LeadFall::follow_slide`]: a belayer sliding faster than this, in m/s,
-/// is still sliding, and a climber coming down faster than it still falling.
+/// is still sliding, and a body moving faster than it is still moving.
 pub const FOLLOW_SPEED: f64 = 0.1;
 
 /// [`LeadFall::follow_slide`]: the longest a fall is simulated, in s.
@@ -2379,10 +2379,15 @@ pub fn simulate(
     for step in 0..last_step {
         if step >= steps {
             // Past the duration only to follow a belayer who is still
-            // sliding, and then the climber they let down.
-            if belayer.on_ground() && belayer.speed_along.abs() > FOLLOW_SPEED {
+            // sliding, or a fall that is still going on: until the climber
+            // has passed their lowest point and both bodies have all but
+            // stopped.
+            let sliding = belayer.on_ground() && belayer.speed_along.abs() > FOLLOW_SPEED;
+            let falling = height <= lowest_height || speed.hypot(speed_out) > FOLLOW_SPEED;
+            let belayer_moving = belayer.speed_along.hypot(belayer.speed_up) > FOLLOW_SPEED;
+            if sliding || falling || belayer_moving {
                 following = true;
-            } else if !(following && speed > FOLLOW_SPEED) {
+            } else {
                 break;
             }
         }
@@ -4384,6 +4389,28 @@ mod tests {
     }
 
     #[test]
+    fn a_fall_still_going_on_is_followed_past_its_lowest_point() {
+        // Cut mid-catch, a followed fall goes on until the climber has come
+        // through their lowest point and both bodies have all but stopped.
+        let fall = |follow: bool| LeadFall {
+            belayer_mass: Some(58.0),
+            climber_body: Some(Body::person()),
+            belayer_body: Some(Body::person()),
+            follow_slide: follow,
+            ..LeadFall::example()
+        }
+        .with_catch(Catch::Soft);
+        let (cut, followed, whole) = (
+            simulate(&fall(false), DT, 0.3, 100).unwrap(),
+            simulate(&fall(true), DT, 0.3, 100).unwrap(),
+            simulate(&fall(false), DT, 10.0, 100).unwrap(),
+        );
+        assert!(followed.followed_slide && followed.simulated_time < MAX_FOLLOW_TIME);
+        assert!(cut.fall_distance < whole.fall_distance - 0.5);
+        assert!((followed.fall_distance - whole.fall_distance).abs() < 1e-9);
+    }
+
+    #[test]
     fn a_sliding_belayer_is_followed_until_they_stop() {
         // A belayer 20 m out on a 25 m route is still sliding when 2.5 s
         // are over.
@@ -4412,14 +4439,14 @@ mod tests {
             assert!((pair[1].t - pair[0].t - 0.01).abs() < 1e-9);
         }
         assert_eq!(followed.samples[..cut.samples.len()], cut.samples[..]);
-        // A belayer who has stopped by then is not followed.
+        // A fall that has come to rest by then is not followed.
         let near = |follow: bool| LeadFall {
             belay: Point::new(2.0, 1.0),
             ..far(follow)
         };
         let (a, b) = (
-            simulate(&near(false), DT, 2.5, 100).unwrap(),
-            simulate(&near(true), DT, 2.5, 100).unwrap(),
+            simulate(&near(false), DT, 6.0, 100).unwrap(),
+            simulate(&near(true), DT, 6.0, 100).unwrap(),
         );
         assert!(!b.followed_slide && a.samples == b.samples);
     }
