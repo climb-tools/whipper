@@ -280,6 +280,10 @@ left the stress run at 6.5 ms and cost about 2 % elsewhere (774 ns per step, 29 
 in WebAssembly). The swinging climber changed none of the three (6.5 ms, 770 ns,
 29 ms with the swing on or off).
 
+The climber sliding down a slab (December 2026) left the example route at 781 ns per
+step, the stress run at 7.5 ms per fall and the WebAssembly build at 29 ms; a fall on a
+slab costs one look at the rock per step, as a swing on any outline does.
+
 The default step is 100 µs. At 1 ms the peak force of the example differs by five
 parts in a million. Nothing is allocated inside the time loop.
 
