@@ -141,7 +141,7 @@ const resetBottom = () => { // how far down the top left corner is taken: by Res
 };
 function scaleSVG(col, rim) {
   const k = cam.k, W_ = cam.W, big = k >= 22 ? 2 : k >= 11 ? 5 : 10, small = k >= 11 ? 1 : 5, top = Math.floor(rim);
-  const rb = resetBottom(); // what stands in the top left corner: the scale gives way under it
+  const rb = cam.rb != null ? cam.rb : resetBottom(); // what stands in the top left corner: the scale gives way under it (read in renderScene)
   const named = (m) => m % big === 0 && m <= rim - 9 / k && Y(m) > Math.max(-12, rb) && Y(m) < cam.H + 12; // only what is on the screen
   let h = '', last = 0;
   for (let m = 1; m <= top; m++) if (named(m)) last = m;

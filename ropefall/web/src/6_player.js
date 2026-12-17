@@ -115,13 +115,15 @@ function boot() {
   cam.recenter = true; refreshAll();
   startWorker();
 }
-window.addEventListener('resize', () => { cam.recenter = true; refreshAll(); });
+let seen = ''; // the picture's size when it was last laid out for it: a resize redraws once, not again for the observer below
+const stageSize = () => { const r = stageEl.getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height); };
+window.addEventListener('resize', () => { cam.recenter = true; refreshAll(); seen = stageSize(); });
 /* The top bar changes height when the settings row folds, and the picture fills what is left below it. */
 if (window.ResizeObserver) {
-  const barEl = $('#bar'); let seen = '', raf = 0;
+  const barEl = $('#bar'); let raf = 0;
   new ResizeObserver(() => { document.documentElement.style.setProperty('--barh', barEl.offsetHeight + 'px'); }).observe(barEl);
   new ResizeObserver(() => {
-    const r = stageEl.getBoundingClientRect(), now = Math.round(r.width) + 'x' + Math.round(r.height);
+    const now = stageSize();
     if (now === seen || !MODEL) { seen = now; return; }
     seen = now; cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { cam.recenter = true; refreshAll(); });
   }).observe(stageEl);

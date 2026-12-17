@@ -212,6 +212,7 @@ function renderOver() {
 
 /* ---------- scene render ---------- */
 function renderScene() {
+  cam.rb = resetBottom(); // read before the layers are written, so that reading it does not lay the page out again
   const D = derive(S.geo);
   if (!cam.frozen) layout(D); else if (cam.grow) growLayout(D);
   D.cl = climberLabel(D);
