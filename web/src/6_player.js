@@ -30,6 +30,7 @@ function fallIn(shown) {
   if (shown) {
     if (!S.playing) { const tl = timeline(); S.s = atEnd ? tl.max : clamp(S.s, tl.min, tl.max); }
     renderDockWatch(); renderStageTop(); renderOver(); paintPlayhead();
+    if ($('#stagetop').offsetHeight !== cam.topH) renderScene(); // the falls' names have come into the top row: the picture makes room for them now, not when the film ends
   }
   const whole = !ALL.some((r) => r.pending) || (shown && !RUNS.some((r) => r.pending));
   if ((S.shown || whole) && !resT) resT = setTimeout(() => { resT = 0; if (S.tab === 'results') renderResults(); }, S.shown ? 120 : 0);

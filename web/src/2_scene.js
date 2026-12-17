@@ -17,7 +17,8 @@ const SCALE_W = 40; // the strip down the left edge that the height scale takes;
 function layout(D) {
   const r = stageEl.getBoundingClientRect();
   cam.W = r.width; cam.H = r.height; cam.pit = pitShown();
-  const tp = $('#stagetop'), head = tp && tp.lastElementChild ? Math.max(58, tp.getBoundingClientRect().bottom - r.top + 6) : 58;
+  const tp = $('#stagetop'); cam.topH = tp ? tp.offsetHeight : 0;
+  const head = tp && tp.lastElementChild ? Math.max(58, tp.getBoundingClientRect().bottom - r.top + 6) : 58;
   // what the controls at the bottom cover: a dock of one row leaves the usual room, one that wraps to a second row pushes the ground up by that row.
   // Always the taller of the two docks at this width, measured now, so the scale is the same on the wall and on the results whatever came before.
   const oneRow = cam.W < 560 ? 70 : 80;
