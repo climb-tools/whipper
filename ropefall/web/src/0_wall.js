@@ -173,7 +173,7 @@ function wrap(A, B, cand, ends) {
    space: [x, y, z]. One search serves the picture and the model. */
 function ropeOver(prof, a, sa, b, sb) {
   if (sa > sb) return ropeOver(prof, b, sb, a, sa).reverse(); // asked downwards (the picture does): the search works upwards, or it would take the inside corners
-  const s0 = Math.min(sa, sb) + 0.05, s1 = Math.max(sa, sb) - 0.05, cand = [], idx = [];
+  const s0 = Math.min(sa, sb), s1 = Math.max(sa, sb), cand = [], idx = [];
   prof.pts.forEach((p, j) => { if (j && j < prof.pts.length - 1 && prof.S[j] > s0 && prof.S[j] < s1) { cand.push(p); idx.push(j); } });
   if (!cand.length) return [];
   // does the straight rope cut through the rock? Then it goes round whatever sticks out between the bolts, even past its ends

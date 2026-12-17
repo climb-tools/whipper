@@ -380,7 +380,7 @@ function contactRuns(prof, rk, C3, ss, mu) {
     const way = [C3[k]].concat(mine.map((i) => rk[i].p3), [C3[k + 1]]), js = [-1].concat(mine.map((i) => rk[i].j), [1e9]);
     let l2 = 0, l3 = 0;
     for (let i = 1; i < way.length; i++) { l2 += Math.hypot(way[i][0] - way[i - 1][0], way[i][1] - way[i - 1][1]); l3 += Math.hypot(way[i][0] - way[i - 1][0], way[i][1] - way[i - 1][1], way[i][2] - way[i - 1][2]); }
-    const scale = l2 > 0 ? l3 / l2 : 1, s0 = Math.min(ss[k], ss[k + 1]) + 0.05, s1 = Math.max(ss[k], ss[k + 1]) - 0.05;
+    const scale = l2 > 0 ? l3 / l2 : 1, s0 = Math.min(ss[k], ss[k + 1]), s1 = Math.max(ss[k], ss[k + 1]);
     const corners = [];
     for (let j = 1; j < P.length - 1; j++) {
       if (prof.S[j] <= s0 || prof.S[j] >= s1) continue;
