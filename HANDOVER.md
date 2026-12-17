@@ -1638,6 +1638,24 @@ anything in the physics changes:
    the kinetic energy is small.
 8. The negative fall: `modelRun` does not clamp `free_fall_m`; minutes.
 
+## The user's decisions on the review (17 December, evening)
+
+- Five engine fixes (start spike, negative fall, fall cut off, belayer
+  corrections, merge of coincident carabiners): being built on
+  `rock-contact-friction`, then the branch is rebased, tested once, merged.
+- Rope over several edges (`oneBend`'s point in the air): explained to the user
+  that the friction is right and only the drawn/model path is off (up to 40 cm
+  of rope); proposed to send each corner as its own point with the contact's
+  coefficient, once close points merge. Awaiting their yes.
+- Sturdier solver / honest peaks: "only if it's not too complicated and will
+  not slow the simulation down". Plan: count unsettled steps in the peaks with a
+  flag (free); a sturdier solve only if unsettled steps remain common after the
+  merge fix, and only with stress unchanged.
+- Climber sliding down a slab, quickdraw draping over a lip: "that would be
+  cool yes". Plan each with the user (rule) before building, after the merge.
+- Last point: the belayer pulled far from the wall: "how many G and what
+  direction they come from. falling and being dragged can be a real problem".
+
 ## After the pipeline: texts on the wall configuration page
 
 The user (17 December): "we'll also need to change some of the text on the wall
