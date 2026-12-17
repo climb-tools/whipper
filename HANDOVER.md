@@ -250,7 +250,7 @@ Changing either layout means changing `HEADER`/`SAMPLE`/`FIXED_INPUTS` in `wasm.
 | A person gives in the harness | spring 10 kN/m, damper 800 N·s/m, both people | Fitted to Petzl's three falls with people (nine forces, all within 0.3 kN with the Joker). 8–10 kN/m with 400–1000 N·s/m fits about as well. One value for everybody |
 | Belayer's harness stops short of the wall | 0.25 m | **Placeholder** |
 | Rope friction changes over at a strain rate of | 1e-6 /s, not 0 | Numerical: see `TURN_RATE` in `spans.rs`. Costs 0.01 N |
-| Soft-catch jump | 0.5 m | The user's own experience. Unanswered: is that the flight alone (as coded: 0.39 m of push plus 0.5 m of flight) or the whole rise |
+| Soft-catch jump | 0.3 m | Set by the user on 17 December 2026 (0.5 m before, from their own experience). Unanswered: is that the flight alone (as coded: 0.30 m of push plus 0.3 m of flight) or the whole rise |
 | Soft-catch push | legs carry the weight the rope does not; push on top | Reviewer's variant, a lower bound on how much the rope helps. Full leg force regardless of the rope (the old rule) is the upper bound and not human |
 | Rope on rock | μ 0.30 limestone, 0.38 gneiss, 0.45 granite at 2 kN | Steps through Manning's measured static range (0.5–0.9 at light load for limestone and granite alike); gneiss not measured. Attaway assumes 0.4–0.45 |
 | Jump timing | push-off starts at taut | The user: a soft catch is timed exactly then. Also the best timing found by scanning |
@@ -765,6 +765,26 @@ Each of these was asked for by the user in so many words; do not change them bac
   impact speed") and fall back to one word when the card is narrow (`two()`); the
   table's column heads stay one word with "peak kN" under them. Sentences, such as
   the warnings, still say "pull".
+- **One main button instead of tabs** (17 December 2026; the user chose it from a
+  page of three options). The Wall / Results tabs and the "Edit the wall" button in
+  the picture are gone. `#barRun`, at the right end of the top bar, holds the one
+  button: "Simulate" on the wall, "Edit the wall" on the results. R and Esc still
+  do the same. `S.tab` is still `'setup'` or `'results'`, and `data-act="tab"` is
+  what "Edit the wall" sends. Older notes in this file that speak of "the Wall
+  tab" and "the Results tab" mean these two views.
+- **Soft catch jumps 0.3 m by default** (was 0.5 m; the user's figure), in the page
+  and in `DEFAULT_JUMP_HEIGHT`. Three Rust tests were tied to half a metre and now
+  follow the constant.
+- **Styling pass** (17 December 2026): two Opus reviewers listed about fifty
+  inconsistencies; the plain ones are fixed. Kept as rules: labels in the picture
+  come in two sizes only (24 px with 12.5 px text, and the 20 px kN chips on the
+  rope); a label about a warning has the warning's colour (`lvl()` in
+  `2_scene.js`); tinted boxes use `--crit-bg` and `--warn-bg`; numbers in results
+  are weight 800, column heads 600, units 500; one decimal for kN, m and g in
+  charts and tooltips too. Left for the user to decide: the static belayer's red
+  (close to the warning red), the dark Settings button while the sets are open,
+  two looks of segmented controls (ink-filled Side/Front, white raised elsewhere),
+  labels in the picture that can end up under Side/Front on a tall wall.
 - **A rope of the user's own: looked into, not built** (16 December 2026; the user:
   "leave it with these two ropes for now"). `examples/rope_fit.rs` shows what was
   found. A rope can be rebuilt from its data-sheet impact force alone, holding the

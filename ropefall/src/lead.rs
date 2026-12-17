@@ -334,7 +334,7 @@ const DRAW_WEIGHT: f64 = 0.002;
 /// Height of a soft-catch jump, in m, and when its push-off starts after the
 /// rope comes taut, in s. The height is a belayer's own figure; the timing is
 /// the one that cuts the climber's peak force most on the example route.
-pub const DEFAULT_JUMP_HEIGHT: f64 = 0.5;
+pub const DEFAULT_JUMP_HEIGHT: f64 = 0.3;
 pub const DEFAULT_JUMP_DELAY: f64 = 0.0;
 
 /// A hard catch: how far the belayer's harness drops as they sit down, in m,
@@ -2856,11 +2856,14 @@ mod tests {
         }
         .with_catch(Catch::Soft);
         let o = simulate(&fall, DT, 1.5, 10).unwrap();
-        // The legs straighten over 0.39 m, then the body flies half a metre
-        // more. One kilogram on the rope adds a few centimetres at most.
+        // The legs straighten at half the take-off speed for the length of
+        // the push (0.30 m for a 0.3 m jump), then the body flies the jump's
+        // height more. One kilogram on the rope adds a few centimetres at most.
+        let push = 0.5 * (2.0 * G * DEFAULT_JUMP_HEIGHT).sqrt() * JUMP_PUSH_TIME;
+        let rise = push + DEFAULT_JUMP_HEIGHT;
         assert!(
-            o.belayer_lift > 0.87 && o.belayer_lift < 1.0,
-            "{}",
+            o.belayer_lift > rise - 0.02 && o.belayer_lift < rise + 0.11,
+            "{} against {rise}",
             o.belayer_lift
         );
     }
@@ -2869,7 +2872,7 @@ mod tests {
     fn jumping_lifts_the_belayer_much_further_and_softens_the_catch() {
         let braced = run(&LeadFall::example(), 3.0);
         let soft = run(&LeadFall::example().with_catch(Catch::Soft), 3.0);
-        assert!(soft.belayer_lift > braced.belayer_lift + 0.25);
+        assert!(soft.belayer_lift > braced.belayer_lift + 0.1);
         assert!(soft.peak_climber_force < 0.95 * braced.peak_climber_force);
     }
 
@@ -2899,7 +2902,7 @@ mod tests {
             .take_while(|w| w[1].t <= JUMP_PUSH_TIME)
             .map(|w| (w[1].belayer_up - w[0].belayer_up) / (w[1].t - w[0].t))
             .fold(0.0, f64::max);
-        assert!(fastest < take_off + 0.6, "{fastest}");
+        assert!(fastest < take_off + 0.7, "{fastest}");
     }
 
     #[test]

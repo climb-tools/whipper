@@ -41,7 +41,7 @@ OPTIONS FOR lead           (with no --draw, a six-bolt example route is used)
   --tether <m>             how far a tethered belayer can be pulled
   --ground-friction <mu>   grip of the belayer's shoes on the ground (default 0.6)
   --draw-length <m>        length of every quickdraw, bolt to rope (default 0.25)
-  --jump-height <m>        with --catch soft: how high the belayer jumps (default 0.5)
+  --jump-height <m>        with --catch soft: how high the belayer jumps (default 0.3)
   --jump-delay <s>         with --catch soft: when the push-off starts after the rope comes taut (default 0)
   --reaction <s>           with --catch rescue: how long the belayer takes to react (default 0.5)
   --ledge <m>              with --catch rescue: height of the drop the belayer falls off (default 3; 0: runs instead)

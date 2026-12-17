@@ -4,13 +4,9 @@
           <svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#e6ecff"/><path d="M20 25C27 21 22 12 30.5 4" fill="none" stroke="#171a4a" stroke-width="2" stroke-linecap="round"/><path d="M13 17.5L18.5 27.5L27 24L29.5 32M13.8 18.6L21.5 11.5" fill="none" stroke="#f04a3a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9.800" cy="11.600" r="4" fill="#f04a3a"/></svg>
           <div><b>Whipper</b><span>What happens when a lead climber falls</span></div>
         </div>
-    <span id="barRun"></span>
     <span class="grow"></span>
     <button class="setbtn" id="setbtn" data-act="bar" aria-controls="fbar" aria-expanded="true"></button>
-    <div class="tabs" role="tablist" aria-label="Sections">
-          <button role="tab" id="tabSetup" aria-selected="true" data-act="tab" data-v="setup">Wall</button>
-          <button role="tab" id="tabResults" aria-selected="false" data-act="tab" data-v="results">Results</button>
-        </div>
+    <span id="barRun"></span>
   </div>
   <nav class="fbar" id="fbar" aria-label="Sets"></nav>
   <div class="fpanel" id="fpanel" hidden></div>
@@ -32,8 +28,8 @@
   </div>
   <main class="col">
     <div class="colin">
-      <section id="setup" role="tabpanel" aria-labelledby="tabSetup"></section>
-      <section id="results" role="tabpanel" aria-labelledby="tabResults" hidden></section>
+      <section id="setup" aria-label="Wall"></section>
+      <section id="results" aria-label="Results" hidden></section>
     </div>
   </main>
 </div>
@@ -73,19 +69,19 @@
         <thead><tr><th>What</th><th>Assumed</th><th>Based on</th></tr></thead>
         <tbody>
           <tr><td>Rope</td><td>Stretch and inner friction follow Leuthäusser’s rope model, fitted to each of the two ropes</td><td>One drop test per rope</td></tr>
-          <tr><td>Carabiner friction</td><td>0.17 at 2 kN of pull, more on a lightly loaded rope</td><td>Measured fall tests</td></tr>
+          <tr><td>Carabiner friction</td><td>0.17 at 2&nbsp;kN of pull, more on a lightly loaded rope</td><td>Measured fall tests</td></tr>
           <tr><td>Rope on rock</td><td>Limestone 0.30, gneiss 0.38, granite 0.45</td><td>Rough values; gneiss not measured</td></tr>
           <tr><td>Bodies</td><td>Climber and belayer give in the harness, the same for everyone. As rigid weights the forces come out a quarter to a half higher</td><td>Three measured falls</td></tr>
-          <tr><td>Belay device</td><td>An assisted-braking device holds. A tube lets the rope slip above 1.5 kN</td><td>Guess</td></tr>
-          <tr><td>Belayer</td><td>Device 1.0 m above the ground, not anchored; stops 0.3 m short of the first quickdraw</td><td>Guess</td></tr>
-          <tr><td>Soft catch</td><td>Jumps 0.5 m, starting exactly as the rope comes tight</td><td>Experience</td></tr>
-          <tr><td>Hard catch</td><td>Sits down 0.5 m, starting 0.1 s before the rope comes tight</td><td>Guess</td></tr>
-          <tr><td>Rescue catch</td><td>Drops off their stance 0.5 s after the climber comes off and falls as far as the drop that is set; with no drop, backs away from the wall at up to 11 km/h</td><td>Experience and guesses</td></tr>
-          <tr><td>Climber</td><td>Comes off at 2 km/h away from the wall, harness 0.34 m off the rock</td><td>Guess</td></tr>
-          <tr><td>Heights</td><td>Measured at the harness; the climber is on the ground when it is 1.0 m up</td><td>Simplification</td></tr>
+          <tr><td>Belay device</td><td>An assisted-braking device holds. A tube lets the rope slip above 1.5&nbsp;kN</td><td>Guess</td></tr>
+          <tr><td>Belayer</td><td>Device 1.0&nbsp;m above the ground, not anchored; stops 0.3&nbsp;m short of the first quickdraw</td><td>Guess</td></tr>
+          <tr><td>Soft catch</td><td>Jumps 0.3&nbsp;m, starting exactly as the rope comes tight</td><td>Experience</td></tr>
+          <tr><td>Hard catch</td><td>Sits down 0.5&nbsp;m, starting 0.1&nbsp;s before the rope comes tight</td><td>Guess</td></tr>
+          <tr><td>Rescue catch</td><td>Drops off their stance 0.5&nbsp;s after the climber comes off and falls as far as the drop that is set; with no drop, backs away from the wall at up to 11&nbsp;km/h</td><td>Experience and guesses</td></tr>
+          <tr><td>Climber</td><td>Comes off at 2&nbsp;km/h away from the wall, harness 0.34&nbsp;m off the rock</td><td>Guess</td></tr>
+          <tr><td>Heights</td><td>Measured at the harness; the climber is on the ground when it is 1.0&nbsp;m up</td><td>Simplification</td></tr>
           <tr><td>Into the wall</td><td>The wall stops the swing dead and the legs absorb nothing, so a real hit is softer</td><td>Guess</td></tr>
-          <tr><td>Warnings</td><td>Amber when the climber meets the wall at 13 km/h or more, or the belayer is pulled into the wall at 9 km/h or more or into the first quickdraw at any speed. Red from 20 km/h for the climber and 15 km/h for the belayer, and for every fall that reaches the ground</td><td>Judgement</td></tr>
-          <tr><td>Quickdraws</td><td>25 cm, hang freely, point where the rope pulls them</td><td>Usual gear</td></tr>
+          <tr><td>Warnings</td><td>Amber when the climber meets the wall at 13&nbsp;km/h or more, or the belayer is pulled into the wall at 9&nbsp;km/h or more or into the first quickdraw at any speed. Red from 20&nbsp;km/h for the climber and 15&nbsp;km/h for the belayer, and for every fall that reaches the ground</td><td>Judgement</td></tr>
+          <tr><td>Quickdraws</td><td>25&nbsp;cm, hang freely, point where the rope pulls them</td><td>Usual gear</td></tr>
           <tr><td>Wall</td><td>A flat face with the bulges and dimples you draw</td><td>Simplification</td></tr>
           <tr><td>Left out</td><td>Gear or bolts failing, a rope damaged on an edge, a belayer who lets go, injuries</td><td></td></tr>
         </tbody>

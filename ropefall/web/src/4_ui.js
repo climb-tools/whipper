@@ -44,7 +44,7 @@ function fieldHTML(f) {
 }
 function catchesHTML() {
   const set = curSet();
-  return `<div class="frow"><div class="rowlab"><b>Catches</b><span>Tick one or more. Each is its own fall.</span></div><div class="chips" role="group" aria-label="Catches">${CATCHES.map((c) => `<button class="chip" data-act="catch" data-v="${c.v}" aria-pressed="${set.catches.includes(c.v)}" style="--c:${COL[c.v]}"><span class="box">${IC.check}</span><span>${c.name}<small>${c.note}</small></span></button>`).join('')}</div></div>`;
+  return `<div class="frow"><div class="rowlab"><b>Catches</b></div><div class="chips" role="group" aria-label="Catches">${CATCHES.map((c) => `<button class="chip" data-act="catch" data-v="${c.v}" aria-pressed="${set.catches.includes(c.v)}" style="--c:${COL[c.v]}"><span class="box">${IC.check}</span><span>${c.name}<small>${c.note}</small></span></button>`).join('')}</div><p class="shelp">Tick one or more. Each is its own fall.</p></div>`;
 }
 /* Put new HTML into an element only when it differs, and keep the keyboard focus on the same control across it. */
 function patch(el, html) {
@@ -58,7 +58,9 @@ function patch(el, html) {
 }
 function renderBar() {
   const n = ALL.length, L = LETTER[S.cur], open = S.bar && S.facet, full = S.sets.length >= MAX_SETS;
-  patch($('#barRun'), `<button class="btn sm quick" data-act="run" title="Simulate the fall${n === 1 ? '' : 's'} (R)">${IC.play}<span>Simulate</span></button>`);
+  // the one main button: on the wall it simulates, on the results it goes back to the wall
+  patch($('#barRun'), S.tab === 'setup' ? `<button class="btn sm quick" data-act="run" title="Simulate the fall${n === 1 ? '' : 's'} (R)">${IC.play}<span>Simulate</span></button>`
+    : `<button class="btn ghost quick" data-act="tab" data-v="setup" title="Edit the wall (Esc)">${IC.edit}<span>Edit the wall</span></button>`);
   const sb = $('#setbtn');
   patch(sb, IC.sliders + '<span class="w">Settings</span><i class="chev"></i>');
   sb.setAttribute('aria-expanded', S.bar); sb.title = (S.bar ? 'Hide' : 'Show') + ' the settings (S)';
@@ -68,7 +70,7 @@ function renderBar() {
     `<button class="fchip sadd" data-act="clone" aria-label="New set, a copy of set ${L}" title="${full ? 'Six sets at most' : 'New set, a copy of set ' + L}"${full ? ' disabled' : ''}>${IC.plus}<span>Copy ${L}</span></button>`);
   const p = $('#fpanel');
   p.hidden = !open;
-  patch(p, open ? `<div class="fpin"><div class="fhead"><b class="sl">${L}</b><div class="seg sm" role="group" aria-label="Settings of set ${L}">${GROUPS.map((g) => `<button data-act="group" data-v="${g[0]}" aria-pressed="${g[0] === S.facet}">${g[1]}</button>`).join('')}</div><button class="fx" data-act="edit" data-v="${S.cur}" aria-label="Close the settings of set ${L}">×</button></div>` +
+  patch(p, open ? `<div class="fpin"><div class="fhead"><b class="sl">${L}</b><div class="seg sm" role="group" aria-label="Settings of set ${L}">${GROUPS.map((g) => `<button data-act="group" data-v="${g[0]}" aria-pressed="${g[0] === S.facet}">${g[1]}</button>`).join('')}</div><button class="fx" data-act="edit" data-v="${S.cur}" aria-label="Close the settings of set ${L}">${IC.x}</button></div>` +
     `<div class="fbody">${S.facet === 'catch' ? catchesHTML() : ''}${FIELDS.filter((f) => f.g === S.facet && inUse(f, curSet())).map(fieldHTML).join('')}</div>` +
     `${S.sets.length > 1 ? `<div class="ffoot"><button class="sdrop" data-act="drop">${IC.x}Remove set ${L}</button></div>` : ''}</div>` : '');
 }
@@ -103,12 +105,12 @@ const zoomSwitch = () => { if (!tallWall()) return ''; const near = zoomNow() ==
 function renderStageTop() {
   const mode = stageEl.dataset.mode, front = S.view === 'front';
   let h = '';
-  if (mode === 'build') h = `<div class="tools">${isChanged() ? `<button class="pill btnp" data-act="reset">${IC.reset}Reset<span class="w">&nbsp;to the example</span></button>` : ''}</div><div class="tools right"><div class="trow">${zoomSwitch()}</div>${viewSwitch()}</div>`;
+  if (mode === 'build') h = `<div class="tools">${isChanged() ? `<button class="pill btnp" data-act="reset">${IC.reset}<span>Reset<span class="w"> to the example</span></span></button>` : ''}</div><div class="tools right"><div class="trow">${zoomSwitch()}</div>${viewSwitch()}</div>`;
   else {
     const rd = ready(), f = focusRun(), many = S.sets.length > 1;
     // with more than one set, the shown one is named over the legend, with a step to the set before and after it
     h = (many ? `<div class="sstep" role="group" aria-label="Set on the wall"><button data-act="step" data-d="-1" aria-label="Previous set">${IC.prev}</button><b class="sl">${LETTER[S.cur]}</b><span title="${esc(setName(S.cur))}">${esc(setName(S.cur))}</span><button data-act="step" data-d="1" aria-label="Next set">${IC.next}</button></div>` : '') +
-      `<div class="slegend${many ? ' stepped' : ''}" role="group" aria-label="Which fall is drawn solid">${rd.length > 1 ? rd.map((r) => `<button data-act="focus" data-v="${r.id}" aria-pressed="${r.id === f.id}" style="--c:${r.color}"><i></i>${esc(r.name)}</button>`).join('') : ''}</div><div class="tools right"><div class="trow">${zoomSwitch()}<button class="pill btnp" data-act="tab" data-v="setup">${IC.edit}Edit the wall</button></div>${viewSwitch()}</div>`;
+      `<div class="slegend${many ? ' stepped' : ''}" role="group" aria-label="Which fall is drawn solid">${rd.length > 1 ? rd.map((r) => `<button data-act="focus" data-v="${r.id}" aria-pressed="${r.id === f.id}" style="--c:${r.color}"><i></i>${esc(r.name)}</button>`).join('') : ''}</div><div class="tools right"><div class="trow">${zoomSwitch()}</div>${viewSwitch()}</div>`;
   }
   const top = $('#stagetop'); top.innerHTML = h;
   const step = top.querySelector('.sstep'), tools = top.querySelector('.tools.right > :first-child'); // the step stops short of the buttons on the right, however many there are
@@ -119,7 +121,7 @@ function renderOver() {
   const o = $('#over'), tl = timeline();
   const show = stageEl.dataset.mode === 'watch' && tl.preview && S.s >= tl.max - 1e-6;
   o.hidden = !show;
-  if (show && !o.innerHTML) o.innerHTML = `<b>This fall could not be simulated</b><p>Only the free fall is shown. The reason is in Results.</p><div class="acts"><button class="btn ghost" data-act="tab" data-v="setup">Edit the wall</button></div>`;
+  if (show && !o.innerHTML) o.innerHTML = `<b>This fall could not be simulated</b><p>Only the free fall is shown. The reason is in Results.</p>`;
 }
 
 /* ---------- scene render ---------- */
@@ -141,8 +143,7 @@ function refreshAll() {
   stageEl.dataset.view = S.view;
   $('#dockBuild').hidden = S.tab !== 'setup'; $('#dockWatch').hidden = S.tab === 'setup';
   $('#setup').hidden = S.tab !== 'setup'; $('#results').hidden = S.tab === 'setup';
-  $('#tabSetup').setAttribute('aria-selected', S.tab === 'setup'); $('#tabResults').setAttribute('aria-selected', S.tab !== 'setup');
-  if (S.tab !== 'setup') { const tl = timeline(); S.s = clamp(S.s, tl.min, tl.max); } // on the Wall tab the fall keeps its place, so that coming back shows it as it was left
+  if (S.tab !== 'setup') { const tl = timeline(); S.s = clamp(S.s, tl.min, tl.max); } // while the wall is edited the fall keeps its place
   if (S.tab === 'setup') { renderSetup(); renderDockBuild(); } else { renderResults(); renderDockWatch(); }
   renderBar();
   renderStageTop(); renderScene(); renderOver();

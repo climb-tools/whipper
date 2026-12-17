@@ -88,7 +88,7 @@ const EXAMPLE = { wall: WALL_M, angle: 10, draws: EXAMPLE_DRAWS, side: EXAMPLE_D
 /* What a new set holds: the example's people and gear. A soft catch is timed at the moment the rope comes tight; a rescue
    belayer drops off their stance half a second into the fall. */
 const BASE = { catches: ['braced', 'soft'], rope: 'cobra', device: 'locks', slack_m: 0.5, draw_m: 0.25, climber_kg: 70, belayer_kg: 70, push: 0.5, body: true,
-  jumpHeight: 0.5, jumpDelay: 0, reaction: 0.5, ledge: 3, rock: 'limestone', friction: 0.17, grip: 0.6 };
+  jumpHeight: 0.3, jumpDelay: 0, reaction: 0.5, ledge: 3, rock: 'limestone', friction: 0.17, grip: 0.6 };
 const EXPONENT = 0.22; // how fast the friction in a carabiner falls as the load rises; measured, not a setting
 const MAX_SETS = 6, LETTER = 'ABCDEF';
 const ROPES = [

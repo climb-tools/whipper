@@ -265,11 +265,14 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   check(/hits the ground/.test(await tipNow()), 'its mark says that the climber hits the ground');
   await press('#results .rhead'); await sleep(250);
   await send('Page.navigate', { url: URL_ + '?' + name + '#tab=results&s=1.2&wall=16&draws=3.5,5.5,7.5,9.5,11.5,13.5&climber=75&belayer=85&catches=braced,soft,hard' }); await sleep(2500);
-  // going to the Wall tab and back leaves the fall where it was
-  const dockNow = () => js(`[document.querySelector('#dockWatch .playb').innerHTML.length, document.getElementById('thumb').style.left, document.getElementById('cap').textContent].join(' | ')`);
-  const dockA = await dockNow();
-  await press('[data-act="tab"][data-v="setup"]'); await sleep(300); await press('[data-act="tab"][data-v="results"]'); await sleep(300);
-  check(await dockNow() === dockA, `the fall is where it was after a look at the Wall tab (${dockA})`);
+  // one main button: on the results it goes back to the wall, on the wall it simulates; nothing else does either
+  const mainBtn = () => js(`[document.querySelector('#barRun button').textContent.trim(), document.querySelectorAll('[data-act="run"]').length, document.querySelectorAll('[data-act="tab"]').length, document.getElementById('results').hidden].join(' | ')`);
+  check(await mainBtn() === 'Edit the wall | 0 | 1 | false', `on the results the one button is Edit the wall (${await mainBtn()})`);
+  await press('#barRun button'); await sleep(400);
+  check(await mainBtn() === 'Simulate | 1 | 0 | true', `it goes to the wall, where the one button is Simulate (${await mainBtn()})`);
+  await press('#barRun button'); await sleep(600);
+  check(await mainBtn() === 'Edit the wall | 0 | 1 | false', 'and Simulate shows the results again');
+  await js(`window.scrollTo(0, 0)`); await sleep(2500);
   await press('#results .fc:nth-child(1) .fh'); await sleep(300);
   check(await js(`document.querySelectorAll('#results .al').length`) === 0, 'and selecting the first again hides it');
   // the page's footer: the caveat and three links, each showing its section below them
@@ -391,7 +394,7 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   const whole = await ruler();
   check(Math.min(...whole) <= 10 && Math.max(...whole) >= 90, `the button brings back the whole wall (${Math.min(...whole)} to ${Math.max(...whole)} m)`);
   await shot(`${name}-8-tall`);
-  await press('[data-act="tab"][data-v="setup"]'); await sleep(400);
+  await press('#barRun button'); await sleep(400);
   for (let i = 0; i < 18; i++) { await press('#dockBuild [data-act="wall"][data-d="-1"]'); await sleep(120); }
   await sleep(300);
   const dock8 = await dock();

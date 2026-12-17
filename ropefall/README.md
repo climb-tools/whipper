@@ -225,15 +225,15 @@ six quickdraws (10° past vertical, 75 kg climber who comes off at 0.5 m/s):
 
 | Belayer and catch | On the climber | Into the wall |
 |-------------------|----------------|---------------|
-| 85 kg, soft       | 2.29 kN        | 8.5 km/h      |
+| 85 kg, soft       | 2.44 kN        | 8.5 km/h      |
 | 85 kg, static     | 2.98 kN        | 10.6 km/h     |
 | 85 kg, hard       | 3.34 kN        | 11.9 km/h     |
 | 60 kg, static     | 2.75 kN        | 8.4 km/h      |
 | 120 kg, static    | 3.16 kN        | 11.5 km/h     |
 
-With feet that simply slip, the same three catches give 4.4, 6.2 and 7.2 km/h; the
-blow is the square of that, so the hard catch lands 2.7 times the soft one's, and
-under a 20° overhang the soft catch then keeps the climber off the rock altogether. More slack makes
+With feet that simply slip, the same three catches give 4.5, 6.2 and 7.2 km/h; the
+blow is the square of that, so the hard catch lands 2.6 times the soft one's, and
+under a 20° overhang the soft catch then brings the climber in at only 2 km/h. More slack makes
 the meeting gentler (11.3 km/h with none, 7.5 with 3 m), and a longer runout harder.
 None of this is measured: the climber is a point that the wall stops dead, with no
 legs to take the blow, the speed at which they leave the wall is a guess with three
@@ -292,7 +292,7 @@ parts in a million. Nothing is allocated inside the time loop.
   would lift off them. Finding those points is left to the caller; the page does it
   for the bulges and dimples drawn there. A quickdraw is not kept out of the rock.
 - The catches are simple. `--catch soft` is a jump: the legs push the belayer up for
-  a quarter of a second, hard enough for a jump of `--jump-height` (0.5 m, a belayer's
+  a quarter of a second, hard enough for a jump of `--jump-height` (0.3 m, a belayer's
   own figure), starting `--jump-delay` seconds after the rope comes taut. While they
   push, the legs carry the weight the rope does not; only where the rope pulls up
   harder than the belayer weighs does its pull come on top. (Until December 2026 the

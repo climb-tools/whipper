@@ -80,6 +80,7 @@ function fallBar(r, cx, y, wd, on) {
    scales are shared by all falls, so the cards compare from one group to the next. The small differences are from the
    first fall on the page: set A's first catch. */
 /* one word per number, so that four cards fit side by side; the whole of it is the tooltip */
+const nb = (t) => t.replace(/\w+-\w+/g, '<span class="nb">$&</span>'); // G-force stays in one piece
 const two = (long, short) => `<span class="lg">${long}</span><span class="sh">${short}</span>`; // a card with room says it in full
 const NUMS = [['total_fall_m', two('Fall distance', 'Fall'), 'm', 'Fall distance: free fall, rope stretch and what the belayer gives'], ['lowest_height_m', two('Ground clearance', 'Ground'), 'm', 'Ground clearance: the lowest height above the ground'], ['peak_climber_kN', two('Peak force, climber', 'Climber'), 'kN', 'Peak force on the climber'], ['peak_climber_g', two('Peak g-force, climber', 'G-force'), 'g', 'Peak g-force on the climber: the peak force ÷ their own weight'], ['peak_belayer_kN', two('Peak force, belayer', 'Belayer'), 'kN', 'Peak force on the belayer']];
 const WALL_T = 'Impact speed into the wall';
@@ -108,7 +109,7 @@ function cardsHTML(G, f) {
     const fh = `<div class="fh" title="${esc(r.title)}"><i></i>${labHTML(G.label(r))}`;
     if (!r.sc) return `<div class="fc wait" style="--c:${r.color}">${fh}</div><p>${r.error ? 'Not simulated' : 'Simulating'}</p></div>`;
     const s = r.sc.summary, cmp = b && r !== b;
-    let rows = NUMS.map(([k, label, unit, tip]) => (k === 'lowest_height_m' && s.ground_hit ? row(label, tip, 'hits it', '', '', 'bad') : row(label, tip, f1(s[k]), unit, cmp ? shownDelta(s[k], b.sc.summary[k], 1) : ''))).join('');
+    let rows = NUMS.map(([k, label, unit, tip]) => (k === 'lowest_height_m' && s.ground_hit ? row(label, tip, two('hits the ground', 'hits it'), '', '', 'bad') : row(label, tip, f1(s[k]), unit, cmp ? shownDelta(s[k], b.sc.summary[k], 1) : ''))).join('');
     if (wallRow) rows += swings(r) ? row(two('Wall impact speed', 'Wall'), WALL_T, Math.round(s.climber_wall_km_h), 'km/h', cmp && swings(b) ? shownDelta(s.climber_wall_km_h, b.sc.summary.climber_wall_km_h, 0) : '', wallCls(s.climber_wall_km_h)) : row(two('Wall impact speed', 'Wall'), WALL_T, '–', '', '', 'na');
     return `<div class="fc${r === f ? ' on' : ''}" role="button" tabindex="0" aria-pressed="${r === f}" data-act="focus" data-v="${r.id}" style="--c:${r.color}">
       ${fh}${markHTML(r)}</div>
@@ -148,7 +149,7 @@ function barsHTML(G, f) {
    The same numbers stand in the same columns in every card, and the pull on the climber is a bar on a scale all cards share. */
 function tableHTML(G, f) {
   const cols = measList(), mx = Math.max(1e-6, ...ALL.filter((r) => r.sc).map((r) => r.sc.summary.peak_climber_kN));
-  const head = `<div class="trh"><span></span>${cols.map((m) => `<span${m.k === 'peak_climber_kN' ? ' class="k"' : ''} title="${esc(m.t)}">${m.s}<small>${m.us != null ? m.us : m.u}</small></span>`).join('')}<span></span></div>`;
+  const head = `<div class="trh"><span></span>${cols.map((m) => `<span title="${esc(m.t)}">${nb(m.s)}<small>${m.us != null ? m.us : m.u}</small></span>`).join('')}<span></span></div>`;
   let h = `<div class="tcs${G.by === 'catch' ? ' long' : ''}" style="--g:${cols.map((m) => `minmax(0,${m === WALLM ? 1.3 : 1}fr)`).join(' ')}">`;
   G.groups.forEach((g) => {
     h += `<div class="tc">${headHTML(g, 'tch')}${head}`;
@@ -173,7 +174,7 @@ function stripSVG(el, list, f, cfg, last) {
   let h = `<svg viewBox="0 0 ${w} ${H}" height="${H}" role="img" aria-label="${esc(cfg.title)} over time">`;
   h += `<rect x="${x(0)}" y="${Tm}" width="${x(tf) - x(0)}" height="${ph}" fill="#f4f6fd"/>`;
   for (let v = lo; v <= cfg.max + 1e-9; v += cfg.step) h += `<path d="M${L} ${n1(y(v))}H${w - R}" stroke="${v > lo ? '#e7ebf8' : '#a9afd0'}"/><text x="${L - 7}" y="${n1(y(v) + 4)}" text-anchor="end" class="axt">${v}</text>`;
-  for (let s = 0.5; s <= SMAX; s += 0.5) { h += `<path d="M${n1(x(s))} ${Tm}V${Tm + ph}" stroke="#eef1fa"/>`; if (last) h += `<text x="${n1(x(s))}" y="${H - 6}" text-anchor="middle" class="axt">${s.toFixed(1)}${s === SMAX ? ' s' : ''}</text>`; }
+  for (let s = 0.5; s <= SMAX; s += 0.5) { h += `<path d="M${n1(x(s))} ${Tm}V${Tm + ph}" stroke="#eef1fa"/>`; if (last && !(s === 0.5 && x(0.5) - x(0) < 74)) h += `<text x="${n1(x(s))}" y="${H - 6}" text-anchor="middle" class="axt">${s.toFixed(1)}${s === SMAX ? ' s' : ''}</text>`; }
   if (last) h += `<text x="${x(0)}" y="${H - 6}" text-anchor="start" class="axt">comes off</text>`;
   (cfg.refs || []).forEach((r) => { h += `<path d="M${L} ${n1(y(r[0]))}H${w - R}" stroke="#4b4f7d" stroke-width="1.500" stroke-dasharray="6 4"/><text x="${w - R}" y="${n1(y(r[0]) - 5)}" text-anchor="end" class="axt">${esc(r[1])}</text>`; });
   h += `<path d="M${n1(x(tf))} ${Tm - 2}V${Tm + ph}" stroke="#4b4f7d" stroke-width="1.500" stroke-dasharray="6 4"/>`;
@@ -190,7 +191,7 @@ function stripSVG(el, list, f, cfg, last) {
   if (cfg.peak) order.forEach((r) => {
     const a = r.sc.series[cfg.key], pk = Math.max(...a), ti = a.indexOf(pk), px = x(r.sc.summary.free_fall_time_s + ti * DT);
     h += `<circle cx="${n1(px)}" cy="${n1(y(pk))}" r="${r === f ? 4.5 : 3.5}" fill="${r.color}" stroke="#fff" stroke-width="2"/>`;
-    if (r === f) h += `<text x="${n1(px)}" y="${n1(y(pk) - 9)}" text-anchor="middle" class="axl" paint-order="stroke" stroke="#fff" stroke-width="4">${f2(pk)} ${cfg.unit}</text>`;
+    if (r === f) h += `<text x="${n1(px)}" y="${n1(y(pk) - 9)}" text-anchor="middle" class="axl" paint-order="stroke" stroke="#fff" stroke-width="4">${f1(pk)} ${cfg.unit}</text>`;
   });
   h += `<path class="hov" d="M0 ${Tm}V${Tm + ph}" stroke="#7f84ad" stroke-width="1" opacity="0"/><g class="cur"><path d="M0 ${Tm - 4}V${Tm + ph}" stroke="#171a4a" stroke-width="2" stroke-linecap="round"/>${order.map((r) => `<circle r="4.500" fill="${r.color}" stroke="#fff" stroke-width="2"/>`).join('')}</g>`;
   h += `<rect class="hit" x="${L}" y="0" width="${w - L - R}" height="${H}" fill="transparent"/></svg>`;
@@ -209,7 +210,7 @@ function stripSVG(el, list, f, cfg, last) {
 function tipHTML(s, f, charts) {
   const tf = f.sc.summary.free_fall_time_s;
   let h = `<div class="hd">${s < tf ? f2(s) + ' s after coming off, in free fall' : f2(s - tf) + ' s after the rope comes tight'}</div>`;
-  charts.forEach((c) => c.order.slice().reverse().forEach((r) => { h += `<div class="r" style="--c:${r.color}"><i></i><b>${f2(valueAt(r, c.key, s))} ${c.unit}</b><span>${esc(r.name)}</span></div>`; }));
+  charts.forEach((c) => c.order.slice().reverse().forEach((r) => { h += `<div class="r" style="--c:${r.color}"><i></i><b>${f1(valueAt(r, c.key, s))} ${c.unit}</b><span>${esc(r.name)}</span></div>`; }));
   return h;
 }
 const tipEl = $('#tip');
@@ -231,11 +232,11 @@ function paintCharts() {
 }
 function drawLoadsHTML(list, f) {
   const n = f.sc.summary.peak_draw_loads_kN.length, mxv = Math.max(...list.map((r) => Math.max(...r.sc.summary.peak_draw_loads_kN))), mx = Math.ceil(mxv + 0.2);
-  const bh = 7, gap = 2, rowH = Math.max(30, list.length * (bh + gap) + 14), w = 640, L = 62, R = 64, H = n * rowH + 26, x = (v) => L + (w - L - R) * v / mx;
+  const bh = 7, gap = 2, rowH = Math.max(30, list.length * (bh + gap) + 14), w = clamp(($('#results').clientWidth || 684) - 44, 280, 760), L = 62, R = 64, H = n * rowH + 26, x = (v) => L + (w - L - R) * v / mx;
   let h = `<svg viewBox="0 0 ${w} ${H}" style="display:block;width:100%;height:auto;margin-top:12px" role="img" aria-label="Peak load on each quickdraw">`;
   for (let v = 0; v <= mx; v++) h += `<path d="M${x(v)} 4V${H - 22}" stroke="${v ? '#e7ebf8' : '#a9afd0'}"/><text x="${x(v)}" y="${H - 6}" text-anchor="middle" class="axt">${v}${v === mx ? ' kN' : ''}</text>`;
   for (let i = n - 1, row = 0; i >= 0; i--, row++) {
-    const y0 = 4 + row * rowH, all0 = list.every((r) => r.sc.summary.peak_draw_loads_kN[i] < 0.005);
+    const y0 = 4 + row * rowH, all0 = list.every((r) => r.sc.summary.peak_draw_loads_kN[i] < 0.05);
     h += `<g class="dl" data-i="${i}"><rect x="0" y="${y0}" width="${w}" height="${rowH}" fill="transparent"/><text x="${L - 10}" y="${y0 + rowH / 2 + 4}" text-anchor="end" class="axl">${i === n - 1 ? 'Last' : i === 0 ? 'First' : 'No. ' + (i + 1)}</text>`;
     if (all0) h += `<text x="${L + 8}" y="${y0 + rowH / 2 + 4}" class="axt">0 kN, the rope runs straight through</text>`;
     else {
@@ -250,12 +251,12 @@ function drawLoadsHTML(list, f) {
   }
   return h + '</svg>';
 }
-const CMP = [['peak_climber_kN', 'Peak force on the climber', 'kN', 1], ['peak_climber_g', 'Peak g-force on the climber', 'g', 1], ['peak_belayer_kN', 'Peak force on the belayer', 'kN', 1], ['peak_top_draw_kN', 'Peak force on the last quickdraw', 'kN', 1], ['climber_wall_km_h', 'Impact speed into the wall', 'km/h', 0], ['total_fall_m', 'Fall distance', 'm', 1], ['lowest_height_m', 'Ground clearance', 'm', 1], ['belayer_lift_m', 'Belayer lift', 'm', 1]];
+const CMP = [['peak_climber_kN', 'Peak force, climber', 'kN', 1], ['peak_climber_g', 'Peak g-force, climber', 'g', 1], ['peak_belayer_kN', 'Peak force, belayer', 'kN', 1], ['peak_top_draw_kN', 'Peak force, last quickdraw', 'kN', 1], ['climber_wall_km_h', 'Wall impact speed', 'km/h', 0], ['total_fall_m', 'Fall distance', 'm', 1], ['lowest_height_m', 'Ground clearance', 'm', 1], ['belayer_lift_m', 'Belayer lift', 'm', 1]];
 function cmpTableHTML(list, f, b) {
-  let h = '<div class="scrollx"><table class="t"><thead><tr><th>Catch</th>' + CMP.map((c) => `<th>${c[1]}<span class="u">${c[2]}</span></th>`).join('') + '</tr></thead><tbody>';
+  let h = '<div class="scrollx"><table class="t"><thead><tr><th>Catch</th>' + CMP.map((c) => `<th>${nb(c[1])}<span class="u">${c[2]}</span></th>`).join('') + '</tr></thead><tbody>';
   list.forEach((r) => {
     h += `<tr class="rw${r === f ? ' foc' : ''}" data-act="focus" data-v="${r.id}"><td><span class="nm" style="--c:${r.color}"><i></i><span>${esc(r.name)}</span></span></td>`;
-    CMP.forEach((c) => { const v = r.sc.summary[c[0]], bv = b.sc.summary[c[0]], d = r === b || v == null || bv == null ? '' : shownDelta(v, bv, c[3]); h += `<td>${v == null ? '–' : v.toFixed(c[3])}<span class="d${d ? '' : ' z'}">${r === b ? '' : d || 'same'}</span></td>`; });
+    CMP.forEach((c) => { const v = r.sc.summary[c[0]], bv = b.sc.summary[c[0]], d = r === b || v == null || bv == null ? '' : shownDelta(v, bv, c[3]); const hit = c[0] === 'lowest_height_m' && r.sc.summary.ground_hit, cls = hit ? 'bad' : v == null ? 'na' : c[0] === 'climber_wall_km_h' ? wallCls(v) : ''; h += `<td${cls ? ` class="${cls}"` : ''}>${hit ? 'hits it' : v == null ? '–' : v.toFixed(c[3])}<span class="d">${hit ? '' : d}</span></td>`; });
     h += '</tr>';
   });
   return h + '</tbody></table></div>';
@@ -348,7 +349,7 @@ function drawStrips(el, list, f) {
     stripSVG(s, list, f, c, !s.nextElementSibling || !s.nextElementSibling.classList.contains('strip'));
   });
   el.querySelectorAll('.dl').forEach((g) => {
-    g.addEventListener('pointermove', (e) => { const i = +g.dataset.i; showTip(e, `<div class="hd">${i === S.geo.draws.length - 1 ? 'Last' : i === 0 ? 'First' : 'No. ' + (i + 1)} quickdraw, peak force</div>` + list.map((r) => `<div class="r" style="--c:${r.color}"><i></i><b>${f2(r.sc.summary.peak_draw_loads_kN[i])} kN</b><span>${esc(r.name)}</span></div>`).join('')); });
+    g.addEventListener('pointermove', (e) => { const i = +g.dataset.i; showTip(e, `<div class="hd">${i === S.geo.draws.length - 1 ? 'Last' : i === 0 ? 'First' : 'No. ' + (i + 1)} quickdraw, peak force</div>` + list.map((r) => `<div class="r" style="--c:${r.color}"><i></i><b>${f1(r.sc.summary.peak_draw_loads_kN[i])} kN</b><span>${esc(r.name)}</span></div>`).join('')); });
     g.addEventListener('pointerleave', hideTip);
   });
 }
@@ -373,5 +374,5 @@ function renderResults() {
   const key = el.clientWidth + '|' + h;
   if (el._key === key) return; // nothing is new: the charts stay as they are, with the cursor on them
   el._key = key; CH = []; el.innerHTML = h;
-  if (list.length) drawStrips(el, list, f);
+  if (list.length) { drawStrips(el, list, f); paintCharts(); } // the charts' time line stands at the fall's time from the first drawing
 }
