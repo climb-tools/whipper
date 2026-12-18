@@ -55,6 +55,7 @@ fn fall(belayer: f64, nominal: f64, friction: f64) -> LeadFall {
         wall_overhang: None,
         climber_body: Some(Body::person()),
         belayer_body: Some(Body::person()),
+        climber_rock_friction: whipper::lead::DEFAULT_CLIMBER_ROCK_FRICTION,
         wall_profile: Vec::new(),
         follow_slide: false,
         ..LeadFall::example()

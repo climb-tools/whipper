@@ -86,6 +86,7 @@ fn main() {
             wall_overhang: None,
             climber_body: None,
             belayer_body: None,
+            climber_rock_friction: whipper::lead::DEFAULT_CLIMBER_ROCK_FRICTION,
             wall_profile: Vec::new(),
             follow_slide: false,
             climber_swing: None,
