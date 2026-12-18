@@ -2,7 +2,8 @@
    cam.view: null shows the whole wall; { cx, cy, z } closes in z times on the world point (cx, cy). Only the user sets it
    (Scroll to zoom: the wheel, two fingers, + and −), between the whole wall and K_MAX px a metre. */
 /* the colours the drawings write out: the style sheet's own (app.css) */
-const rootCSS = getComputedStyle(document.documentElement), INK = rootCSS.getPropertyValue('--ink').trim(), SUN = rootCSS.getPropertyValue('--sun').trim(), CRIT = rootCSS.getPropertyValue('--crit').trim();
+const rootCSS = getComputedStyle(document.documentElement), css = (v) => rootCSS.getPropertyValue(v).trim();
+const INK = css('--ink'), SUN = css('--sun'), CRIT = css('--crit'), WARN = css('--warn'), CORAL = css('--coral');
 const stageEl = $('#stage'), svg = $('#scene'), lStatic = $('#lStatic'), lLive = $('#lLive'), lHandles = $('#lHandles'), defs = $('#defs');
 /* recenter: lay the whole wall out in the middle next time; k, k0: px a metre now and for the whole wall; ox, gy: the screen x
    of x = 0 and y of the ground; W, H: the picture's size; frozen: no new layout during a drag; view: the close view or null;
@@ -16,6 +17,7 @@ const n1 = (v) => round(v, 0.1);
 const pt = (p) => n1(X(p[0])) + ' ' + n1(Y(p[1]));
 const K_MAX = 60; // the closest view: 60 px a metre (two quickdraws 2 m apart are 120 px apart)
 const zMax = () => Math.max(1, K_MAX / cam.k0);
+const PHONE_MQ = '(max-width:640px)', NARROW_W = 560; // a phone, as app.css has it; a picture narrow enough for tighter margins
 const SCALE_W = 40; // the strip down the left edge that the height scale takes; what is written on the wall starts right of it
 /* The picture shows what must be shown: the wall's outline with the ground, the belayer and the climber, and room for the
    labels on the right; on the results the drop below a rescue belayer's stance. Its scale follows nothing else. */
@@ -26,20 +28,20 @@ function layout(D) {
   // the picture starts below the controls at the top; on a phone they are a block of two or three rows, all of it measured
   // (the set and the falls in the row under the top one), with room for the handles and the labels at the wall's top
   let low = tp && tp.lastElementChild ? tp.getBoundingClientRect().bottom - r.top : 0;
-  const phone = matchMedia('(max-width:640px)').matches;
+  const phone = matchMedia(PHONE_MQ).matches;
   if (phone && tp) for (const c of tp.children) { if (c.matches('.tinfo, .infop')) continue; const b = c.getBoundingClientRect(); if (b.height) low = Math.max(low, b.bottom - r.top); }
   const head = low ? Math.max(58, low + (phone ? 22 : 6)) : 58;
   // what the controls at the bottom cover: a dock of one row leaves the usual room, one that wraps to a second row pushes the ground up by that row.
   // Always the taller of the two docks at this width, measured now, so the scale is the same on the wall and on the results whatever came before.
-  const oneRow = cam.W < 560 ? 70 : 80;
+  const oneRow = cam.W < NARROW_W ? 70 : 80;
   const dockH = (el) => { if (!el || !el.firstElementChild) return 0; if (!el.hidden) return el.offsetHeight; el.style.visibility = 'hidden'; el.hidden = false; const h = el.offsetHeight; el.hidden = true; el.style.visibility = ''; return h; };
   cam.dockH = Math.max(dockH($('#dockBuild')), dockH($('#dockWatch')));
-  const floor = (cam.W < 560 ? 134 : 150) + Math.max(0, cam.dockH - oneRow), prof = D.prof;
+  const floor = (cam.W < NARROW_W ? 134 : 150) + Math.max(0, cam.dockH - oneRow), prof = D.prof;
   const xs = prof.pts.map((p) => p[0]), minX = Math.min(...xs), maxX = Math.max(...xs), top = prof.top[1];
   const right = D.front ? WALL_HALF + 0.3 : Math.max(maxX + 1.0, W.belayX + 1.0, D.start[0] + 1.1, minX + 5.2), left = D.front ? -WALL_HALF - 0.3 : minX - 0.4;
   // in Front the wall sits in the middle of the picture, as far in from the right edge as the height scale takes on the left;
   // in Side there is room for the labels right of the climber and the belayer
-  const Lp = SCALE_W + (D.front ? 8 : 26), Rp = cam.W - (D.front ? Lp : 16 + (cam.W < 560 ? 92 : 130));
+  const Lp = SCALE_W + (D.front ? 8 : 26), Rp = cam.W - (D.front ? Lp : 16 + (cam.W < NARROW_W ? 92 : 130));
   cam.k0 = Math.min((cam.H - floor - head) / (top + 0.5 + cam.pit), (Rp - Lp) / (right - left));
   cam.box = { left, right, top, Lp, Rp, head, floor };
   const v = cam.view;
@@ -163,7 +165,7 @@ function gpill(x, y, text, o) {
    climber, the last bolt and where the rope comes tight. The free fall is twice the coral bar and the quickdraw, plus the
    slack (derive). When friction holds the climber on the rock before the rope comes tight, the middle bar is the drop
    sliding down the rock and the pale one starts where they stop. Heights above the ground are the harness's. */
-const RULE = { above: '#f04a3a', free: ['#fff', INK], tight: ['#9aa6f0', '#b9c1f5'], x: 28, px: 46 };
+const RULE = { above: CORAL, free: ['#fff', INK], tight: ['#9aa6f0', '#b9c1f5'], x: 28, px: 46 };
 function ruleAt(D) {
   const n = D.P.length, rest = D.restY != null, hit = D.hitsGround, ty = D.tightAt, lb = D.P[n - 1][1];
   const rb = cam.rb != null ? cam.rb : -1e9, ph = 22;
@@ -213,14 +215,14 @@ const resetBottom = () => { // how far down the top left corner is taken: by Res
   return y;
 };
 function scaleSVG(col, rim, rule) {
-  const k = cam.k, W_ = cam.W, big = k >= 22 ? 2 : k >= 11 ? 5 : 10, small = k >= 11 ? 1 : 5, top = Math.floor(rim);
+  const k = cam.k, big = k >= 22 ? 2 : k >= 11 ? 5 : 10, small = k >= 11 ? 1 : 5, top = Math.floor(rim);
   const rb = cam.rb != null ? cam.rb : resetBottom(); // what stands in the top left corner: the scale gives way under it (read in renderScene)
   // beside the rule (rule: ruleAt) a metre's number gives way to the rule's numbers and to the bar above the last bolt
   const free = (m) => !rule || (rule.pills.every((p) => Math.abs(Y(m) - p[0]) > 16) && !(Y(m) > rule.y0 - 6 && Y(m) < Y(rule.lb) + 6));
   const named = (m) => m % big === 0 && m <= rim - 9 / k && Y(m) > Math.max(-12, rb) && Y(m) < cam.H + 12 && free(m); // only what is on the screen
   let h = '', last = 0;
   for (let m = 1; m <= top; m++) if (named(m) && (!rule || m > rule.yh)) last = m; // the unit beside the rule's bars would run into them
-  if (!col) { for (let m = 1; m <= top + 3; m++) if (m % big === 0) h += `<path d="M0 ${n1(Y(m))}H${W_}" stroke="${INK}" stroke-opacity=".06"/>`; return h; }
+  if (!col) { for (let m = 1; m <= top + 3; m++) if (m % big === 0) h += `<path d="M0 ${n1(Y(m))}H${cam.W}" stroke="${INK}" stroke-opacity=".06"/>`; return h; }
   for (let m = 1; m <= top; m++) {
     if (m % small || m > rim - 3 / k || Y(m) < Math.max(-12, rb) || Y(m) > cam.H + 12) continue;
     h += `<path d="M0 ${n1(Y(m))}h${m % big ? 6 : 11}" stroke="${col}" stroke-width="1.5" stroke-linecap="round"/>`;
@@ -706,7 +708,7 @@ function buildLiveFront(D) {
 }
 
 /* the label of something that happens in the fall has the colour of its warning: red, amber, or ink when there is none */
-const lvl = (level) => (level === 'red' ? { bg: CRIT, fg: '#fff' } : level === 'amber' ? { bg: '#fbb315', fg: INK } : { bg: INK, fg: '#fff' });
+const lvl = (level) => (level === 'red' ? { bg: CRIT, fg: '#fff' } : level === 'amber' ? { bg: WARN, fg: INK } : { bg: INK, fg: '#fff' });
 /* a warning in the fall: a burst at p and its label, dx px to the right and dy px down */
 const warnAt = (p, dx, dy, text, level, tags) => { tags.push([X(p[0]) + dx, Y(p[1]) + dy, text, { anchor: 'start', ...lvl(level) }]); return burst(P2(p), cam.k, lvl(level).bg); };
 const burst = (c, k, col = CRIT) => { let h = ''; for (let i = 0; i < 7; i++) { const an = Math.PI * (0.08 + i * 0.14), r1_ = k * 0.5, r2 = k * 0.85; h += `<path d="M${n1(c[0] + Math.cos(an) * r1_)} ${n1(c[1] - Math.sin(an) * r1_)}L${n1(c[0] + Math.cos(an) * r2)} ${n1(c[1] - Math.sin(an) * r2)}" stroke="${col}" stroke-width="4" stroke-linecap="round"/>`; } return h; };

@@ -62,8 +62,8 @@ const PUSHES = [
   { v: 1.5, name: 'Jumps off', note: 'Pushes clear, 5 km/h' }];
 /* When a fall gets a warning, and of which of the two kinds. Amber: hard, to be looked at. Red: someone can get hurt, or the
    fall ended on the ground. Speeds in m/s; a judgement, not a measurement. The climber meets the wall feet first and
-   expecting it: amber from 13 km/h (like jumping down 0.7 m), red from 20 km/h (1.6 m). The belayer has the rope in their
-   hands and does not expect it: amber from 9 km/h, red from 15 km/h (0.9 m). */
+   expecting it: amber from 3.5 m/s (12.6 km/h, like jumping down 0.6 m), red from 20 km/h (1.6 m). The belayer has the
+   rope in their hands and does not expect it: amber from 2.5 m/s (9 km/h), red from 15 km/h (0.9 m). */
 const WALL_HARD = 3.5, WALL_RED = 20 / 3.6, BEL_WARN = 2.5, BEL_RED = 15 / 3.6;
 const wallLevel = (v) => (v >= WALL_RED ? 'red' : v >= WALL_HARD ? 'amber' : '');
 const WALL_STANDOFF = 0.25; // how close to the rock the model lets the belayer's harness come, at its height
@@ -80,8 +80,8 @@ const ropeById = (id) => ROPES.find((r) => r.id === id);
 const CATCHES = [
   { v: 'braced', name: 'Static catch', short: 'Static', note: 'Stands still, moved only by the rope' },
   { v: 'soft', name: 'Soft catch', short: 'Soft', note: 'Jumps as the rope comes tight' },
-  { v: 'hard', name: 'Hard catch', short: 'Hard', note: 'Sits down just before the rope comes tight', prov: true },
-  { v: 'rescue', name: 'Rescue catch', short: 'Rescue', note: 'Drops off their stance', prov: true }];
+  { v: 'hard', name: 'Hard catch', short: 'Hard', note: 'Sits down just before the rope comes tight', guess: true },
+  { v: 'rescue', name: 'Rescue catch', short: 'Rescue', note: 'Drops off their stance', guess: true }];
 const catchOf = (v) => CATCHES.find((c) => c.v === v);
 const ropeShort = (id) => ropeById(id).name.replace(/ [\d.]+ mm$/, '').split(' ').pop();
 const cm = (v) => Math.round(v * 100) + ' cm';
@@ -235,7 +235,7 @@ function leadResult(set, kind, D, above, r) {
   if (r.unsettled > r.steps / 1000) alerts.push({ level: 'amber', text: 'the rope went slack again during the fall. The model is rough there, so these numbers are approximate' });
   alerts.sort((a, b) => (a.level === 'red' ? 0 : 1) - (b.level === 'red' ? 0 : 1));
   const warnings = alerts.map((w) => w.text), warning_level = alerts.length ? alerts[0].level : '';
-  const two = (a) => (a.length > 1 ? a : [a[0], a[0]]); // a fall that lands in free fall has a single sample
+  const atLeastTwo = (a) => (a.length > 1 ? a : [a[0], a[0]]); // a fall that lands in free fall has a single sample
   const floor = HARNESS_M + (ground && ground.ledge_m != null ? ground.ledge_m : 0); // where a fall that lands before the rope comes tight stops
   const before = ground && ground.before ? Math.max(0, D.yh - floor) : null; // a climber who starts less than that above it falls nothing
   // past the wall's outline the model gives the climber's way until the rope comes tight: on a slab they slide, which takes longer than falling
@@ -256,9 +256,9 @@ function leadResult(set, kind, D, above, r) {
       climber_slid_m: ground ? 0 : r.slid, climber_on_slab: onSlab, climber_stops: stops,
       device_slip_m: r.deviceSlip, rope_out_m: r.ropeOut, ground_hit: ground, belayer_hit: hitDraw, belayer_hit_wall: hitWall, belayer_ran_in: ranIn, alerts, warning_level, warnings,
     },
-    series: { dt_s: r.dt, climber_height_m: two(r.height), belayer_along_m: two(r.belayerAlong), belayer_up_m: two(r.belayerUp), climber_force_kN: two(r.climberForce),
-      belayer_force_kN: two(r.belayerForce), top_draw_load_kN: two(r.topDrawLoad), device_slip_m: two(r.slipSeries), climber_out_m: two(r.climberOut),
-      piece_kN: r.pieces.map(two) }, // tension in each piece of rope, belayer to climber
+    series: { dt_s: r.dt, climber_height_m: atLeastTwo(r.height), belayer_along_m: atLeastTwo(r.belayerAlong), belayer_up_m: atLeastTwo(r.belayerUp), climber_force_kN: atLeastTwo(r.climberForce),
+      belayer_force_kN: atLeastTwo(r.belayerForce), top_draw_load_kN: atLeastTwo(r.topDrawLoad), device_slip_m: atLeastTwo(r.slipSeries), climber_out_m: atLeastTwo(r.climberOut),
+      piece_kN: r.pieces.map(atLeastTwo) }, // tension in each piece of rope, belayer to climber
   }, 'raw', { value: r }); // what the model gave, for scripts that study it; not in a download
 }
 /* The falls: every set with each of its catches.
@@ -313,7 +313,7 @@ function computeRuns() {
     set.catches.forEach((kind) => {
       const c = catchOf(kind), key = wall + fallKey(set, kind), res = live ? MEMO.get(key) : null;
       ALL.push({ id: 'r' + set.uid + '_' + kind, set, si, kind, key, sc: res && !res.error ? res : null, error: res && res.error || null, pending: live && !res,
-        name: c.name, short: c.short, color: COL[kind], prov: !!c.prov, title: LETTER[si] + ' · ' + name + ': ' + c.name, full: file + ' - ' + c.name });
+        name: c.name, short: c.short, color: COL[kind], guess: !!c.guess, title: LETTER[si] + ' · ' + name + ': ' + c.name, full: file + ' - ' + c.name });
     });
   });
   RUNS = ALL.filter((r) => r.si === S.cur);

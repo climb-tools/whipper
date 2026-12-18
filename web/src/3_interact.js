@@ -12,12 +12,12 @@ const IC = {
   reset: '<svg viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.600-3.700" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"/><path d="M2.500 2.500v3.300h3.300" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   down: '<svg viewBox="0 0 16 16"><path d="M8 2.500v7.500M4.700 7l3.300 3.300L11.300 7M3 13.500h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   edit: '<svg viewBox="0 0 16 16"><path d="M2.500 13.500l.700-3.200 7.300-7.300 2.500 2.500-7.300 7.300z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
-  warn: '<svg viewBox="0 0 24 24"><path d="M12 3.200L22 20H2z" fill="#fbb315" stroke="#171a4a" stroke-width="1.800" stroke-linejoin="round"/><path d="M12 9.500v5" stroke="#171a4a" stroke-width="2.200" stroke-linecap="round"/><circle cx="12" cy="17.300" r="1.200" fill="#171a4a"/></svg>',
+  warn: `<svg viewBox="0 0 24 24"><path d="M12 3.200L22 20H2z" fill="${WARN}" stroke="${INK}" stroke-width="1.800" stroke-linejoin="round"/><path d="M12 9.500v5" stroke="${INK}" stroke-width="2.200" stroke-linecap="round"/><circle cx="12" cy="17.300" r="1.200" fill="${INK}"/></svg>`,
   vside: '<svg viewBox="0 0 16 16"><path d="M4 14L8.500 2" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round"/><circle cx="11" cy="6" r="1.700" fill="currentColor"/><circle cx="9.800" cy="10.500" r="1.700" fill="currentColor"/></svg>',
   vfront: '<svg viewBox="0 0 16 16"><rect x="2.500" y="2" width="11" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="6.300" cy="10.500" r="1.500" fill="currentColor"/><circle cx="9.500" cy="6" r="1.500" fill="currentColor"/></svg>',
   sliders: '<svg viewBox="0 0 16 16"><path d="M2 4.500h12M2 11.500h12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="6" cy="4.500" r="2.300" fill="#fff" stroke="currentColor" stroke-width="2"/><circle cx="10.500" cy="11.500" r="2.300" fill="#fff" stroke="currentColor" stroke-width="2"/></svg>',
-  amber: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.500" fill="#fbb315"/><path d="M12 6.800v6.200" stroke="#171a4a" stroke-width="2.400" stroke-linecap="round"/><circle cx="12" cy="16.800" r="1.400" fill="#171a4a"/></svg>',
-  crit: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.500" fill="#dc3c3d"/><path d="M12 6.800v6.200" stroke="#fff" stroke-width="2.400" stroke-linecap="round"/><circle cx="12" cy="16.800" r="1.400" fill="#fff"/></svg>',
+  amber: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.500" fill="${WARN}"/><path d="M12 6.800v6.200" stroke="${INK}" stroke-width="2.400" stroke-linecap="round"/><circle cx="12" cy="16.800" r="1.400" fill="${INK}"/></svg>`,
+  crit: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.500" fill="${CRIT}"/><path d="M12 6.800v6.200" stroke="#fff" stroke-width="2.400" stroke-linecap="round"/><circle cx="12" cy="16.800" r="1.400" fill="#fff"/></svg>`,
 };
 
 IC.vwall = '<svg viewBox="0 0 16 16"><path d="M2.500 14V2h10l-1 2.500-3 2.500-2 3.500-1 3.500zM3.7 10.5a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0M5.7 7a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0M8.5 4.2a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0" fill="currentColor" fill-rule="evenodd" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/><path d="M1.500 14h13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'; // an overhanging wall with three bends, the bends as holes
@@ -31,11 +31,11 @@ IC.wheel = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-wi
    Always: the climber and the belayer; in Side the slack. The handles are drawn afresh with the picture. */
 let drag = null, press = null, pinch = null; // press: a pointer down that is not a drag of anything: a tap, or moving a close view
 const knob = (r, inner, hit) => `<circle class="hit" r="${hit || 26}" fill="transparent"/><g class="knob"><ellipse cy="${r * 0.28}" rx="${r}" ry="${r}" fill="${INK}" opacity=".22"/><circle class="ring" r="${r}" fill="#fff" stroke="${INK}" stroke-width="2.500"/>${inner}</g>`;
-const ARR_V = '<path d="M-4 -2.500L0 -6.500L4 -2.500M-4 2.500L0 6.500L4 2.500" fill="none" stroke="#171a4a" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>';
-const ARR_H = '<path d="M-2.500 -4L-6.500 0L-2.500 4M2.500 -4L6.500 0L2.500 4" fill="none" stroke="#171a4a" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>';
-const ARR_R = '<path d="M-6.500 3.500A7.400 7.400 0 0 1 6.500 3.500" fill="none" stroke="#171a4a" stroke-width="2.200" stroke-linecap="round"/><path d="M-8.300 -1L-6.700 3.900L-1.800 2.600M8.300 -1L6.700 3.900L1.800 2.600" fill="none" stroke="#171a4a" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>';
-const RING = '<circle r="4.600" fill="none" stroke="#171a4a" stroke-width="2.600"/>';
-const DIAMOND = '<path d="M0 -5.2L5.2 0L0 5.2L-5.2 0Z" fill="#171a4a"/>';
+const ARR_V = `<path d="M-4 -2.500L0 -6.500L4 -2.500M-4 2.500L0 6.500L4 2.500" fill="none" stroke="${INK}" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>`;
+const ARR_H = `<path d="M-2.500 -4L-6.500 0L-2.500 4M2.500 -4L6.500 0L2.500 4" fill="none" stroke="${INK}" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>`;
+const ARR_R = `<path d="M-6.500 3.500A7.400 7.400 0 0 1 6.500 3.500" fill="none" stroke="${INK}" stroke-width="2.200" stroke-linecap="round"/><path d="M-8.300 -1L-6.700 3.900L-1.800 2.600M8.300 -1L6.700 3.900L1.800 2.600" fill="none" stroke="${INK}" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>`;
+const RING = `<circle r="4.600" fill="none" stroke="${INK}" stroke-width="2.600"/>`;
+const DIAMOND = `<path d="M0 -5.2L5.2 0L0 5.2L-5.2 0Z" fill="${INK}"/>`;
 const tr = (p) => `transform="translate(${n1(p[0])} ${n1(p[1])})"`;
 let HPTS = []; // the handle centres drawn, so that the climber's grip makes room for them
 function hd(kind, i, p, inner, r, label, extra, hit) {
@@ -51,7 +51,7 @@ function faceHit(prof, from, to) { // the wall's edge, as a wide invisible strok
   pts.push(at(prof, to).p);
   return `<path class="facehit" id="facehit" tabindex="-1" d="M${pts.map(pt).join('L')}" fill="none" stroke="transparent" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>`;
 }
-const PLUS = '<g id="plusmark" opacity="0" pointer-events="none"><circle r="12" fill="#ffd23f" stroke="#171a4a" stroke-width="2.500"/><path d="M-5 0h10M0 -5v10" stroke="#171a4a" stroke-width="2.500" stroke-linecap="round"/></g>';
+const PLUS = `<g id="plusmark" opacity="0" pointer-events="none"><circle r="12" fill="${SUN}" stroke="${INK}" stroke-width="2.500"/><path d="M-5 0h10M0 -5v10" stroke="${INK}" stroke-width="2.500" stroke-linecap="round"/></g>`;
 const DETACHED = (p) => `<g pointer-events="none" ${tr(p)}><circle r="15" fill="#fff" stroke="${CRIT}" stroke-width="3" stroke-dasharray="4 4"/><path d="M-5 -5l10 10M5 -5l-10 10" stroke="${CRIT}" stroke-width="2.600" stroke-linecap="round"/></g>`;
 const drawLabel = (D, i) => `Quickdraw ${i + 1}, ${f1(S.geo.draws[i])} m along the wall${D.front ? ', ' + sideText(sideOf(i)) + '. Arrows move it' : '. Up and down slide it'}, Delete removes it.`;
 /* the quickdraws' grips, each as large as its neighbours and the climber's grip (climb) leave room for */
@@ -75,7 +75,7 @@ function placeHandles(D, info, boxes) {
       pts.forEach((p, j) => {
         const i = j + 1, top = i === c.length - 1, fading = drag && drag.kind === 'kink' && drag.i === i && !top && inLine(c, i, drag.fresh ? 12 / cam.k : 0);
         h += hd('kink', i, p, DIAMOND, Math.min(top ? 12 : 11, Math.max(6, nn[j] / 2 - 2)), top ? 'Top of the wall: up and down set the height, left and right its lean' : `Kink ${i}: arrows move it, Delete removes it`,
-          fading ? '<circle r="19" fill="none" stroke="#171a4a" stroke-width="2" stroke-dasharray="3 4"/>' : '', hitR(nn[j]));
+          fading ? `<circle r="19" fill="none" stroke="${INK}" stroke-width="2" stroke-dasharray="3 4"/>` : '', hitR(nn[j]));
       });
     } else {
       h += drawHandles(D, climb);

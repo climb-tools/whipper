@@ -15,6 +15,7 @@ const H_MIN = 10, H_MAX = 100, GAP = 0.6, MIN_GAP = 0.2, ROOF_DEG = 60, MIN_SEC 
 const SIDE_MAX = 9.7, WALL_HALF = 10; // in Front the wall is 20 m wide; quickdraws and the belayer keep 0.3 m in from its edges
 const W = {};
 /* the climber: at least ABOVE_MIN above the last bolt and TOP_ROOM below the top; quickdraws stay DRAW_ROOM below the top */
+const LOW_BOLT = 1.0; // the lowest a bolt goes, m along the wall
 const ABOVE_MIN = 0.4, TOP_ROOM = 0.35, DRAW_ROOM = 0.75;
 const aboveMax = (prof, boltY) => Math.max(ABOVE_MIN, Math.floor((prof.top[1] - TOP_ROOM - boltY) * 10) / 10);
 
@@ -236,7 +237,7 @@ const inNoGo = (ng, s) => ng.find((l) => s > l[0] + 1e-9 && s < l[1] - 1e-9);
 /* The quickdraws at (or as near as they can get to) the wanted distances: 1 m up at least, MIN_GAP apart, 0.75 m below the
    top (room for the climber), never on a ledge. Keeps their number and order; null if they do not all fit. */
 function fitDraws(want, prof) {
-  const lo = 1.0, hi = maxTop(prof), ng = noGo(prof), n = want.length;
+  const lo = LOW_BOLT, hi = maxTop(prof), ng = noGo(prof), n = want.length;
   const ds = want.map((s) => { s = clamp(s, lo, hi); const l = inNoGo(ng, s); return l ? (s - l[0] < l[1] - s && l[0] >= lo ? l[0] : l[1]) : s; });
   for (let pass = 0; pass < 3; pass++) {
     for (let i = 0; i < n; i++) { let s = Math.max(ds[i], i ? ds[i - 1] + MIN_GAP : lo); const l = inNoGo(ng, s); if (l) s = l[1]; ds[i] = s; }
@@ -250,7 +251,7 @@ function fitDraws(want, prof) {
 }
 /* where a quickdraw could go: stretches gap clear of the others, off ledges, from 1 m up to 0.75 m below the top */
 function freeStretches(prof, ds, gap) {
-  const g = gap || GAP, bars = [1.0 - g].concat(ds, [maxTop(prof) + g]), ng = noGo(prof), out = [];
+  const g = gap || GAP, bars = [LOW_BOLT - g].concat(ds, [maxTop(prof) + g]), ng = noGo(prof), out = [];
   for (let i = 0; i < bars.length - 1; i++) {
     let segs = [[bars[i] + g, bars[i + 1] - g]];
     ng.forEach((l) => { segs = segs.flatMap(([u, v]) => (l[1] <= u || l[0] >= v ? [[u, v]] : [[u, l[0]], [l[1], v]])); });
@@ -409,7 +410,7 @@ function setHeightTo(nh) {
   if (Math.abs(nh - h) < 1e-9) return false;
   const cc = stretch(c, nh / h); if (validate(cc)) return false;
   const np = makeProf(cc), ds = W.draws, n = ds.length, gapTop = Math.max(0, maxTop(was) - ds[n - 1]);
-  const top = Math.max(1.0 + MIN_GAP * (n - 1), maxTop(np) - gapTop), first = n > 1 ? clamp(ds[0], 1, top - MIN_GAP * (n - 1)) : top;
+  const top = Math.max(LOW_BOLT + MIN_GAP * (n - 1), maxTop(np) - gapTop), first = n > 1 ? clamp(ds[0], LOW_BOLT, top - MIN_GAP * (n - 1)) : top;
   const fit = fitDraws(Array.from({ length: n }, (_, i) => (n > 1 ? first + (top - first) * i / (n - 1) : top)), np);
   if (!fit) return false;
   W.ctrl = cc; W.draws = fit; return true;

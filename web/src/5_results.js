@@ -47,20 +47,20 @@ const groupFields = () => FIELDS.filter((f) => { const u = S.sets.filter((s) => 
 function groupsNow() {
   const fields = groupFields(), by = S.group === 'set' || S.group === 'catch' || fields.some((f) => f.k === S.group) ? S.group : (S.group = 'set');
   const names = S.sets.map((_, i) => setName(i)), of = (test) => ALL.filter(test);
-  const G = { by, choices: [['set', 'Set'], ['catch', 'Catch']].concat(fields.map((f) => [f.k, f.label])) };
+  const gr = { by, choices: [['set', 'Set'], ['catch', 'Catch']].concat(fields.map((f) => [f.k, f.label])) };
   if (by === 'set') {
-    G.groups = S.sets.map((_, i) => ({ key: 'set' + i, title: names[i], chip: LETTER[i], show: i, falls: of((r) => r.si === i) }));
-    G.label = (r) => ({ text: r.name, short: r.short });
+    gr.groups = S.sets.map((_, i) => ({ key: 'set' + i, title: names[i], chip: LETTER[i], show: i, falls: of((r) => r.si === i) }));
+    gr.label = (r) => ({ text: r.name, short: r.short });
   } else if (by === 'catch') {
-    G.groups = CATCHES.filter((c) => ALL.some((r) => r.kind === c.v)).map((c) => ({ key: c.v, title: c.name, color: COL[c.v], show: null, falls: of((r) => r.kind === c.v) }));
-    G.label = (r) => ({ chip: LETTER[r.si], text: names[r.si] });
+    gr.groups = CATCHES.filter((c) => ALL.some((r) => r.kind === c.v)).map((c) => ({ key: c.v, title: c.name, color: COL[c.v], show: null, falls: of((r) => r.kind === c.v) }));
+    gr.label = (r) => ({ chip: LETTER[r.si], text: names[r.si] });
   } else {
     const f = fieldOf(by), vals = [];
     S.sets.forEach((s) => { if (!vals.includes(s[f.k])) vals.push(s[f.k]); });
-    G.groups = vals.map((v, i) => { const t = f.name(v); return { key: by + i, title: t.charAt(0).toUpperCase() + t.slice(1), show: null, falls: of((r) => r.set[f.k] === v) }; });
-    G.label = (r) => ({ chip: LETTER[r.si], text: r.short });
+    gr.groups = vals.map((v, i) => { const t = f.name(v); return { key: by + i, title: t.charAt(0).toUpperCase() + t.slice(1), show: null, falls: of((r) => r.set[f.k] === v) }; });
+    gr.label = (r) => ({ chip: LETTER[r.si], text: r.short });
   }
-  return G;
+  return gr;
 }
 /* a fall's label: its set's letter where the heading does not say the set, then its words; tight: the short ones, for a table's row */
 const labHTML = (L, tight) => `${L.chip ? `<b class="sl">${L.chip}</b>` : ''}<span>${esc(tight && L.short || L.text)}</span>`;
@@ -122,13 +122,13 @@ function sparkHTML(r, fmax) {
   SPARK.set(r.sc, { k: fmax, h });
   return h;
 }
-function cardsHTML(G, f) {
+function cardsHTML(gr, f) {
   const all = ALL.filter((r) => r.sc), b = ALL[0] && ALL[0].sc ? ALL[0] : null, diffs = !!b && ALL.length > 1; // the differences are from set A's first catch
   const top = Math.max(1, ...all.map(seriesStart)), Hc = 92, y = (m) => Hc - 3 - m * (Hc - 9) / (top + 0.3);
   const fmax = Math.max(0.5, ...all.map((r) => r.sc.summary.peak_climber_kN)) * 1.15, wallRow = all.some(swings);
   const row = (label, tip, val, unit, d, cls) => `<div${cls ? ` class="${cls}"` : ''} title="${tip}"><dt>${label}</dt><dd><b>${val}${unit ? `<small>${unit}</small>` : ''}</b><em>${d}</em></dd></div>`;
   const card = (r) => {
-    const fh = `<div class="fh" title="${esc(r.title)}"><i></i>${labHTML(G.label(r))}`;
+    const fh = `<div class="fh" title="${esc(r.title)}"><i></i>${labHTML(gr.label(r))}`;
     if (!r.sc) return `<div class="fc wait" style="--c:${r.color}">${fh}</div><p>${r.error ? 'Not simulated' : 'Simulating'}</p></div>`;
     const s = r.sc.summary, cmp = b && r !== b;
     let rows = NUMS.map((k) => { const label = cardLabel(k), tip = tipOf(k); return k === 'lowest_height_m' && s.ground_hit ? row(label, tip, longShort('hits the ground', 'hits it'), '', '', 'bad') : s.climber_stops && caught(k) ? row(label, tip, '–', '', '', 'na') : row(label, tip, f1(s[k]), NUM[k].u, cmp && !(b.sc.summary.climber_stops && caught(k)) ? shownDelta(s[k], b.sc.summary[k], 1) : ''); }).join('');
@@ -139,9 +139,9 @@ function cardsHTML(G, f) {
       <div class="fb"><svg viewBox="0 0 24 ${Hc}" width="24" height="${Hc}" aria-hidden="true">${fallBar(r, 7, y, 10)}<path d="M1 ${Hc - 2}H23" stroke="${INK}" stroke-width="2" stroke-linecap="round"/></svg><dl>${rows}</dl></div>${s.climber_stops ? `<p class="fnote">${stopsText(s)}</p>` : sparkHTML(r, fmax)}
     </div>`;
   };
-  const n = clamp(Math.max(...G.groups.map((g) => g.falls.length)), 2, 4); // cards across: as many as the fullest group has, four at most
+  const n = clamp(Math.max(...gr.groups.map((g) => g.falls.length)), 2, 4); // cards across: as many as the fullest group has, four at most
   let h = `<div class="frs n${n}${diffs ? '' : ' nod'}" style="--n:${n}">`;
-  G.groups.forEach((g) => { h += `<div class="fr" role="group" aria-label="${esc(g.title)}">${headHTML(g, 'fl')}<div class="fcs">${g.falls.map(card).join('')}</div></div>`; });
+  gr.groups.forEach((g) => { h += `<div class="fr" role="group" aria-label="${esc(g.title)}">${headHTML(g, 'fl')}<div class="fcs">${g.falls.map(card).join('')}</div></div>`; });
   return h + `</div><p class="cap">The light bar is the free fall, the solid bar the fall on the rope. The curve is the force on the climber in the first 2 s.${diffs ? ` Small numbers are the difference from set A, ${esc(b.name.toLowerCase())}.` : ''}</p>`;
 }
 /* ---------- bars: one block per number ----------
@@ -156,28 +156,28 @@ function lineHTML(m, what, r, lab, f, mx, mark) {
   return `<button class="ln${r === f ? ' on' : ''}" data-act="focus" data-v="${r.id}" aria-pressed="${r === f}" aria-label="${esc(r.title)}: ${what.toLowerCase()} ${no || fm(m, v) + ' ' + m.u}" style="--c:${r.color}">${lb}<span class="bw">` +
     (no ? `<em${s.ground_hit ? ' class="bad"' : ''}>${no}</em>` : `<i style="--p:${(v / mx).toFixed(3)}"></i><b${m === WALLM && wallCls(v) ? ` class="${wallCls(v)}"` : ''}>${fm(m, v)}</b>`) + '</span></button>';
 }
-function barsHTML(G, f) {
-  const heads = G.groups.length > 1, wall = measList().includes(WALLM), done = ALL.filter((r) => r.sc), labs = new Map(ALL.map((r) => [r, labHTML(G.label(r))]));
-  let h = `<div class="mbs${G.by === 'catch' ? ' long' : ''}">`;
+function barsHTML(gr, f) {
+  const heads = gr.groups.length > 1, wall = measList().includes(WALLM), done = ALL.filter((r) => r.sc), labs = new Map(ALL.map((r) => [r, labHTML(gr.label(r))]));
+  let h = `<div class="mbs${gr.by === 'catch' ? ' long' : ''}">`;
   BLOCKS.forEach(([m, what], bi) => {
     if (m === WALLM && !wall) return;
     const mx = Math.max(1e-6, ...done.map((r) => mv(m, r) || 0));
     h += `<section class="mb"><h3>${what}<span>${m.u}</span></h3>`;
-    G.groups.forEach((g) => { h += `<div class="mg">${heads ? headHTML(g, 'gh') : ''}${g.falls.map((r) => lineHTML(m, what, r, labs.get(r), f, mx, !bi)).join('')}</div>`; });
+    gr.groups.forEach((g) => { h += `<div class="mg">${heads ? headHTML(g, 'gh') : ''}${g.falls.map((r) => lineHTML(m, what, r, labs.get(r), f, mx, !bi)).join('')}</div>`; });
     h += '</section>';
   });
   return h + `</div><p class="cap">Press a row to select that fall.</p>`;
 }
 /* ---------- table: one card per group, in it one row per fall ----------
    The same numbers stand in the same columns in every card, and the pull on the climber is a bar on a scale all cards share. */
-function tableHTML(G, f) {
+function tableHTML(gr, f) {
   const cols = measList(), mx = Math.max(1e-6, ...ALL.filter((r) => r.sc).map((r) => r.sc.summary.peak_climber_kN));
   const head = `<div class="trh"><span></span>${cols.map((m) => `<span title="${esc(m.t)}">${nb(m.s)}<small>${m.us != null ? m.us : m.u}</small></span>`).join('')}<span></span></div>`;
-  let h = `<div class="tcs${G.by === 'catch' ? ' long' : ''}" style="--g:${cols.map((m) => `minmax(0,${m === WALLM ? 1.3 : 1}fr)`).join(' ')}">`;
-  G.groups.forEach((g) => {
+  let h = `<div class="tcs${gr.by === 'catch' ? ' long' : ''}" style="--g:${cols.map((m) => `minmax(0,${m === WALLM ? 1.3 : 1}fr)`).join(' ')}">`;
+  gr.groups.forEach((g) => {
     h += `<div class="tc">${headHTML(g, 'tch')}${head}`;
     g.falls.forEach((r) => {
-      const L = G.label(r), cur = G.by !== 'set' && r.si === S.cur ? ' cur' : '', lab = `<span class="tl" title="${esc(r.title)}">${L.chip ? '' : '<i></i>'}${labHTML(L, true)}</span>`;
+      const L = gr.label(r), cur = gr.by !== 'set' && r.si === S.cur ? ' cur' : '', lab = `<span class="tl" title="${esc(r.title)}">${L.chip ? '' : '<i></i>'}${labHTML(L, true)}</span>`;
       if (!r.sc) { h += `<div class="tr wait${cur}" style="--c:${r.color}">${lab}<span class="w">${r.error ? 'Not simulated' : 'Simulating'}</span></div>`; return; }
       const s = r.sc.summary;
       h += `<button class="tr${cur}${r === f ? ' on' : ''}" data-act="focus" data-v="${r.id}" aria-pressed="${r === f}" aria-label="${esc(r.title + ': ' + cols.map((m) => m.s.toLowerCase() + ' ' + fmu(m, r)).join(', '))}" style="--c:${r.color}">${lab}` +
@@ -292,7 +292,7 @@ const dataList = () => ALL.filter((r) => r.sc);
 const csvText = (rows) => rows.map((r) => r.map((v) => { const t = v == null ? '' : typeof v === 'number' ? (Number.isFinite(v) ? String(+v.toFixed(4)) : '') : String(v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; }).join(',')).join('\r\n') + '\r\n';
 function fallsCSV(list) {
   const nd = Math.max(...list.map((r) => r.sc.summary.peak_draw_loads_kN.length));
-  const C = [['fall', (r) => r.full], ['set', (r) => LETTER[r.si]], ['rope', (r) => r.sc.setup.rope], ['belay_device', (r) => r.sc.setup.device], ['catch', (r) => r.sc.setup.catch], ['based_on_guesses', (r) => (r.prov ? 'yes' : 'no')],
+  const C = [['fall', (r) => r.full], ['set', (r) => LETTER[r.si]], ['rope', (r) => r.sc.setup.rope], ['belay_device', (r) => r.sc.setup.device], ['catch', (r) => r.sc.setup.catch], ['based_on_guesses', (r) => (r.guess ? 'yes' : 'no')],
     ['climber_kg', (r) => r.sc.setup.climber_kg], ['belayer_kg', (r) => r.sc.setup.belayer_kg], ['slack_m', (r) => r.sc.setup.slack_m], ['above_last_bolt_m', (r) => r.sc.setup.above_last_bolt_m], ['last_quickdraw_m', (r) => r.sc.setup.draw_lengths_m[r.sc.setup.draw_lengths_m.length - 1]],
     ['belayer_from_first_bolt_out_m', (r) => r.sc.setup.belayer_out_m], ['belayer_from_first_bolt_sideways_m', (r) => r.sc.setup.belayer_sideways_m],
     ['bodies', (r) => r.sc.setup.bodies], ['carabiner_friction', (r) => r.sc.setup.carabiner_friction], ['grip_on_the_ground', (r) => r.sc.setup.grip], ['soft_catch_jump_m', (r) => r.sc.setup.jump_m], ['soft_catch_jump_after_tight_s', (r) => r.sc.setup.jump_delay_s],
@@ -403,9 +403,9 @@ function renderResults() {
   if (!wait) bad.forEach((names, why) => { h += `<div class="als"><div class="al">${IC.warn}<span><b>${esc(names.length > 2 ? names.slice(0, 2).join(', ') + ' and ' + (names.length - 2) + ' more' : names.join(' and '))}</b> could not be simulated: ${esc(why)}</span></div></div>`; });
   if (!ALL.some((r) => r.sc || r.pending)) h += `<div class="pan" style="margin-top:12px"><b style="font:700 18px var(--display)">No fall was simulated</b><p style="margin:6px 0 0">Change the settings or the wall and simulate again.</p><div class="acts" style="margin-top:12px"><button class="btn ghost" data-act="tab" data-v="setup">${IC.edit}Edit the wall</button></div></div>`;
   else {
-    const G = groupsNow(), look = LOOKS.some((l) => l[0] === S.look) ? S.look : (S.look = 'cards');
-    h += `<div class="ctl">${segHTML('by', 'Group by', G.choices, G.by)}${segHTML('look', 'View', LOOKS, look)}</div>` +
-      (look === 'bars' ? barsHTML(G, f) : look === 'table' ? tableHTML(G, f) : cardsHTML(G, f));
+    const gr = groupsNow(), look = LOOKS.some((l) => l[0] === S.look) ? S.look : (S.look = 'cards');
+    h += `<div class="ctl">${segHTML('by', 'Group by', gr.choices, gr.by)}${segHTML('look', 'View', LOOKS, look)}</div>` +
+      (look === 'bars' ? barsHTML(gr, f) : look === 'table' ? tableHTML(gr, f) : cardsHTML(gr, f));
     if (list.length) h += `<button class="fold" data-act="depth" data-v="${open ? 'simple' : 'detailed'}" aria-expanded="${open}"${wait ? ' disabled' : ''}>${open ? 'Hide charts and downloads' : 'Charts and downloads'}<svg viewBox="0 0 12 12"><path d="${open ? 'M2 8l4-4 4 4' : 'M2 4l4 4 4-4'}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` +
       (open ? (many ? `<p class="cap fcap">Charts and tables show set <b>${LETTER[S.cur]}</b>. The downloads hold all ${dataList().length} falls.</p>` : '') + detailedHTML(list, f, list[0]) : '');
   }

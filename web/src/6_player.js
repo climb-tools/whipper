@@ -87,7 +87,7 @@ function boot() {
   // outline after the foot, in metres, the last the top); then wall=40 stretches it to that height, angle=15 turns it
   const sh = opt('shape', '\\w+'); if (sh && SHAPES[sh]) loadShape(sh);
   const kk = opt('kinks', '[-\\d.,;]+');
-  if (kk) { const c = [[0, 0]].concat(kk.split(';').filter(Boolean).map((p) => p.split(',').map(Number))); if (c.every((p) => p.length === 2 && p.every(isFinite)) && !validate(c)) { W.ctrl = c; W.sel = -1; setDraws(fitDraws(W.draws, wprof()) || fitDraws([1.0], wprof())); } }
+  if (kk) { const c = [[0, 0]].concat(kk.split(';').filter(Boolean).map((p) => p.split(',').map(Number))); if (c.every((p) => p.length === 2 && p.every(isFinite)) && !validate(c)) { W.ctrl = c; W.sel = -1; setDraws(fitDraws(W.draws, wprof()) || fitDraws([LOW_BOLT], wprof())); } }
   if (num('wall') != null) setHeightTo(clamp(num('wall'), H_MIN, H_MAX));
   if (num('angle') != null) turnTo(wallEdit(), W.ctrl.map((p) => p.slice()), Math.round(num('angle')));
   const dr = opt('draws', '[\\d.,]+'); if (dr) { const f = fitDraws(dr.split(',').map(Number).slice(0, MAX_DRAWS), wprof()); if (f) setDraws(f); }
