@@ -437,7 +437,7 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   const rowsOf = () => js(`[...document.querySelectorAll('#results .fr')].map((r) => r.querySelectorAll('.fc').length).join(' ')`);
   check(await rowsOf() === '3 2' && await js(`document.querySelectorAll('#results .fl[data-act="show"]').length`) === 2, `the results are a row of cards per set: three falls for A, two for B (${await rowsOf()})`);
   // the catches of the set on the wall, read by stepping round them with the arrow in the picture (it ends where it began; a click by script, since the results may have the picture scrolled under the bar)
-  const onWall = async () => { const names = []; for (let i = 0; i < 6; i++) { const n = await js(`document.querySelector('#stagetop .cstep span')?.textContent || ''`); if (!n || names.includes(n)) break; names.push(n); await js(`document.querySelector('#stagetop .cstep [data-act="stepf"][data-d="1"]').click()`); await frames(); } const order = ['Static catch', 'Soft catch', 'Hard catch', 'Rescue catch']; return names.sort((a, b) => order.indexOf(a) - order.indexOf(b)).join(', '); }; // the round starts at the catch that is shown, which a set keeps from the one before
+  const onWall = async () => { const names = []; for (let i = 0; i < 6; i++) { const n = await js(`document.querySelector('#stagetop .cstep span')?.textContent || ''`); if (!n || names.includes(n)) break; names.push(n); await js(`document.querySelector('#stagetop .cstep [data-act="stepf"][data-d="1"]').click()`); await frames(); } const order = ['Static catch', 'Soft catch', 'Hard catch', 'Rescue catch', 'Anchored catch']; return names.sort((a, b) => order.indexOf(a) - order.indexOf(b)).join(', '); }; // the round starts at the catch that is shown, which a set keeps from the one before
   const cardNames = () => js(`[...document.querySelector('#results .fl[aria-pressed="true"]').parentElement.querySelectorAll('.fc .fh')].map((h) => h.title.split(': ').pop()).join(', ')`);
   const shown = () => js(`document.querySelector('#results .fl[aria-pressed="true"]').dataset.v`);
   check(await shown() === '1' && await onWall() === 'Soft catch, Rescue catch' && await cardNames() === 'Soft catch, Rescue catch', 'the set that was open is on the wall, with its own catches');
@@ -618,6 +618,20 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   await go(URL_ + '?' + name + 'o#tab=results&shape=roof&catches=braced,soft,hard,rescue&s=0&bar=1');
   const roof = await js(`[window.whipper.all().filter((f) => f.sc && !f.error).length, window.whipper.derived().rocks.length, document.querySelectorAll('#lLive .rub').length]`);
   check(roof[0] === 4 && roof[1] >= 1 && roof[2] === roof[1], `on a roof every catch is simulated, and the rope is drawn on the rock where it lies on it (${roof.join(', ')})`);
+  // the anchored catch: the static belayer tied to a ground anchor, held within the sling; its card, its line in the file, its picture
+  await go(URL_ + '?' + name + 'a#tab=results&catches=braced,anchored&bar=1'); await hookFiles();
+  const anc = await js(`(() => { const a = window.whipper.all(), b = a.find((f) => f.kind === 'braced').sc.summary, t = a.find((f) => f.kind === 'anchored').sc.summary; return [t.belayer_travel_m, b.belayer_travel_m, t.peak_belayer_kN - b.peak_belayer_kN, t.peak_top_draw_kN - b.peak_top_draw_kN, document.querySelector('#results .fc[data-v$="_anchored"]')?.textContent || '']; })()`);
+  check(anc[0] <= 0.3 + 1e-6 && anc[1] > 0.5 && anc[2] > 0 && anc[3] > 0 && /Anchored catch/.test(anc[4]), `the anchored catch can be chosen and simulated: its card is there, the belayer moves ${anc[0].toFixed(2)} m (free ${anc[1].toFixed(2)} m), the belayer and the last quickdraw take more`);
+  await mid('#results .fc[data-v$="_anchored"]'); await press('#results .fc[data-v$="_anchored"]'); await frames();
+  await press('.fold'); await frames();
+  const af = await file('.card.data [data-act="csv"][data-v="falls"]'), col = af.head.indexOf('anchored_catch_sling_m');
+  check(af.even && af.lines === 3 && af.first[1].endsWith('Anchored catch') && col > 0 && await js(`!!document.querySelector('#lLive .anchor')`), `the file has a line for it with its sling, and the picture shows the belayer tied to the ground (${af.first.join(' | ')})`);
+  await shot(`${name}-anchored`);
+  await group('catch');
+  check(await js(`!!document.getElementById('sv_sling') && document.getElementById('sv_sling').value === '0.3'`), 'the anchored catch brings its anchor sling, 0.3 m');
+  await slide('sling', 1); await esc(); await press('#barRun button'); await toEnd(); await ended();
+  const a1 = await js(`window.whipper.all().find((f) => f.kind === 'anchored').sc.summary.belayer_travel_m`);
+  check(await js(`window.whipper.state().sets[0].sling === 1`) && a1 > 0.3 && a1 <= 1 + 1e-6, `a longer sling lets the belayer move farther (${a1.toFixed(2)} m)`);
   // a ledge under the climber counts as ground
   await go(URL_ + '?' + name + 'l#tab=results&kinks=0,8;-2,8;-2,25&draws=3.3,5.3,7.3&above=4&bar=1');
   await press('#results .fc.on .wi'); await frames();

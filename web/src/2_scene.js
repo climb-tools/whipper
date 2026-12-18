@@ -638,6 +638,16 @@ function actorSVG(D, run, s, o) {
   return { h, st, cr, br };
 }
 
+/* The anchored catch: the sling from the belayer's harness to a ring on the ground where they stood, drawn as a strap,
+   white with an ink edge. It hangs loose until they have moved as far as it lets them, then runs straight. */
+function anchorSVG(D, st, br, sling) {
+  const k = cam.k, taut = Math.hypot(st.along, st.up) >= sling - 0.01, r = Math.max(3.5, k * 0.08), w = Math.max(2.5, k * 0.05), ol = Math.max(1.5, k * 0.025);
+  const a = [X(D.belay[0]), Y(0) - 2 * r], hb = P2(br.hip), sag = taut ? 0 : Math.max(5, k * 0.15);
+  const d = `M${n1(a[0])} ${n1(a[1])}Q${n1((a[0] + hb[0]) / 2 + sag)} ${n1((a[1] + hb[1]) / 2)} ${n1(hb[0])} ${n1(hb[1])}`;
+  return `<g class="anchor${taut ? ' taut' : ''}" fill="none" stroke-linecap="round"><path d="${d}" stroke="${INK}" stroke-width="${n1(w + 2 * ol)}"/><path d="${d}" stroke="#fff" stroke-width="${n1(w)}"/>` +
+    `<circle cx="${n1(a[0])}" cy="${n1(a[1] + r)}" r="${n1(r)}" stroke="${INK}" stroke-width="${n1(ol * 1.6)}"/></g>`;
+}
+
 /* ---------- build mode: live dimensions drawn on the wall ---------- */
 function dimV(x, y1, y2, col) { // vertical measure with end ticks, world coords
   return `<path d="M${n1(X(x) - 5)} ${n1(Y(y1))}h10M${n1(X(x))} ${n1(Y(y1))}V${n1(Y(y2))}M${n1(X(x) - 5)} ${n1(Y(y2))}h10" stroke="${col}" stroke-width="2" stroke-linecap="round" fill="none"/>`;
@@ -744,6 +754,7 @@ function watchLive() {
   }
   rd.filter((r) => r !== main).forEach((r) => { h += actorSVG(derive(S.geo, r.set), r, S.s, { color: r.color, ghost: true }).h; });
   const D = derive(S.geo, main.set), a = actorSVG(D, main, S.s, { color: main.color }), st = a.st, sm = main.sc.summary;
+  if (main.kind === 'anchored') ov += anchorSVG(D, st, a.br, main.set.sling); // over the belayer's legs, which would hide it
   // start marker, and how far the climber has dropped so far
   const fallen = D.yh - (S.s <= 0 ? D.yh : st.phase === 'caught' ? Math.min(...main.sc.series.climber_height_m.slice(0, Math.max(1, Math.round(st.t / DT) + 1))) : st.H[1]);
   const xb = D.start[0] + 0.95;

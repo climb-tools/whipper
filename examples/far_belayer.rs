@@ -206,6 +206,8 @@ impl Case {
             800.0,
             STANDOFF,
             0.5,
+            0.4,
+            0.0,
             self.belay_x,
             BELAY_Y,
             0.0,
