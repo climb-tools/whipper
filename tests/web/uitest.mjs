@@ -255,18 +255,30 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   check(seen[0] < seen[1] / 2 && (mobile ? seen[2] > 0 : seen[2] === 0), mobile ? `on a phone the page has moved down to the results (their top at ${seen[0]} of ${seen[1]} px)` : `side by side the results are in view and the page has not moved (their top at ${seen[0]} px)`);
   check(await js(`!document.getElementById('results').hidden && document.querySelectorAll('#results .fc').length >= 1 && /\\d\\.\\d/.test(document.querySelector('#results .fb dd b').textContent) && !document.querySelector('#results .fold').disabled`), 'then the results have their numbers, one card per fall');
   // the film says it with numbers and their marks, no words: at its end the fall and the lift on the rule, and the forces their peaks
+  const filmWords = `[...document.querySelectorAll('#lStatic text, #lLive text')].map((t) => t.textContent).filter((t) => !/^[\\d.]+( m| kN| km\\/h|°)?$/.test(t)).join(' | ') || 'no words'`;
   const film = await js(`(() => { const S = window.whipper.state(), f = window.whipper.all().find((r) => r.id === S.focus) || window.whipper.all()[0], s = f.sc.summary, v = (m) => parseFloat(document.querySelector('#lLive .gp[data-m="' + m + '"]')?.textContent);
-    const near = (a, b) => Math.abs(a - b) < 0.051, words = [...document.querySelectorAll('#lStatic text, #lLive text')].map((t) => t.textContent).filter((t) => !/^[\\d.]+( m| kN| km\\/h|°)?$/.test(t));
-    return [near(v('climber'), s.peak_climber_kN), near(v('belayer'), s.peak_belayer_kN), near(v('draw'), s.peak_top_draw_kN), near(v('fall'), s.total_fall_m), s.belayer_lift_m <= 0.08 || near(v('lift'), s.belayer_lift_m), !!document.querySelector('#lLive .gp[data-m="angle"]'), words.join(' | ') || 'no words'].join(); })()`);
+    const near = (a, b) => Math.abs(a - b) < 0.051;
+    return [near(v('climber'), s.peak_climber_kN), near(v('belayer'), s.peak_belayer_kN), near(v('draw'), s.peak_top_draw_kN), near(v('fall'), s.total_fall_m), s.belayer_lift_m <= 0.08 || near(v('lift'), s.belayer_lift_m), !!document.querySelector('#lLive .gp[data-m="angle"]'), ${filmWords}].join(); })()`);
   check(film === 'true,true,true,true,true,true,no words', `the film at its end: the fall and the lift on the rule, the peak forces at the climber, the belayer and the last quickdraw, the wall's angle, all numbers with marks (${film})`);
   // the i is in the film too, at the same place, and opens the key to the film's marks; Escape closes it and stays in the film
   const sy = await js(`scrollY`); await js(`window.scrollTo(0, 0)`); await settled(); // the picture clear of the sticky bar (a phone has moved down to the results)
   check(await infoAt() === '0,true,false,false', `in the film the i stands under Scroll to zoom too, its key closed (${await infoAt()})`);
   await press('#stagetop .tinfo'); await frames();
-  const filmRows = await js(`[...document.querySelectorAll('#infop > div > span')].map((d) => d.textContent).join(' | ') + ' / ' + document.querySelectorAll('#infop > div > svg .gp').length`);
-  check(/^Fallen: from the start to the lowest point so far \| Belayer lifted off the ground: .* \| Force on the climber, the belayer or the last quickdraw; at the end, the peak \| .* \| or leaning back \(slab\) \/ 10$/.test(filmRows), `a tap on it opens the key to the film's marks, each as a pill with a number (${filmRows})`);
+  // the key has the marks this fall can draw in this view, each as a pill with a number, and focus stays on the i
+  const filmKeyRows = `(() => { const rows = [...document.querySelectorAll('#infop > div')]; return rows.map((d) => d.querySelector('span').textContent).join(' | ') + ' / ' + (rows.every((d) => d.querySelector('svg .gp')) ? 'each with its pill' : 'not each with a pill'); })()`;
+  const filmRows = await js(filmKeyRows), lifted = await js(`(window.whipper.all().find((r) => r.id === window.whipper.state().focus) || window.whipper.all()[0]).sc.summary.belayer_lift_m > 0.08`);
+  check(new RegExp(`^Fallen: from the start to the lowest point so far \\| ${lifted ? 'Belayer lifted off the ground: the highest so far \\| ' : ''}Force on the climber, the belayer or the last quickdraw; at the end, the peak \\| (.* \\| )?Wall angle: leaning (out \\(overhang\\)|back \\(slab\\)) \\/ each with its pill$`).test(filmRows) && await js(`document.activeElement === document.querySelector('#stagetop .tinfo')`),
+    `a tap on it opens the key to the film's marks, each as a pill with a number, and the i keeps the focus (${filmRows})`);
   await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`); await frames();
   check(await infoAt() === '0,true,false,false' && await js(`window.whipper.state().tab`) === 'results', 'Escape closes it, and the film stays');
+  // in Front too the film has no words, no angle of the whole wall, and its key no rows for it
+  await press('[data-act="view"][data-v="front"]'); await turned('front'); await frames();
+  const frontWords = await js(filmWords), frontAngle = await js(`!!document.querySelector('#lLive .gp[data-m="angle"]')`);
+  await press('#stagetop .tinfo'); await frames();
+  const frontRows = await js(filmKeyRows);
+  await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`); await frames();
+  check(frontWords === 'no words' && !frontAngle && /^Fallen: .* \/ each with its pill$/.test(frontRows) && !/Wall angle/.test(frontRows), `in Front the film has numbers alone too, and its key no wall angle (${frontWords}; ${frontRows})`);
+  await press('[data-act="view"][data-v="side"]'); await turned('side'); await frames();
   await js(`window.scrollTo(0, ${sy})`); await settled();
   check(await js(`document.getElementById('bar').classList.contains('folded')`), 'running folds the settings away');
   await press('#setbtn'); await frames();
@@ -321,7 +333,8 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   const draws = await js(`document.querySelectorAll('#lLive circle[fill="#dfe5ff"]').length`);
   const onRock = await js(`document.querySelectorAll('#lLive .rub').length`);
   check(draws > 0 && pieces.length === draws + onRock + 1, `the caught rope is drawn in one piece more than it has quickdraws and places on the rock (${pieces.length} for ${draws} and ${onRock})`);
-  check(!(await js(`[...document.querySelectorAll('#lLive text')].filter((t) => !t.closest('.gp')).some((t) => t.textContent === 'Rope tension' || /^\\d+\\.\\d kN$/.test(t.textContent))`)), 'with no scale for its colours and no tension written on its pieces (the forces are the labels at the bodies)');
+  const kN = await js(`(() => { const t = [...document.querySelectorAll('#lLive text')]; return t.some((x) => x.textContent === 'Rope tension') ? 'a scale' : t.filter((x) => /kN$/.test(x.textContent)).map((x) => x.closest('.gp')?.dataset.m || 'on the rope').sort().join(' '); })()`);
+  check(kN === 'belayer climber draw', `with no scale for its colours and no tension written on its pieces: three forces, at the climber, the belayer and the last quickdraw (${kN})`);
   await shot(`${name}-5-results-open`);
   await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`); await frames();
   // speed: 1× unless the switch says otherwise; it changes only how fast the film plays

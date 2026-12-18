@@ -181,7 +181,7 @@ const zoomSwitch = () => `<button class="pill zoomb ztog" data-act="zoomtog" ari
 /* what reacts in the side view: the wall's outline, or the quickdraws (the switch keeps its place in Front, off) */
 const toolSwitch = (gone) => `<div class="viewsw toolsw"${gone ? ' style="visibility:hidden" aria-hidden="true" inert' : ''} role="group" aria-label="What you shape in the picture"><button data-act="tool" data-v="wall" aria-pressed="${S.tool === 'wall' && S.view === 'side'}"${S.view === 'front' ? ' disabled' : ''}>${IC.vwall}<span>Wall</span></button><button data-act="tool" data-v="qd" aria-pressed="${S.tool === 'qd' || S.view === 'front'}"${S.view === 'front' ? ' disabled' : ''}>${IC.biner}<span>Draws</span></button></div>`;
 /* the i under Scroll to zoom, while the wall is built and in the film: a tap opens a short key to the marks in the picture,
-   a tap on it or on ✕ closes it; it closes too when the other view comes (infoMode: the view it was opened in) */
+   a tap on it or on ✕ closes it; it closes too when the film comes or the wall comes back (infoMode: build or watch) */
 let infoOn = false, infoMode = '';
 const keyRow = (mark, text) => `<div>${mark}<span>${text}</span></div>`;
 const keyBox = (rows, cls) => `<div class="infop${cls ? ' ' + cls : ''}" id="infop" data-act="info" role="note" aria-label="What the marks in the picture mean"><button class="x" data-act="info" aria-label="Close">${IC.x}</button>${rows}</div>`;
@@ -192,14 +192,9 @@ const infoKey = (front, rest) => keyBox(
     : keyRow(swatch(INK), 'Free fall, straight down') + keyRow(swatch(RULE.tight[0]), 'Where the rope comes tight: harness height above the ground')) +
   keyRow(glyphIcon('turn'), 'How much the rope turns at a quickdraw') + (front ? '' : keyRow(glyphIcon('slack'), 'Slack')) +
   keyRow(glyphIcon('dist'), front ? 'Belayer from the first bolt: sideways' : 'Belayer from the first bolt: out from the wall'));
-/* the film's key: each mark as it looks in the picture, with a number for an example */
-const FILM_KEY = [['fall', '8.7', LOOK.fall, 'Fallen: from the start to the lowest point so far'], ['lift', '1.7', LOOK.lift, 'Belayer lifted off the ground: the highest so far'],
-  ['force', '2.6 kN', {}, 'Force on the climber, the belayer or the last quickdraw; at the end, the peak'],
-  ['hitDraw', '10 km/h', lvl('amber'), 'Belayer hits the first quickdraw at this speed; amber: a warning'], ['hitDraw', '17 km/h', lvl('red'), 'Red: a strong warning'],
-  ['hitWall', '12 km/h', lvl('amber'), 'Climber or belayer hits the wall at this speed'], ['hitGround', '21 km/h', lvl('red'), 'Climber hits the ground at this speed'],
-  ['slide', '1.2 m', LOOK.slide, 'Climber slides this far down the rock'], ['over', '40°', LOOK.angle, 'Wall angle: leaning out (overhang)'], ['slab', '20°', LOOK.angle, 'or leaning back (slab)']];
+/* the film's key: each mark the shown fall can draw in the view shown (filmMarks), as it looks in the picture, with a number */
 const keyChip = (g, t, look) => `<svg viewBox="0 0 92 26" width="92" height="26" aria-hidden="true"><rect width="92" height="26" rx="8" fill="#e6ecff"/>${gpill(5, 13, t, { anchor: 'start', g, ...look })}</svg>`;
-const filmKey = () => keyBox(FILM_KEY.map(([g, t, look, text]) => keyRow(keyChip(g, t, look), text)).join(''), 'film');
+const filmKey = () => keyBox(filmMarks().map(([g, t, look, text]) => keyRow(keyChip(g, t, look), text)).join(''), 'film');
 /* A press anywhere outside the open key only closes it: the press and the click after it reach nothing else (no drag, no switch) */
 let eatClick = 0;
 document.addEventListener('pointerdown', (e) => {
@@ -238,7 +233,7 @@ function renderOver() {
 
 /* ---------- scene render ---------- */
 function renderScene() {
-  cam.rb = resetBottom(); cam.ctl = ctlBoxes(); // read before the layers are written, so that reading them does not lay the page out again
+  readCorner();
   const D = derive(S.geo);
   if (!cam.frozen) layout(D); else if (cam.grow) growLayout(D);
   const boxes = D.front ? renderStaticFront(D) : renderStatic(D); // the rule's numbers, for the handles to keep clear of
@@ -343,7 +338,7 @@ const ACTS = {
   qlen: (b, d) => { const i = +b.dataset.i, id = W.ids[i], all = curSet().draw_m, v = clamp(round((lenOf(i) == null ? all : lenOf(i)) + d * 0.05, 0.01), LEN_MIN, LEN_MAX); if (Math.abs(v - all) < 1e-9) delete W.ls[id]; else W.ls[id] = v; geoChanged(false); },
   qsame: () => { W.ls = {}; geoChanged(false); },
   tool: (b) => { S.tool = b.dataset.v; W.sel = -1; refreshAll(); },
-  info: () => { infoOn = !infoOn; infoMode = stageEl.dataset.mode; renderStageTop(); const b = $('#stagetop .tinfo'); if (b && !infoOn) b.focus({ preventScroll: true }); },
+  info: () => { infoOn = !infoOn; infoMode = stageEl.dataset.mode; renderStageTop(); const b = $('#stagetop .tinfo'); if (b) b.focus({ preventScroll: true }); }, // the button is written again: the focus stays on it
   zoomtog: () => { S.zoomOn = !S.zoomOn; if (!S.zoomOn) cam.view = null; refreshAll(); },
   lean: (b, d) => { W.sel = -1; leanBy(d); geoChanged(false); },
   ang: (b, d) => { if (W.sel >= 0) setSecAngle(W.sel, d); geoChanged(false); },
