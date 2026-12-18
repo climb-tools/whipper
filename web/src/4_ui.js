@@ -59,11 +59,11 @@ function focusChip(i) { const c = $(`#fbar .sset[data-v="${i}"]`); if (c) c.focu
 
 /* ---------- set-up panel ---------- */
 function measHTML(D) {
-  const hit = D.tightY <= HARNESS_M;
+  const hit = D.restY == null && D.tightY <= HARNESS_M;
   return `<div class="m"><div class="v">${f1(D.ropeOut)}<small>m</small></div><div class="l">Rope paid out</div><div class="f">belayer to climber, with slack</div></div>
   <div class="m"><div class="v">${f1(D.freeFall)}<small>m</small></div><div class="l">Free fall</div><div class="f">twice the ${fl((D.freeFall - D.slack) / 2)} m above the last carabiner, plus ${f1(D.slack)} m slack</div></div>
   <div class="m"><div class="v">${f2(D.ff)}</div><div class="l">Fall factor</div><div class="f">free fall ÷ rope paid out</div></div>
-  <div class="m${hit ? ' bad' : ''}"><div class="v">${f1(Math.max(0, D.tightY - HARNESS_M))}<small>m</small></div><div class="l">${hit ? 'Hits the ground' : 'Left to the ground'}</div><div class="f">${hit ? 'the climber lands before the rope comes tight' : 'when the rope comes tight'}</div></div>`;
+  ${D.restY != null ? `<div class="m"><div class="v">${f1(D.restY - HARNESS_M)}<small>m</small></div><div class="l">Left to the ground</div><div class="f">the climber stops on the rock; the rope does not come tight</div></div>` : `<div class="m${hit ? ' bad' : ''}"><div class="v">${f1(Math.max(0, D.tightY - HARNESS_M))}<small>m</small></div><div class="l">${hit ? 'Hits the ground' : 'Left to the ground'}</div><div class="f">${hit ? 'the climber lands before the rope comes tight' : 'when the rope comes tight'}</div></div>`}`;
 }
 const sideText = (z) => (Math.abs(z) < 0.05 ? 'in line' : f1(Math.abs(z)) + ' m ' + (z > 0 ? 'right' : 'left'));
 function qdHTML(D) {

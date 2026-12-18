@@ -225,11 +225,10 @@ impl Face {
         best
     }
 
-    /// Where a level line at height `y` leaves the rock farthest out, and
-    /// whether the rock there leans back (a slab).
-    pub fn face_at(&self, y: f64) -> Option<(f64, bool)> {
+    /// Where a level line at height `y` leaves the rock farthest out.
+    pub fn face_at(&self, y: f64) -> Option<f64> {
         let last = self.sections.len() - 1;
-        let mut found: Option<(f64, bool)> = None;
+        let mut found: Option<f64> = None;
         for (i, s) in self.sections.iter().enumerate() {
             if s.along[1] == 0.0 {
                 continue;
@@ -239,8 +238,8 @@ impl Face {
                 continue;
             }
             let x = s.start[0] + t * s.along[0];
-            if found.is_none_or(|(best, _)| x > best) {
-                found = Some((x, s.out[1] > 0.0));
+            if found.is_none_or(|best| x > best) {
+                found = Some(x);
             }
         }
         found
@@ -248,13 +247,10 @@ impl Face {
 
     /// Where a climber at height `y` hangs `standoff` clear of the rock:
     /// that far out, level, from where the line at their height leaves the
-    /// rock, and farther if other rock is closer (a roof just above them).
-    /// `None` on a slab.
+    /// rock, and farther if other rock is closer (a roof just above them,
+    /// or a slab flatter than 45°, where the clearance is measured plumb).
     pub fn start_out(&self, y: f64, standoff: f64) -> Option<f64> {
-        let (face, slab) = self.face_at(y)?;
-        if slab {
-            return None;
-        }
+        let face = self.face_at(y)?;
         let clear = |x: f64| {
             self.nearest([x, y])
                 .is_none_or(|n| n.gap >= n.clearance(standoff) - 1e-9)
@@ -285,15 +281,22 @@ impl Face {
     /// The highest rock that counts as ground under `x`, if a harness at
     /// height `y` is within `reach` above it (or just through it).
     pub fn ledge_under(&self, x: f64, y: f64, reach: f64) -> Option<f64> {
-        let mut found: Option<f64> = None;
+        self.ledge_and_out_under(x, y, reach)
+            .map(|(surface, _)| surface)
+    }
+
+    /// [`Face::ledge_under`], with the direction out of that rock (up).
+    pub fn ledge_and_out_under(&self, x: f64, y: f64, reach: f64) -> Option<(f64, [f64; 2])> {
+        let mut found: Option<(f64, [f64; 2])> = None;
         for &(left, right, height, rise) in &self.ledges {
             if x < left || x > right {
                 continue;
             }
             let surface = height + rise * (x - left);
             let above = y - surface;
-            if (-THROUGH..=reach).contains(&above) && found.is_none_or(|f| surface > f) {
-                found = Some(surface);
+            if (-THROUGH..=reach).contains(&above) && found.is_none_or(|(f, _)| surface > f) {
+                let norm = rise.hypot(1.0);
+                found = Some((surface, [-rise / norm, 1.0 / norm]));
             }
         }
         found
@@ -561,8 +564,8 @@ mod tests {
         // Far out: nothing.
         assert!(f.nearest([6.0, 2.0]).is_none());
         // The level line at 10 m leaves the rock at the upper wall.
-        assert_eq!(f.face_at(10.0), Some((3.0, false)));
-        assert_eq!(f.face_at(2.0), Some((0.0, false)));
+        assert_eq!(f.face_at(10.0), Some(3.0));
+        assert_eq!(f.face_at(2.0), Some(0.0));
     }
 
     #[test]
