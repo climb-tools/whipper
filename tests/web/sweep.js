@@ -73,7 +73,7 @@ loadPage({ model: true }).then((page) => {
   show('swing, 10 deg, rescue catch', { ...base, ...wall(10, std, null, 1.5), standoff: 0.34, pushOff: 0.5, catch: 3 });
   show('swing asked for on a slab: left out', { ...base, ...wall(-10, std, null, 1.5), standoff: 0.34, pushOff: 0.5 });
   show('swing, zigzag route', { ...base, ...wall(10, std, std.map((_, i) => (i % 2 ? 1 : -1)), 1.5), standoff: 0.34, pushOff: 0.5 });
-  return loadPage().then(ropeOnRock);
+  return loadPage({ names: ['impactLevel'] }).then(ropeOnRock);
 });
 /* Rope on rock through the page's own code: where it finds contacts and what they hold (ROCK_CONTACT in 1_core.js). The
    walls are those of tests/web/friction-study.js, which prints the whole comparison. One line per check, ok or FAIL. */
@@ -118,6 +118,7 @@ function ropeOnRock(pg) {
   ok(!less, 'no contact holds less than before'); ok(!uns, 'no unsettled steps in the study\'s walls but the tall one');
   cornerSweep(pg, ok);
   wholeRope(pg, ok);
+  impactScale(pg, ok);
   console.log(fails.length ? fails.length + ' rope-on-rock check(s) FAILED' : 'all rope-on-rock checks passed');
   if (fails.length) process.exitCode = 1;
 }
@@ -190,4 +191,17 @@ function wholeRope(pg, ok) {
     `a lip below the last quickdraw holds the rope down to the climber (${lc.map((c) => c.after + ': ' + c.turn.toFixed(0) + '°').join(', ')})`);
   const plain = fall(pg.SHAPES.example(), [3.3, 5.3, 7.3, 9.3]);
   ok(!plain.route2 && !plain.raw.passes, 'no rock in the way: one simulation');
+}
+/* One warning scale for every impact, by the speed as shown in whole km/h: none below 10 km/h, amber from 10, red from 15.
+   A climber who touches down on the ground below 10 km/h gets no warning, and no wall impact speed. */
+function impactScale(pg, ok) {
+  const { W, loadShape, setDraws, newSet, modelRun, impactLevel: lv } = pg;
+  ok(lv(9) === '' && lv(9.49) === '', 'an impact at 9 km/h gets no warning');
+  ok(lv(10) === 'amber' && lv(9.5) === 'amber' && lv(14.49) === 'amber', 'an impact at 10 km/h is amber, and so is 9.5, shown as 10');
+  ok(lv(15) === 'red' && lv(14.5) === 'red', 'an impact at 15 km/h is red, and so is 14.5, shown as 15');
+  loadShape('example'); setDraws([3.6]); Object.assign(W, { above: 0.5, belayX: 1.5, belayZ: 0 });
+  const s = modelRun(newSet(), 'braced').summary, g = s.ground_hit, v = g ? g.speed_m_s * 3.6 : NaN;
+  ok(g && Math.round(v) < 10 && !g.level && !s.alerts.some((a) => a.level === 'red' || /ground/.test(a.text)) && s.climber_wall_km_h === null,
+    `the climber touches down on the ground at ${v.toFixed(1)} km/h: no warning, no red, no wall impact speed`);
+  loadShape('example');
 }

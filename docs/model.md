@@ -410,9 +410,10 @@ every catch it names, say how the climber comes off (slips, lets go at 0.5 m/s,
 jumps off at 1.5 m/s), and compare the falls grouped by set, by catch or by any
 setting the sets differ in, drawn as cards, bars or a table, with the pull on the
 climber also given in body weights and charts for the set that is shown; every fall says how fast the
-climber meets the wall on the swing, and warns from 3.5 m/s (like a jump down from
-0.6 m). Every number can be downloaded as CSV: one file with a line per fall, one
-with every 10 ms of every fall, and behind each chart its own table with a column
+climber meets the wall on the swing. Every impact, climber or belayer, into the wall,
+the first quickdraw, a ledge or the ground, is amber from 10 km/h (like a jump down
+from 0.4 m) and red from 15 km/h (0.9 m). Every number can be downloaded as CSV:
+one file with a line per fall, one with every 10 ms of every fall, and behind each chart its own table with a column
 per fall. A route with more than ten points is run with a 0.25 ms step, and one
 above 20 m for longer than 2.5 s (4 s at 100 m), where the peak comes a second
 after the rope goes tight. Where the loaded rope would cut

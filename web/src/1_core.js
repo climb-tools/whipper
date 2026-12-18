@@ -60,12 +60,10 @@ const PUSHES = [
   { v: 0, name: 'Slips', note: 'Straight down' },
   { v: 0.5, name: 'Lets go', note: 'Falls clear, 2 km/h' },
   { v: 1.5, name: 'Jumps off', note: 'Pushes clear, 5 km/h' }];
-/* When a fall gets a warning, and of which of the two kinds. Amber: hard, to be looked at. Red: someone can get hurt, or the
-   fall ended on the ground. Speeds in m/s; a judgement, not a measurement. The climber meets the wall feet first and
-   expecting it: amber from 3.5 m/s (12.6 km/h, like jumping down 0.6 m), red from 20 km/h (1.6 m). The belayer has the
-   rope in their hands and does not expect it: amber from 2.5 m/s (9 km/h), red from 15 km/h (0.9 m). */
-const WALL_HARD = 3.5, WALL_RED = 20 / 3.6, BEL_WARN = 2.5, BEL_RED = 15 / 3.6;
-const wallLevel = (v) => (v >= WALL_RED ? 'red' : v >= WALL_HARD ? 'amber' : '');
+/* The warning for every impact, climber or belayer, into the wall, the first quickdraw, a ledge or the ground: amber from
+   10 km/h (like jumping down 0.4 m), red from 15 km/h (0.9 m). A judgement. It goes by the speed as shown, in whole km/h. */
+const AMBER_KMH = 10, RED_KMH = 15;
+const impactLevel = (kmhv) => { const k = Math.round(kmhv); return k >= RED_KMH ? 'red' : k >= AMBER_KMH ? 'amber' : ''; };
 const WALL_STANDOFF = 0.25; // how close to the rock the model lets the belayer's harness come, at its height
 const DT = MODEL_DT * SAMPLE_EVERY;
 /* One colour per catch, the same in every set. */
@@ -206,12 +204,12 @@ function leadResult(set, kind, D, above, r) {
   // starts against the rock and slides down it: that is no impact (the model counts one only where they come onto it)
   if (r.wallHit && r.wallHit.speed >= 0.3) {
     const v = r.wallHit.speed, like = v * v / (2 * G);
-    swung = { level: wallLevel(v), speed_m_s: v, t_s: r.wallHit.t, like_m: like,
+    swung = { level: impactLevel(v * 3.6), speed_m_s: v, t_s: r.wallHit.t, like_m: like,
       text: 'the climber ' + (r.wallHit.t < 0 ? 'meets the rock at ' + kmh(v) + ' km/h, before the rope comes tight' : 'swings into the wall at ' + kmh(v) + ' km/h, ' + f1(r.wallHit.t) + ' s after the rope comes tight') + '. That is like jumping down ' + f2(like) + ' m and landing feet first on the rock' };
   }
   if (r.groundHit) { // the ground, or a ledge of the wall, which counts as ground
     const before = r.groundHit.t < 0, v = r.groundHit.speed, ledge = r.groundLedge;
-    ground = { level: 'red', before, t_s: r.groundHit.t, speed_m_s: v, like_m: v * v / (2 * G), ledge_m: ledge,
+    ground = { level: impactLevel(v * 3.6), before, t_s: r.groundHit.t, speed_m_s: v, like_m: v * v / (2 * G), ledge_m: ledge,
       text: 'the climber ' + (ledge != null ? 'lands on a ledge ' + f1(ledge) + ' m up' : 'hits the ground') + ' at ' + kmh(v) + ' km/h, ' + (before ? 'before the rope comes tight' : f1(r.groundHit.t) + ' s after the rope comes tight') +
         '. That is ' + (before ? 'a ' : 'as hard as a ') + f1(v * v / (2 * G)) + ' m fall with no rope. The numbers stop at the ' + (ledge != null ? 'ledge' : 'ground') };
   }
@@ -223,23 +221,23 @@ function leadResult(set, kind, D, above, r) {
       const c = [fx[j], fy[j], fz[j]], B = [D.belay3[0] + D.hd3[0] * al, D.belay3[1] + r.belayerUp[j], D.belay3[2] + D.hd3[2] * al];
       return Math.hypot(c[0] - b0[0], c[1] - b0[1], c[2] - b0[2]) >= L0 - 1e-3 && Math.hypot(c[0] - B[0], c[1] - B[1], c[2] - B[2]) < 0.32;
     });
-    hitDraw = { level: r.belayerHitSpeed >= BEL_RED ? 'red' : 'amber', speed_m_s: r.belayerHitSpeed, t_s: Math.max(0, i) * r.dt,
+    hitDraw = { level: impactLevel(r.belayerHitSpeed * 3.6), speed_m_s: r.belayerHitSpeed, t_s: Math.max(0, i) * r.dt,
       text: 'the belayer is pulled into the first quickdraw at ' + kmh(r.belayerHitSpeed) + ' km/h. After that they cannot give any more, so the catch gets harder. A belayer who hits the wall may also let go' };
   }
-  if (r.belayerHitWall >= BEL_WARN) { // runs into the rock faster than a brisk walk
+  if (impactLevel(r.belayerHitWall * 3.6)) { // hits the rock hard enough for a warning
     // when they reach the rock: the model keeps them a little clear of it, by more on a slab than WALL_STANDOFF level, so the
     // first moment they are as close to it as they come, after they were away from it (one who stands behind the first bolt,
     // under an overhang, may start close to it, and swings out from it and back)
     const gaps = r.belayerAlong.map((al, j) => D.belay3[0] + D.hdx * al - faceAt(D.prof, D.belay3[1] + r.belayerUp[j])), close = Math.max(Math.min(...gaps), WALL_STANDOFF) + 0.02;
     const away = Math.max(0, gaps.findIndex((g) => g >= close)), i = gaps.findIndex((g, j) => j >= away && g < close);
-    hitWall = { level: r.belayerHitWall >= BEL_RED ? 'red' : 'amber', speed_m_s: r.belayerHitWall, t_s: Math.max(0, i) * r.dt,
+    hitWall = { level: impactLevel(r.belayerHitWall * 3.6), speed_m_s: r.belayerHitWall, t_s: Math.max(0, i) * r.dt,
       text: (D.hdx > 0 ? 'the belayer swings into the wall' : 'the belayer is pulled ' + f1(r.belayerAlong[Math.max(0, i)]) + ' m to the wall') + ' and hits it at ' + kmh(r.belayerHitWall) + ' km/h. A belayer who hits the wall may let go' };
   }
   // every warning of the fall with its kind, the red ones first; the fall itself is of the worst kind among them
   const onSlab = r.swings && !swung && !ground && (r.slid >= 0.05 || r.rests); // slides down the rock and never hits it
   // friction holds the climber on the rock before the rope comes tight: nothing is caught, so there are no forces to show
   const stops = r.rests ? { after_m: r.slid, height_m: r.lowest } : null;
-  const alerts = [ground, swung && swung.level && !ground ? swung : null, hitDraw, hitWall].filter(Boolean).map((w) => ({ level: w.level, text: w.text }));
+  const alerts = [ground, ground ? null : swung, hitDraw, hitWall].filter((w) => w && w.level).map((w) => ({ level: w.level, text: w.text }));
   if (r.unsettled > r.steps / 1000) alerts.push({ level: 'amber', text: 'the rope went slack again during the fall. The model is rough there, so these numbers are approximate' });
   alerts.sort((a, b) => (a.level === 'red' ? 0 : 1) - (b.level === 'red' ? 0 : 1));
   const warnings = alerts.map((w) => w.text), warning_level = alerts.length ? alerts[0].level : '';
@@ -260,7 +258,7 @@ function leadResult(set, kind, D, above, r) {
       climber_start_height_m: D.yh, lowest_height_m: r.lowest, total_fall_m: Math.max(0, r.totalFall), rest_height_m: r.height[r.height.length - 1],
       belayer_travel_m: r.belayerTravel, belayer_lift_m: r.belayerLift, belayer_dragged_m: r.belayerDragged, belayer_travel_min_m: Math.min(...r.belayerAlong), belayer_drop_m: -Math.min(0, ...r.belayerUp),
       ledge_m: kind === 'rescue' ? set.ledge : 0,
-      climber_swings: r.swings, climber_wall_hit: ground ? null : swung, climber_wall_km_h: swung && !ground ? swung.speed_m_s * 3.6 : onSlab ? null : 0, push_off_m_s: set.push,
+      climber_swings: r.swings, climber_wall_hit: ground ? null : swung, climber_wall_km_h: swung && !ground ? swung.speed_m_s * 3.6 : onSlab || ground ? null : 0, push_off_m_s: set.push,
       climber_slid_m: ground ? 0 : r.slid, climber_on_slab: onSlab, climber_stops: stops,
       device_slip_m: r.deviceSlip, rope_out_m: r.ropeOut, ground_hit: ground, belayer_hit: hitDraw, belayer_hit_wall: hitWall, alerts, warning_level, warnings,
     },
