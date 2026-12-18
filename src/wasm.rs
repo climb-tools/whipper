@@ -561,6 +561,6 @@ mod tests {
     fn a_refused_setup_comes_back_as_a_message() {
         let mut input = example_input();
         input[1] = 170.0; // more than twice the belayer
-        assert!(lead(&input).unwrap_err().contains("as heavy"));
+        assert!(lead(&input).unwrap_err().contains("twice as heavy"));
     }
 }

@@ -318,6 +318,8 @@ pub const MAX_OVERHANG: f64 = 1.4;
 /// Beyond it the belayer is flung into the first quickdraw and much of the
 /// rope goes slack, a state this model was not built or tested for.
 pub const MAX_MASS_RATIO: f64 = 2.0;
+// The refusal says "twice", and the page's tests look for that word.
+const _: () = assert!(MAX_MASS_RATIO == 2.0);
 
 /// What the belayer does as the rope comes taut.
 ///
@@ -1197,9 +1199,7 @@ impl Route {
             .belayer_mass
             .is_some_and(|m| fall.climber_mass >= MAX_MASS_RATIO * m)
         {
-            return Err(SetupError(format!(
-                "the climber is {MAX_MASS_RATIO} or more times as heavy as the belayer"
-            )));
+            return err("the climber is twice as heavy as the belayer or more");
         }
         if fall.belayer_mass.is_some() && fall.draws.is_empty() {
             return err("a belayer who can move needs at least one quickdraw above them");
