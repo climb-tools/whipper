@@ -583,7 +583,7 @@ table.t.as td:last-child{width:28%;color:var(--ink2)}
   .spd .seg.sm button{padding:0 7px}
   .card{padding:16px 14px 14px}
   /* on a phone Reset is in the top left corner and the rest of the top row is on the right: Wall | Draws, Side | Front and
-     Scroll to zoom. Once simulated, the set and the falls come in the row under it, so nothing in the top row moves */
+     Scroll to zoom. Once simulated, the set and the catch take the left of the top row instead, one under the other */
   .stagetop{top:8px;left:8px;right:8px;flex-direction:column;align-items:stretch}
   .tools.build{margin-left:0;display:grid;grid-template-columns:auto auto auto;justify-content:end;gap:6px;padding-left:44px;width:100%}
   .tools.build .toolsw{grid-row:1;grid-column:1}
@@ -595,9 +595,10 @@ table.t.as td:last-child{width:28%;color:var(--ink2)}
   .tools.build .viewsw button[aria-pressed="true"]{width:76px}
   .tools.build .viewsw button[aria-pressed="false"] span{display:none}
   .tools.build .viewsw button svg{width:13px;height:13px}
-  .stagetop .sstep{top:48px;left:48px;right:48px} /* clear of the i on the right */
-  .stagetop .sstep.second{top:92px}
-  .stagetop .sstep.cstep{right:auto} /* as wide as its names, not as the picture */
+  .stagetop .sstep{top:0;left:0} /* in the top row, left of Side | Front (their width: renderStageTop) */
+  .stagetop .sstep.second{top:44px}
+  .stagetop .sstep.cstep span{flex:1}
+  .stagetop .sstep button{width:28px} .stagetop .sstep .cdot{margin:0 6px 0 2px} .stagetop .sstep .sl{margin:0 6px 0 0} /* the names fit on a narrow phone */
   .stagetop .tinfo{top:46px}
   .infop,.infop.film{top:92px;left:0;width:auto}
   .lrow,.ldials .lrow{grid-template-columns:minmax(0,1fr);gap:6px}

@@ -210,8 +210,9 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   }
   await shot(`${name}-3b-rock`);
   const resetAt = () => js(`(() => { const t = document.getElementById('stage').getBoundingClientRect(), r = document.querySelector('#stagetop [data-act="reset"]').getBoundingClientRect(), others = [...document.querySelectorAll('#stagetop button')].filter((b) => b.dataset.act !== 'reset' && b.offsetParent); return [Math.round(r.left - t.left), Math.round(r.top - t.top), others.every((b) => b.getBoundingClientRect().left > r.right), Math.abs((r.left - t.left) - (r.top - t.top)) <= 2].join(','); })()`);
-  const resetSide = await resetAt();
+  const resetSide = await resetAt(), kSide = await js(`window.whipper.cam().k`);
   await press('[data-act="view"][data-v="front"]'); await turned('front');
+  check(await js(`window.whipper.cam().k`) === kSide, `the wall is as high in Front as in Side (${kSide.toFixed(1)} px a metre)`);
   check(resetSide === await resetAt() && /,true,true$/.test(resetSide), `Reset is the leftmost control at the top, in the corner (left inset equals top inset), at the same place in Side and Front (${resetSide})`);
   // in Front the slack is not set: no grip and no number for it; the belayer's number is how far from the middle
   const frontMarks = await marks();
@@ -488,6 +489,11 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   check(await shown() === '1' && await onWall() === 'Soft catch, Rescue catch' && await cardNames() === 'Soft catch, Rescue catch', 'the set that was open is on the wall, with its own catches');
   await mid('#results .fl[data-v="0"]'); await press('#results .fl[data-v="0"]'); await frames();
   check(await shown() === '0' && await onWall() === 'Static catch, Soft catch, Hard catch' && await cardNames() === 'Static catch, Soft catch, Hard catch' && /Cobra/.test(await js(`document.querySelector('#stagetop .sstep').textContent`)), 'pressing set A in the results changes the wall');
+  if (mobile) { // on a phone the set and the catch are in the top row, left of Side | Front, the catch under the set, as wide as it
+    const st = await js(`(() => { const s = [...document.querySelectorAll('#stagetop .sstep')].map((e) => e.getBoundingClientRect()), v = document.querySelector('#stagetop .tools.build .viewsw:not(.toolsw)').getBoundingClientRect();
+      return [s.length, Math.round(s[0].top - v.top), Math.round(s[1].top - s[0].bottom), Math.round(s[0].width - s[1].width), Math.round(s[0].left - s[1].left), s[0].right <= v.left].join(); })()`);
+    check(/^2,-?[0-4],[2-9],0,0,true$/.test(st), `on a phone the set and the catch are in the top row on the left, one under the other, as wide as each other (${st})`);
+  }
   await mid('#results .fc[data-v$="_rescue"]'); await press('#results .fc[data-v$="_rescue"]'); await frames();
   check(await shown() === '1' && await js(`document.querySelector('#results .fc.on').dataset.v.endsWith('_rescue')`), 'pressing a card selects that fall and shows its set');
   // grouping and the three views: the same falls, sorted and drawn differently
