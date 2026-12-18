@@ -657,7 +657,7 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
     // a belayer pulled into a long first quickdraw pushes its carabiner up the rope until the sling is taut, and stops 0.3 m short of it
     await go(URL_ + '?' + name + 's5#len=1.2&belayx=0.9&climber=95&belayer=50&above=3&catches=braced&tab=results&bar=1');
     const sling = await js(`(() => { const D = window.whipper.derived(), f = window.whipper.all()[0], raw = f.sc.raw, b0 = D.route.draws[0]; let best = 9, cb = 0;
-      raw.belayerAlong.forEach((al, j) => { const c = [raw.firstAt[0][j], raw.firstAt[1][j], raw.firstAt[2][j]], B = [D.belay3[0] + D.hd3[0] * al, D.belay3[1] + raw.belayerUp[j], D.belay3[2] + D.hd3[2] * al], d = Math.hypot(c[0] - B[0], c[1] - B[1], c[2] - B[2]); if (d < best) { best = d; cb = Math.hypot(c[0] - b0[0], c[1] - b0[1], c[2] - b0[2]); } });
+      raw.belayerAlong.forEach((al, j) => { const c = [raw.pointsAt[0][0][j], raw.pointsAt[0][1][j], raw.pointsAt[0][2][j]], B = [D.belay3[0] + D.hd3[0] * al, D.belay3[1] + raw.belayerUp[j], D.belay3[2] + D.hd3[2] * al], d = Math.hypot(c[0] - B[0], c[1] - B[1], c[2] - B[2]); if (d < best) { best = d; cb = Math.hypot(c[0] - b0[0], c[1] - b0[1], c[2] - b0[2]); } });
       return [!!f.sc.summary.belayer_hit, best, cb, D.route.drawLengths[0]]; })()`);
     check(sling[0] && Math.abs(sling[1] - 0.3) < 0.02 && Math.abs(sling[2] - sling[3]) < 0.01, `a belayer pulled into a ${sling[3]} m first quickdraw stops ${sling[1].toFixed(2)} m short of its carabiner, the sling taut (${sling[2].toFixed(2)} m)`);
     // a fall that reaches the ground before the rope comes tight is said while building

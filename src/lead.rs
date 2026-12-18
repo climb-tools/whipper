@@ -2721,9 +2721,6 @@ pub struct Sample {
     /// How far out from the foot of the wall the climber is, in m: under
     /// the last carabiner unless they swing.
     pub climber_out: f64,
-    /// Where the first carabiner is, in m, as the quickdraws are given (the
-    /// belay if there are none): a belayer pulled into it pushes it up.
-    pub first_carabiner: [f64; 3],
 }
 
 /// The climber reaching the ground.
@@ -2826,6 +2823,11 @@ pub struct Outcome {
     /// for each entry of `samples` in turn, the pieces from the belayer up
     /// to the climber. One more number per sample than there are quickdraws.
     pub span_tension_samples: Vec<f64>,
+    /// Where every point of the route is at every recorded instant, in m:
+    /// for each entry of `samples` in turn, x y z of each point from the
+    /// bottom. The quickdraws swing under load, and a belayer pulled into the
+    /// first pushes it up; rock stays put.
+    pub point_samples: Vec<f64>,
     /// Rope that slipped through the belay device, in m.
     pub device_slip: f64,
     /// Total time the rope at the climber was slack after the catch, in s.
@@ -2960,6 +2962,7 @@ pub fn simulate(
         ledge_hit: None,
         simulated_time: 0.0,
         span_tension_samples: Vec::with_capacity((steps / sample_every + 2) * (draws + 1)),
+        point_samples: Vec::with_capacity((steps / sample_every + 2) * 3 * draws),
         device_slip: 0.0,
         time_slack: 0.0,
         solver: SolverStats::default(),
@@ -2981,7 +2984,6 @@ pub fn simulate(
                   route: &Route| {
         let tensions = merged.tensions(rope);
         out.samples.push(Sample {
-            first_carabiner: route.carabiners.first().copied().unwrap_or(route.belay),
             climber_out: x,
             t,
             climber_height: height,
@@ -2997,6 +2999,7 @@ pub fn simulate(
             device_slip: rope.paid_out(),
         });
         out.span_tension_samples.extend_from_slice(tensions);
+        out.point_samples.extend(route.carabiners.iter().flatten());
     };
 
     // A plumb fall past an outline lands on the highest ledge under it.

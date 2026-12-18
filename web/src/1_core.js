@@ -215,7 +215,7 @@ function leadResult(set, kind, D, above, r) {
   }
   if (r.belayerHitSpeed != null) {
     // stopped 0.3 m short of the first carabiner, which they have pushed up the rope until its sling is taut
-    const b0 = D.route.draws[0], L0 = D.route.drawLengths[0], [fx, fy, fz] = r.firstAt;
+    const b0 = D.route.draws[0], L0 = D.route.drawLengths[0], [fx, fy, fz] = r.pointsAt[0];
     const i = r.belayerAlong.findIndex((al, j) => {
       const c = [fx[j], fy[j], fz[j]], B = [D.belay3[0] + D.hd3[0] * al, D.belay3[1] + r.belayerUp[j], D.belay3[2] + D.hd3[2] * al];
       return Math.hypot(c[0] - b0[0], c[1] - b0[1], c[2] - b0[2]) >= L0 - 1e-3 && Math.hypot(c[0] - B[0], c[1] - B[1], c[2] - B[2]) < 0.32;
@@ -581,7 +581,7 @@ function rockMean(D, set, r) {
     N++;
     const al = r.belayerAlong[i], B = [D.belay3[0] + D.hd3[0] * al, D.belay3[1] + r.belayerUp[i], D.belay3[2] + D.hd3[2] * al];
     const H = [r.climberOut[i], r.height[i], last[2]], sH = nearest(prof, H).s;
-    const ends = [B, [r.firstAt[0][i], r.firstAt[1][i], r.firstAt[2][i]]].concat(D.C3.slice(1), [H]), es = [0].concat(D.ss, [sH]);
+    const ends = [B, [r.pointsAt[0][0][i], r.pointsAt[0][1][i], r.pointsAt[0][2][i]]].concat(D.C3.slice(1), [H]), es = [0].concat(D.ss, [sH]);
     for (let d = 0; d < 3; d++) { mB[d] += B[d]; mH[d] += H[d]; }
     if (sH < es[n]) down++;
     // the rope's way, belayer to climber, and the turn at each corner on it
