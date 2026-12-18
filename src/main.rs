@@ -133,6 +133,13 @@ fn parse_number(flag: &str, value: &str) -> f64 {
     }
 }
 
+fn parse_signed(flag: &str, value: &str) -> f64 {
+    match value.parse::<f64>() {
+        Ok(x) if x.is_finite() => x,
+        _ => fail(&format!("{flag} needs a number, got '{value}'")),
+    }
+}
+
 fn parse_point(flag: &str, value: &str) -> Point {
     let numbers: Option<Vec<f64>> = value
         .split(',')
@@ -389,7 +396,9 @@ fn run_lead(args: &[String]) {
             })
             .collect();
     }
-    fall.wall_overhang = options.number("--wall").map(f64::to_radians);
+    fall.wall_overhang = options
+        .text("--wall")
+        .map(|value| parse_signed("--wall", value).to_radians());
     fall.climber_swing = options.number("--push-off").map(|push_off| lead::Swing {
         standoff: lead::CLIMBER_STANDOFF,
         push_off,
@@ -415,9 +424,7 @@ fn run_lead(args: &[String]) {
             delay: options
                 .text("--jump-delay")
                 .map_or(lead::DEFAULT_JUMP_DELAY, |delay| {
-                    delay
-                        .parse()
-                        .unwrap_or_else(|_| fail("--jump-delay needs a number of seconds"))
+                    parse_signed("--jump-delay", delay)
                 }),
         },
         Some("hard") => Catch::Hard,

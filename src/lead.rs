@@ -364,12 +364,22 @@ pub enum Catch {
     Braced,
     /// Jumps as the rope comes taut: [`LeadFall::jump_height`] and
     /// [`LeadFall::jump_delay`].
-    Soft { height: f64, delay: f64 },
+    Soft {
+        /// How high the belayer's push-off would lift them, in m.
+        height: f64,
+        /// When the push-off starts after the rope comes taut, in s.
+        delay: f64,
+    },
     /// Drops their weight against the rope as it comes taut.
     Hard,
     /// Gets away from the wall during the free fall to take in rope: see
     /// [`LeadFall::with_rescue`].
-    Rescue { reaction: f64, ledge: f64 },
+    Rescue {
+        /// How long the belayer takes to react after the climber lets go, in s.
+        reaction: f64,
+        /// Height of the drop the belayer jumps off, in m; zero to run back.
+        ledge: f64,
+    },
 }
 
 impl Catch {
@@ -551,8 +561,16 @@ impl LeadFall {
     /// than it would have: this finds that moment and sets where the belayer
     /// is by then and how fast they are going. A belayer who has jumped keeps
     /// falling until the rope or the ground below the ledge stops them.
+    /// A `reaction` or `ledge_height` that is not a number makes a fall that
+    /// [`simulate`] refuses.
     pub fn with_rescue(self, reaction: f64, ledge_height: f64) -> Self {
         let still = self.with_catch(Catch::Braced);
+        if !reaction.is_finite() || !ledge_height.is_finite() {
+            return LeadFall {
+                belayer_head_start: f64::NAN,
+                ..still
+            };
+        }
         let g = still.g;
         // Running back from the first quickdraw can be running into the
         // rock, on an overhang that leans out over the belayer.
@@ -1084,6 +1102,10 @@ impl Route {
         if !positive(fall.climber_mass) {
             return err("the climber's mass must be positive");
         }
+        let rope = &fall.rope;
+        if ![rope.ea1, rope.ea3, rope.eta].iter().all(|x| x.is_finite()) {
+            return err("the rope's figures must be numbers");
+        }
         if !positive(fall.g) {
             return err("gravity must be positive");
         }
@@ -1150,10 +1172,23 @@ impl Route {
         if !not_negative(fall.ground_friction) {
             return err("the friction between shoes and ground cannot be negative");
         }
-        if !not_negative(fall.jump_height)
-            || fall.jump_delay.is_nan()
-            || fall.jump_delay < -JUMP_PUSH_TIME
+        if ![
+            fall.jump_height,
+            fall.jump_delay,
+            fall.sit_depth,
+            fall.belayer_head_start,
+            fall.belayer_drop,
+            fall.belayer_fall_speed,
+            fall.ledge_height,
+            fall.belayer_start_speed,
+            fall.belayer_step_back,
+        ]
+        .iter()
+        .all(|x| x.is_finite())
         {
+            return err("the catch must be given in numbers");
+        }
+        if !not_negative(fall.jump_height) || fall.jump_delay < -JUMP_PUSH_TIME {
             return Err(SetupError(format!("the jump height cannot be negative, and the push-off cannot start more than {JUMP_PUSH_TIME} s before the rope comes taut")));
         }
         if !not_negative(fall.sit_depth)
@@ -1164,8 +1199,8 @@ impl Route {
         {
             return err("the sit depth, the belayer's head start and drop and the ledge height cannot be negative");
         }
-        if !fall.belayer_start_speed.is_finite() || !not_negative(fall.belayer_step_back) {
-            return err("the belayer's starting speed must be a number and the step back cannot be negative");
+        if !not_negative(fall.belayer_step_back) {
+            return err("the belayer's step back cannot be negative");
         }
         if fall.device_slip_force.is_some_and(|f| !positive(f)) {
             return err("the belay device's slip force must be positive");
@@ -1415,20 +1450,19 @@ impl Route {
     /// swing done again from the start with the stops, so that a route whose
     /// quickdraws stay clear of the rock comes out exactly as without them.
     fn settle(&mut self, from: V3) {
-        let (sweeps, tolerance) = (SETTLE_SWEEPS, SETTLE_TOLERANCE);
         if !self.swings {
             return;
         }
         let Some(face) = self.face.take() else {
-            self.swing::<false>(from, sweeps, tolerance, None);
+            self.swing::<false>(from, SETTLE_SWEEPS, SETTLE_TOLERANCE, None);
             return;
         };
         let start = self.carabiners.clone();
-        self.swing::<false>(from, sweeps, tolerance, None);
+        self.swing::<false>(from, SETTLE_SWEEPS, SETTLE_TOLERANCE, None);
         self.resting = false;
         if self.in_rock(&face) {
             self.carabiners = start;
-            self.resting = self.swing::<true>(from, sweeps, tolerance, Some(&face));
+            self.resting = self.swing::<true>(from, SETTLE_SWEEPS, SETTLE_TOLERANCE, Some(&face));
         }
         self.face = Some(face);
     }
@@ -2711,9 +2745,9 @@ pub fn simulate(
     t_end: f64,
     sample_every: usize,
 ) -> Result<Outcome, SetupError> {
-    if !(dt > 0.0 && t_end > 0.0 && sample_every > 0) {
+    if !(dt > 0.0 && t_end > 0.0 && t_end.is_finite() && sample_every > 0) {
         return Err(SetupError(
-            "time step, duration and sampling must be positive".into(),
+            "time step, duration and sampling must be positive numbers".into(),
         ));
     }
     let mut route = Route::new(fall)?;
@@ -5076,7 +5110,8 @@ mod tests {
     #[test]
     fn rock_over_the_ground_does_not_push_the_belayer_into_it() {
         // Dragged in under rock that leans out over the ground, the belayer
-        // stays on the ground and out of the rock.
+        // stays on the ground and out of the rock. 6.1 s takes in their
+        // slide along the ground to a stop.
         let fall = LeadFall {
             climber_mass: 70.0,
             belayer_mass: Some(118.0),
