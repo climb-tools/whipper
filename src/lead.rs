@@ -636,9 +636,7 @@ impl LeadFall {
     /// path through the loaded quickdraws and up to the climber, plus the
     /// slack.
     pub fn rope_out(&self) -> f64 {
-        Route::new(self).map_or(f64::NAN, |route| {
-            route.span_lengths.iter().sum::<f64>() + route.last_material
-        })
+        Route::new(self).map_or(f64::NAN, |route| route.rope_out())
     }
 
     pub fn fall_factor(&self) -> f64 {
@@ -1626,6 +1624,11 @@ impl Route {
         }
     }
 
+    /// See [`LeadFall::rope_out`].
+    fn rope_out(&self) -> f64 {
+        self.span_lengths.iter().sum::<f64>() + self.last_material
+    }
+
     /// How far out a climber who falls plumb is: under the last carabiner.
     fn plumb_x(&self) -> f64 {
         self.carabiners.last().map_or(self.belay[0], |c| c[0])
@@ -2135,7 +2138,7 @@ pub fn survey(fall: &LeadFall) -> Result<Survey, SetupError> {
     );
     Ok(Survey {
         climbing_drag: pull / HAND_TENSION,
-        rope_out: fall.rope_out(),
+        rope_out: route.rope_out(),
         climber_start_out: route.start_out,
         climber_rest_height: route
             .flight
@@ -2564,6 +2567,9 @@ pub struct GroundHit {
 #[derive(Debug, Clone)]
 pub struct Outcome {
     pub samples: Vec<Sample>,
+    /// Unstretched rope between belay device and climber as the rope comes
+    /// taut, in m: [`LeadFall::rope_out`].
+    pub rope_out: f64,
     /// Free fall before the rope came taut, in m, and the speed reached.
     pub free_fall: f64,
     pub impact_speed: f64,
@@ -2750,6 +2756,7 @@ pub fn simulate(
     let steps = (t_end / dt).round() as usize;
     let mut out = Outcome {
         samples: Vec::with_capacity(steps / sample_every + 2),
+        rope_out: route.rope_out(),
         free_fall,
         impact_speed,
         peak_climber_force: 0.0,

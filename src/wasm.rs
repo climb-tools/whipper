@@ -344,7 +344,7 @@ fn lead_with(input: &[f64], settings: &Settings) -> Result<(Vec<f64>, Vec<f64>),
         outcome.device_slip,
         outcome.time_slack,
         outcome.solver.unsettled_steps as f64,
-        fall.rope_out(),
+        outcome.rope_out,
         // Ground fall: 1 if it happened, then when and how fast.
         f64::from(u8::from(outcome.ground_hit.is_some())),
         outcome.ground_hit.map_or(0.0, |hit| hit.t),

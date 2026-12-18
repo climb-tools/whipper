@@ -450,12 +450,12 @@ fn run_lead(args: &[String]) {
         },
         fall.draws.len(),
         if fall.draws.len() == 1 { "" } else { "s" },
-        fall.rope_out()
+        o.rope_out
     );
     println!(
         "  free fall     {:.2} m (fall factor {:.2}), reaching {:.1} m/s",
         o.free_fall,
-        fall.fall_factor(),
+        o.free_fall / o.rope_out,
         o.impact_speed
     );
     println!(
