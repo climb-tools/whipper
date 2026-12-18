@@ -92,15 +92,18 @@ Besides the forces, the model reports what the fall runs into:
   0.3 m short of it without a bounce, and the speed of the impact is recorded. With the
   rope running straight up, a 1 m quickdraw stops them 0.7 m above its bolt. While the
   sling is slack the carabiner rides on the rope where it runs straight.
-- **Belayer pulled all the way in.** A belayer who is dragged to the point under the
-  first bolt is stopped there, and the speed at which they arrive is recorded.
+- **Belayer pulled past the first bolt.** Nothing stops a belayer under the first
+  bolt. One who is dragged over the ground runs on until their grip, the rock or the
+  first quickdraw stops them; one who is lifted swings about the first carabiner like a
+  pendulum, past its plumb line and back. A belayer who stands behind the first bolt,
+  nearer the wall under an overhang, is pulled out from the wall and swings out past it.
 - **Belayer into the wall.** With `--wall <degrees>` the rock face is a plane rising
   from `x = 0` on the ground, tilted that many degrees past vertical; past an outline
   (`wall_profile`, what the page sends) it is the outline's straight sections. A
   belayer's harness comes no closer to it than 0.25 m: one who is dragged into it stops
   there, the speed of the impact is recorded, and from then on they are lifted along
   the face. On a slab that is well before the point under the first quickdraw, which
-  lies inside the rock.
+  lies inside the rock. A belayer who swings back into the rock is stopped the same way.
 - **Climber into the wall.** With `--push-off <m/s>` the climber is not a weight on the
   plumb line under the last carabiner. Their harness starts 0.3 m out from the rock at
   their height, which on an overhang is well out from the carabiner; they leave the wall at

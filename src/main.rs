@@ -49,7 +49,7 @@ OPTIONS FOR lead           (with no --draw, a six-bolt example route is used)
   --friction-exponent <q>  how fast carabiner friction falls with load (default 0.22, 0 = plain capstan)
   --wall <degrees>         the rock face, for a belayer pulled into it: degrees past
                            vertical (negative: slab), rising from x = 0 on the ground.
-                           Leave out and the belayer is only stopped under the first quickdraw
+                           Leave out and only their grip and the first quickdraw stop the belayer
   --rigid                  climber and belayer are rigid masses, as in a drop test;
                            otherwise their bodies give in the harness
   --push-off <m/s>         the climber swings: they start 0.3 m out from the rock (give
@@ -551,11 +551,6 @@ fn run_lead(args: &[String]) {
         println!(
             "  WARNING       the belayer is pulled into the first quickdraw at {speed:.1} m/s; \
              from then on the belay acts as a fixed point"
-        );
-    } else if let Some(speed) = o.belayer_ran_in.filter(|&v| v >= 2.5) {
-        println!(
-            "  WARNING       the belayer is pulled all the way in and arrives under the first \
-             quickdraw at {speed:.1} m/s"
         );
     } else if o.belayer_reached_limit {
         println!("  WARNING       the belayer is pulled to the end of the tether");

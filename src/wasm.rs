@@ -97,7 +97,7 @@ static WALL: Mutex<Vec<f64>> = Mutex::new(Vec::new());
 static EXTRA: Mutex<Vec<f64>> = Mutex::new(Vec::new());
 
 /// Numbers before the per-quickdraw loads, and numbers per sample.
-const HEADER: usize = 27;
+const HEADER: usize = 26;
 const SAMPLE: usize = 13;
 /// Input numbers before the belay position.
 const FIXED_INPUTS: usize = 25;
@@ -357,8 +357,6 @@ fn lead_with(input: &[f64], settings: &Settings) -> Result<(Vec<f64>, Vec<f64>),
         f64::from(u8::from(outcome.belayer_hit_draw.is_some())),
         outcome.belayer_hit_draw.unwrap_or(0.0),
         outcome.belayer_dragged,
-        // Speed on arriving under the first quickdraw, or 0.
-        outcome.belayer_ran_in.unwrap_or(0.0),
         // Speed into the rock face, or 0.
         outcome.belayer_hit_wall.unwrap_or(0.0),
         // The climber: 1 if they swing, then when and how fast they met
@@ -482,7 +480,7 @@ mod tests {
     fn a_climber_who_swings_comes_through_with_the_wall_they_meet() {
         // Straight down: no swing, nothing about a wall.
         let plain = lead(&example_input()).unwrap();
-        assert_eq!(plain[24..27], [0.0, 0.0, 0.0]);
+        assert_eq!(plain[23..26], [0.0, 0.0, 0.0]);
         // A wall that overhangs by 10 degrees and a climber 0.3 m out from
         // it who pushes off at 1 m/s.
         let mut input = example_input();
@@ -490,8 +488,8 @@ mod tests {
         input[21] = 0.3;
         input[22] = 1.0;
         let swung = lead(&input).unwrap();
-        assert_eq!(swung[24], 1.0);
-        assert!(swung[25] > 0.3 && swung[26] > 1.5, "{:?}", &swung[24..27]);
+        assert_eq!(swung[23], 1.0);
+        assert!(swung[24] > 0.3 && swung[25] > 1.5, "{:?}", &swung[23..26]);
         // Every sample says how far out the climber is, and it changes.
         let (samples, draws) = (swung[0] as usize, swung[1] as usize);
         let width = SAMPLE + draws + 1;
@@ -500,7 +498,7 @@ mod tests {
         assert!((out(0) - out(samples - 1)).abs() > 0.3);
         // On a slab nobody swings, whatever the page asks for.
         input[18] = -10.0;
-        assert_eq!(lead(&input).unwrap()[24], 0.0);
+        assert_eq!(lead(&input).unwrap()[23], 0.0);
     }
 
     #[test]

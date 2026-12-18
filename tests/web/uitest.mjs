@@ -660,6 +660,11 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
       raw.belayerAlong.forEach((al, j) => { const c = [raw.firstAt[0][j], raw.firstAt[1][j], raw.firstAt[2][j]], B = [D.belay3[0] + D.hd3[0] * al, D.belay3[1] + raw.belayerUp[j], D.belay3[2] + D.hd3[2] * al], d = Math.hypot(c[0] - B[0], c[1] - B[1], c[2] - B[2]); if (d < best) { best = d; cb = Math.hypot(c[0] - b0[0], c[1] - b0[1], c[2] - b0[2]); } });
       return [!!f.sc.summary.belayer_hit, best, cb, D.route.drawLengths[0]]; })()`);
     check(sling[0] && Math.abs(sling[1] - 0.3) < 0.02 && Math.abs(sling[2] - sling[3]) < 0.01, `a belayer pulled into a ${sling[3]} m first quickdraw stops ${sling[1].toFixed(2)} m short of its carabiner, the sling taut (${sling[2].toFixed(2)} m)`);
+    // a belayer behind the first bolt under an overhang is pulled out from the wall: nothing stops them under the bolt, they swing out past it and back
+    await go(URL_ + '?' + name + 's7#angle=40&belayx=0&catches=braced&tab=results&bar=1');
+    const swing = await js(`(() => { const D = window.whipper.derived(), s = window.whipper.all()[0].sc, out = s.series.belayer_along_m.map((al) => D.belay3[0] + D.hd3[0] * al - D.P3[0][0]), far = out.indexOf(Math.max(...out));
+      return [D.belayOut, out[far], Math.min(...out.slice(far)), s.summary.warnings.join(' | ')]; })()`);
+    check(swing[0] < -0.3 && swing[1] > 0.5 && swing[2] < 0 && !/below the first quickdraw/.test(swing[3]), `a belayer ${(-swing[0]).toFixed(1)} m behind the first bolt under a 40° overhang swings out ${swing[1].toFixed(1)} m past it and back (to ${swing[2].toFixed(1)} m)`);
     // a fall that reaches the ground before the rope comes tight is said while building
     await go(URL_ + '?' + name + 's6#draws=2&above=3&bar=1');
     const first = await js(`[window.whipper.derived().hitsGround, [...document.querySelectorAll('#lLive text')].some((t) => t.textContent === 'hits the ground first'), /Hits the ground/.test(document.getElementById('setup').textContent)]`);
