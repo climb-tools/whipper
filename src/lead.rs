@@ -1440,11 +1440,7 @@ impl Route {
                 route.taut = Some(flight.taut);
                 let y = route.start_height - route.free_fall;
                 let pivot = route.pivot(flight.taut.x, y);
-                let drop = if pivot.1 > 0.0 {
-                    pivot.0[1] - y
-                } else {
-                    route.free_fall - above
-                };
+                let drop = pivot.0[1] - y;
                 let out = flight.taut.x - pivot.0[0];
                 route.turn_toward_climber(out, drop, material, pivot);
                 route.flight = Some(flight);
@@ -2567,14 +2563,14 @@ impl BelayerBody {
         belayer
     }
 
-    /// The rope from the belayer to the first quickdraw: its length, and its
-    /// direction as (along the ground, up).
     /// Toward where the rope from them now runs ([`Route::belay_point`]).
     fn aim(&mut self, route: &Route) {
         (self.reach, self.rise) = route.belay_point();
         self.to_rock = route.belay_target < route.first_draw;
     }
 
+    /// The rope from the belayer to the first quickdraw: its length, and its
+    /// direction as (along the ground, up).
     fn rope_line(&self) -> (f64, f64, f64) {
         let (across, height) = (self.reach - self.along, self.rise - self.up);
         let length = across.hypot(height);
@@ -3531,9 +3527,9 @@ mod tests {
         assert!(last.climber_speed.abs() < 1e-3);
         assert!(close(last.climber_force, fall.climber_mass * fall.g, 1e-3));
         // The belayer, lifted, swings to and fro under the first quickdraw
-        // like a pendulum. The swing dies down
-        // slowly, it stays centred under the quickdraw (a metre in from where
-        // they stood), and over whole swings the rope carries their weight.
+        // like a pendulum. The swing dies down slowly, it stays centred under
+        // the quickdraw (a metre in from where they stood), and over whole
+        // swings the rope carries their weight.
         let swing = |from: f64, to: f64| {
             let part: Vec<(usize, &Sample)> = o
                 .samples
@@ -4336,6 +4332,33 @@ mod tests {
         let mut all_rock = over_an_edge(0.5, 1.0);
         all_rock.rock = vec![all_rock.rock[2]; 5];
         assert!(simulate(&all_rock, DT, 1.0, 10).is_err());
+    }
+
+    #[test]
+    fn rock_at_an_end_needs_the_outline_that_keeps_a_body_off_it() {
+        // Rock below the first quickdraw, a belayer who can move, no outline.
+        let below = LeadFall {
+            wall_profile: Vec::new(),
+            ..rock_at_an_end(true, Point::new(0.9, 2.5), 0.5)
+        };
+        assert!(below.belayer_mass.is_some());
+        assert!(simulate(&below, DT, 1.0, 10).is_err());
+        // Rock beyond the last quickdraw and a climber who swings, no outline.
+        let beyond = LeadFall {
+            climber_swing: Some(Swing {
+                standoff: CLIMBER_STANDOFF,
+                push_off: 0.0,
+            }),
+            ..rock_at_an_end(false, Point::new(0.6, 10.3), 0.5)
+        };
+        assert!(beyond.wall_profile.is_empty());
+        assert!(simulate(&beyond, DT, 1.0, 10).is_err());
+        // With no swing it is simulated.
+        let still = LeadFall {
+            climber_swing: None,
+            ..beyond
+        };
+        assert!(simulate(&still, DT, 1.0, 10).is_ok());
     }
 
     /// Four quickdraws straight up a vertical wall, and a point of rock with

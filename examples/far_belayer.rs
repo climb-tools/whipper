@@ -24,9 +24,10 @@
 //!
 //! What it showed (December 2026): the solver copes at every distance (no
 //! refusals; nearly all unsettled steps are in one fall, a 120 kg belayer
-//! on a slab 1 m out), and the peak forces fall smoothly with the distance. The belayer does not settle: once pulled
-//! off their feet they slide on at half their grip, and with 70 kg on 70 kg
-//! the hanging climber pulls about as hard as that. From 1 to 2 m out some
+//! on a slab 1 m out), and the peak forces fall smoothly with the distance.
+//! The belayer does not settle: once pulled off their feet they slide on at
+//! half their grip, and with 70 kg on 70 kg the hanging climber pulls about
+//! as hard as that. From 1 to 2 m out some
 //! catches pull them into the first quickdraw (6 to 16 km/h); from 2 to
 //! 10 m out they slide in and run into the rock at 11 to 28 km/h, and the
 //! climber is lowered by every metre of it. Up to 5 m out that slide is
