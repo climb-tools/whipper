@@ -8,16 +8,28 @@ function valueAt(r, key, s) {
 }
 const signed = (v, d) => (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v).toFixed(d);
 let CH = [], hoverS = null;
-/* ---------- the numbers of a fall, in the order they are listed ---------- */
-/* what the fall distance is made of, the same words on the cards, the table's heading and in Concepts */
-const FALL_T = 'Fall distance: the free fall, the drop as the climber swings in under the last quickdraw, the rope stretch, and what the belayer gives or the device lets slip';
-const MEAS = [
-  { k: 'total_fall_m', t: FALL_T, s: 'Fall', u: 'm', d: 1 },
-  { k: 'peak_climber_kN', t: 'Peak force on the climber', s: 'Climber', u: 'kN', us: 'peak kN', d: 1 },
-  { k: 'peak_climber_g', t: 'Peak g-force on the climber: the peak force ÷ their own weight', s: 'G-force', u: 'g', us: 'peak g', d: 1 }, // how hard the catch is for this climber: 70 kg and 90 kg feel the same kN differently
-  { k: 'peak_belayer_kN', t: 'Peak force on the belayer', s: 'Belayer', u: 'kN', us: 'peak kN', d: 1 },
-  { k: 'wall_km_h', t: 'Impact speed into the wall', s: 'Wall impact', u: 'km/h', d: 0, get: (s) => (s.climber_wall_hit ? s.climber_wall_hit.speed_m_s * 3.6 : null), none: (s) => (s.climber_swings === false || s.climber_on_slab ? 'slab' : s.ground_hit ? 'ground' : 'none') }];
-const WALLM = MEAS.find((m) => m.k === 'wall_km_h'), LOADM = MEAS.find((m) => m.k === 'peak_climber_g'), ABOVE = { k: 'lowest_height_m', u: 'm', d: 1 };
+/* ---------- the numbers of a fall ----------
+   Each number's words, once, by its key in the summary: what it is (a block's heading), more (what the tooltip adds after
+   a colon), name (a column of the side-by-side table, a card with room), short (a narrow card), col (the table's column,
+   when not short), u its unit (us in the table's heading), d its decimals. */
+const NUM = {
+  total_fall_m: { what: 'Fall distance', more: 'the free fall, the drop as the climber swings in under the last quickdraw, the rope stretch, and what the belayer gives or the device lets slip', name: 'Fall distance', short: 'Fall', u: 'm', d: 1 },
+  lowest_height_m: { what: 'Ground clearance', more: 'the lowest harness height above the ground', name: 'Ground clearance', short: 'Ground', u: 'm', d: 1 },
+  peak_climber_kN: { what: 'Peak force on the climber', name: 'Peak force, climber', short: 'Climber', u: 'kN', us: 'peak kN', d: 1 },
+  peak_climber_g: { what: 'Peak g-force on the climber', more: 'the peak force ÷ their own weight', name: 'Peak g-force, climber', short: 'G-force', u: 'g', us: 'peak g', d: 1 }, // how hard the catch is for this climber: 70 kg and 90 kg feel the same kN differently
+  peak_belayer_kN: { what: 'Peak force on the belayer', name: 'Peak force, belayer', short: 'Belayer', u: 'kN', us: 'peak kN', d: 1 },
+  peak_top_draw_kN: { name: 'Peak force, last quickdraw', u: 'kN', d: 1 },
+  climber_wall_km_h: { what: 'Impact speed into the wall', name: 'Wall impact speed', short: 'Wall', col: 'Wall impact', u: 'km/h', d: 0 },
+  belayer_lift_m: { name: 'Belayer lift', u: 'm', d: 1 },
+};
+const tipOf = (k) => NUM[k].what + (NUM[k].more ? ': ' + NUM[k].more : '');
+const WALL_T = tipOf('climber_wall_km_h');
+/* the columns of the results table and the blocks of the bars: t its tooltip, s its column; get and none where the number
+   is read otherwise than by its key, and what stands when there is none */
+const meas = (k, o) => Object.assign({ k }, NUM[k], { t: tipOf(k), s: NUM[k].col || NUM[k].short }, o);
+const MEAS = ['total_fall_m', 'peak_climber_kN', 'peak_climber_g', 'peak_belayer_kN'].map((k) => meas(k)).concat([
+  meas('climber_wall_km_h', { get: (s) => (s.climber_wall_hit ? s.climber_wall_hit.speed_m_s * 3.6 : null), none: (s) => (s.climber_swings === false || s.climber_on_slab ? 'slab' : s.ground_hit ? 'ground' : 'none') })]);
+const WALLM = MEAS[4], ABOVE = meas('lowest_height_m');
 const measList = () => (ALL.some((r) => r.sc && r.sc.summary.climber_wall_hit) ? MEAS : MEAS.filter((m) => m !== WALLM)); // into the wall only when some fall gets there
 const caught = (k) => /_kN$|_g$/.test(k); // a number of the catch: none when friction holds the climber on the rock (climber_stops)
 const mv = (m, r) => (r.sc.summary.climber_stops && caught(m.k) ? null : m.get ? m.get(r.sc.summary) : r.sc.summary[m.k]);
@@ -85,13 +97,16 @@ function fallBar(r, cx, y, wd) {
    first fall on the page: set A's first catch. */
 /* one word per number, so that four cards fit side by side; the whole of it is the tooltip */
 const nb = (t) => t.replace(/\w+-\w+/g, '<span class="nb">$&</span>'); // G-force stays in one piece
-const two = (long, short) => `<span class="lg">${long}</span><span class="sh">${short}</span>`; // a card with room says it in full
-const NUMS = [['total_fall_m', two('Fall distance', 'Fall'), 'm', FALL_T], ['lowest_height_m', two('Ground clearance', 'Ground'), 'm', 'Ground clearance: the lowest harness height above the ground'], ['peak_climber_kN', two('Peak force, climber', 'Climber'), 'kN', 'Peak force on the climber'], ['peak_climber_g', two('Peak g-force, climber', 'G-force'), 'g', 'Peak g-force on the climber: the peak force ÷ their own weight'], ['peak_belayer_kN', two('Peak force, belayer', 'Belayer'), 'kN', 'Peak force on the belayer']];
-const WALL_T = 'Impact speed into the wall';
+const longShort = (long, short) => `<span class="lg">${long}</span><span class="sh">${short}</span>`; // a card with room says it in full
+const cardLabel = (k) => longShort(NUM[k].name, NUM[k].short);
+const NUMS = ['total_fall_m', 'lowest_height_m', 'peak_climber_kN', 'peak_climber_g', 'peak_belayer_kN'];
 const swings = (r) => r.sc.summary.climber_swings && !r.sc.summary.ground_hit;
 /* friction holds the climber on the rock before the rope comes tight */
 const stopsText = (s) => (s.climber_stops.after_m < 0.05 ? 'The rock is too flat to slide on: the climber stays put.' : 'The climber stops on the rock after ' + f1(s.climber_stops.after_m) + ' m.') + ' The rope does not come tight.';
-const hitsWall = (r) => swings(r) && !r.sc.summary.climber_on_slab; // a climber sliding down a slab has no impact speed
+/* the fall has an impact speed into the wall (0 when the swing never reaches it): the climber swings, does not hit the
+   ground and does not slide down a slab. The cards and the falls file go by it. */
+const wallCounts = (s) => s.climber_swings && !s.ground_hit && !s.climber_on_slab;
+const hitsWall = (r) => wallCounts(r.sc.summary);
 /* how x differs from y as the two are shown, with d decimals; nothing when they read the same */
 const shownDelta = (x, y, d) => { const p = 10 ** d, v = (Math.round(x * p) - Math.round(y * p)) / p; return v ? signed(v, d) : ''; };
 /* the curve of a card is kept with the fall's result, and drawn again only when the scale it is on changes */
@@ -116,8 +131,9 @@ function cardsHTML(G, f) {
     const fh = `<div class="fh" title="${esc(r.title)}"><i></i>${labHTML(G.label(r))}`;
     if (!r.sc) return `<div class="fc wait" style="--c:${r.color}">${fh}</div><p>${r.error ? 'Not simulated' : 'Simulating'}</p></div>`;
     const s = r.sc.summary, cmp = b && r !== b;
-    let rows = NUMS.map(([k, label, unit, tip]) => (k === 'lowest_height_m' && s.ground_hit ? row(label, tip, two('hits the ground', 'hits it'), '', '', 'bad') : s.climber_stops && caught(k) ? row(label, tip, '–', '', '', 'na') : row(label, tip, f1(s[k]), unit, cmp && !(b.sc.summary.climber_stops && caught(k)) ? shownDelta(s[k], b.sc.summary[k], 1) : ''))).join('');
-    if (wallRow) rows += hitsWall(r) ? row(two('Wall impact speed', 'Wall'), WALL_T, Math.round(s.climber_wall_km_h), 'km/h', cmp && hitsWall(b) ? shownDelta(s.climber_wall_km_h, b.sc.summary.climber_wall_km_h, 0) : '', wallCls(s.climber_wall_km_h)) : row(two('Wall impact speed', 'Wall'), WALL_T, '–', '', '', 'na');
+    let rows = NUMS.map((k) => { const label = cardLabel(k), tip = tipOf(k); return k === 'lowest_height_m' && s.ground_hit ? row(label, tip, longShort('hits the ground', 'hits it'), '', '', 'bad') : s.climber_stops && caught(k) ? row(label, tip, '–', '', '', 'na') : row(label, tip, f1(s[k]), NUM[k].u, cmp && !(b.sc.summary.climber_stops && caught(k)) ? shownDelta(s[k], b.sc.summary[k], 1) : ''); }).join('');
+    const wl = cardLabel('climber_wall_km_h');
+    if (wallRow) rows += hitsWall(r) ? row(wl, WALL_T, Math.round(s.climber_wall_km_h), 'km/h', cmp && hitsWall(b) ? shownDelta(s.climber_wall_km_h, b.sc.summary.climber_wall_km_h, 0) : '', wallCls(s.climber_wall_km_h)) : row(wl, WALL_T, '–', '', '', 'na');
     return `<div class="fc${r === f ? ' on' : ''}" role="button" tabindex="0" aria-pressed="${r === f}" data-act="focus" data-v="${r.id}" style="--c:${r.color}">
       ${fh}${markHTML(r)}</div>
       <div class="fb"><svg viewBox="0 0 24 ${Hc}" width="24" height="${Hc}" aria-hidden="true">${fallBar(r, 7, y, 10)}<path d="M1 ${Hc - 2}H23" stroke="${INK}" stroke-width="2" stroke-linecap="round"/></svg><dl>${rows}</dl></div>${s.climber_stops ? `<p class="fnote">${stopsText(s)}</p>` : sparkHTML(r, fmax)}
@@ -131,7 +147,7 @@ function cardsHTML(G, f) {
 /* ---------- bars: one block per number ----------
    Every number has a small block of its own, and in it every fall is one slim line: a bar on a scale the lines of the
    block share, in the colour of its catch, with the value at its end. The lines stand under their group's heading. */
-const BLOCKS = [[MEAS.find((m) => m.k === 'peak_climber_kN'), 'Peak force on the climber'], [LOADM, 'Peak g-force on the climber'], [MEAS.find((m) => m.k === 'peak_belayer_kN'), 'Peak force on the belayer'], [MEAS[0], 'Fall distance'], [ABOVE, 'Ground clearance'], [WALLM, 'Impact speed into the wall']];
+const BLOCKS = ['peak_climber_kN', 'peak_climber_g', 'peak_belayer_kN', 'total_fall_m', 'lowest_height_m', 'climber_wall_km_h'].map((k) => [MEAS.find((m) => m.k === k) || ABOVE, NUM[k].what]);
 /* one fall in one block; mark: this block carries the red mark of a fall with a warning */
 function lineHTML(m, what, r, lab, f, mx, mark) {
   const lb = `<span class="lb">${lab}${mark ? markHTML(r) : ''}</span>`;
@@ -259,7 +275,7 @@ function drawLoadsHTML(list, f) {
   }
   return h + '</svg>';
 }
-const CMP = [['peak_climber_kN', 'Peak force, climber', 'kN', 1], ['peak_climber_g', 'Peak g-force, climber', 'g', 1], ['peak_belayer_kN', 'Peak force, belayer', 'kN', 1], ['peak_top_draw_kN', 'Peak force, last quickdraw', 'kN', 1], ['climber_wall_km_h', 'Wall impact speed', 'km/h', 0], ['total_fall_m', 'Fall distance', 'm', 1], ['lowest_height_m', 'Ground clearance', 'm', 1], ['belayer_lift_m', 'Belayer lift', 'm', 1]];
+const CMP = ['peak_climber_kN', 'peak_climber_g', 'peak_belayer_kN', 'peak_top_draw_kN', 'climber_wall_km_h', 'total_fall_m', 'lowest_height_m', 'belayer_lift_m'].map((k) => [k, NUM[k].name, NUM[k].u, NUM[k].d]);
 function cmpTableHTML(list, f, b) {
   let h = '<div class="scrollx"><table class="t"><thead><tr><th>Catch</th>' + CMP.map((c) => `<th>${nb(c[1])}<span class="u">${c[2]}</span></th>`).join('') + '</tr></thead><tbody>';
   list.forEach((r) => {
@@ -284,8 +300,8 @@ function fallsCSV(list) {
   for (let i = 0; i < nd; i++) C.push(['quickdraw_' + (i + 1) + '_m', (r) => r.sc.setup.draw_lengths_m[i]]); // each quickdraw's length, from the ground up
   const sm = (k, n) => C.push([n || k, (r) => r.sc.summary[k]]);
   sm('free_fall_m'); sm('free_fall_time_s'); sm('impact_speed_m_s', 'speed_when_rope_comes_tight_m_s'); sm('climber_start_height_m'); sm('lowest_height_m'); sm('total_fall_m', 'fall_m'); sm('rest_height_m');
-  C.push(['push_off_m_s', (r) => (r.sc.summary.climber_swings ? r.sc.summary.push_off_m_s : '')], ['into_wall_m_s', (r) => { const s = r.sc.summary; return !s.climber_swings || s.ground_hit || s.climber_on_slab ? '' : s.climber_wall_hit ? s.climber_wall_hit.speed_m_s : 0; }],
-    ['into_wall_km_h', (r) => { const s = r.sc.summary; return !s.climber_swings || s.ground_hit || s.climber_on_slab ? '' : s.climber_wall_km_h; }], ['into_wall_after_tight_s', (r) => { const w = r.sc.summary.climber_wall_hit; return w ? w.t_s : ''; }],
+  C.push(['push_off_m_s', (r) => (r.sc.summary.climber_swings ? r.sc.summary.push_off_m_s : '')], ['into_wall_m_s', (r) => { const s = r.sc.summary; return !wallCounts(s) ? '' : s.climber_wall_hit ? s.climber_wall_hit.speed_m_s : 0; }],
+    ['into_wall_km_h', (r) => { const s = r.sc.summary; return !wallCounts(s) ? '' : s.climber_wall_km_h; }], ['into_wall_after_tight_s', (r) => { const w = r.sc.summary.climber_wall_hit; return w ? w.t_s : ''; }],
     ['ground_fall_m_s', (r) => (r.sc.summary.ground_hit ? r.sc.summary.ground_hit.speed_m_s : '')]);
   sm('peak_climber_kN'); sm('peak_climber_g'); sm('time_of_peak_s', 'peak_after_tight_s'); sm('peak_belayer_kN'); sm('peak_top_draw_kN', 'peak_last_quickdraw_kN');
   for (let i = 0; i < nd; i++) C.push(['peak_quickdraw_' + (i + 1) + '_kN', (r) => r.sc.summary.peak_draw_loads_kN[i]]);
