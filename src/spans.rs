@@ -154,8 +154,7 @@ pub struct SolverStats {
     /// Steps the solver could not settle, taken with the rope held still in
     /// every contact. Should be zero or very few.
     pub unsettled_steps: u64,
-    /// Steps that Newton's method could not settle and the fallback,
-    /// [`Spans::relax`], did.
+    /// Steps that Newton's method could not settle and the fallback did.
     pub relaxed_steps: u64,
     /// Steps that needed a second attempt, and those that the fallback could
     /// not settle either and were tried with friction acting both ways: see

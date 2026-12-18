@@ -211,6 +211,30 @@ pub struct LeadFall {
 /// Between steps the flight is exact; the rock is looked at once a step.
 const FLIGHT_STEP: f64 = 1e-3;
 
+/// A climber still in the air after this long past an outline, in s, is
+/// refused: the rock keeps them off the rope.
+const LONGEST_FLIGHT: f64 = 60.0;
+
+/// Halvings of a time bracket: when the rope comes taut, or the ground is
+/// reached.
+const TIME_BISECTIONS: usize = 50;
+
+/// Most sweeps, and the largest move in m below which they stop, when the
+/// quickdraws settle under a taut rope before the fall.
+const SETTLE_SWEEPS: usize = 500;
+const SETTLE_TOLERANCE: f64 = 1e-12;
+
+/// Sweeps per step, and the move in m below which they stop, as the
+/// quickdraws follow the belayer during the fall; fewer sweeps near the
+/// first carabiner ([`NEAR_DRAW`]).
+const FOLLOW_SWEEPS: usize = 8;
+const NEAR_SWEEPS: usize = 2;
+const FOLLOW_TOLERANCE: f64 = 1e-8;
+
+/// Looks at the rock nearest a point that is kept off it: a second and a
+/// third find an inside corner, where two faces meet.
+const CORNER_LOOKS: usize = 3;
+
 /// How the climber is placed against the rock and how they come off it.
 ///
 /// The climber's harness starts `standoff` out from the rock face at their
@@ -575,7 +599,7 @@ impl LeadFall {
             0.5 * g * t * t - needed
         };
         let late = (2.0 * still.free_fall() / g).sqrt();
-        let (early, _) = bisect(0.0, late, 50, |t| short(t) >= 0.0);
+        let (early, _) = bisect(0.0, late, TIME_BISECTIONS, |t| short(t) >= 0.0);
         // On the side where the route is still valid.
         at(early)
     }
@@ -1266,7 +1290,7 @@ impl Route {
         // whatever rope is out beyond that taut path; on a route that
         // wanders, rope drag has pulled the quickdraws into line long before
         // anyone falls.
-        route.settle(belay, 500, 1e-12);
+        route.settle(belay);
         route.measure(belay);
         // A belayer who has run out from the wall has taken in the rope that
         // the longer way to the first quickdraw needs.
@@ -1285,7 +1309,7 @@ impl Route {
                 belay[1] - drop + risen,
                 belay[2] - heading.1 * head_start,
             ];
-            route.settle(out, 500, 1e-12);
+            route.settle(out);
             route.measure(out);
             taken_in = route.span_lengths.iter().sum::<f64>() - standing;
         }
@@ -1342,7 +1366,7 @@ impl Route {
                 early = late;
                 late += 0.02;
             }
-            let (_, late) = bisect(early, late, 50, |t| reach(t) >= material);
+            let (_, late) = bisect(early, late, TIME_BISECTIONS, |t| reach(t) >= material);
             route.free_fall = 0.5 * fall.g * late * late;
             route.taut = Some(Taut {
                 x: start + swing.push_off * late,
@@ -1382,14 +1406,16 @@ impl Route {
     /// the friction, which would tilt it a few degrees further; that is left
     /// out. One quickdraw at a time is moved by the pull across it, divided
     /// by how stiffly rope and sling resist a sideways push, and the sweep is
-    /// repeated until nothing moves by more than `tolerance` metres.
+    /// repeated, up to [`SETTLE_SWEEPS`] times, until nothing moves by more
+    /// than [`SETTLE_TOLERANCE`].
     ///
     /// Past an outline no quickdraw ends in the rock: where its swing would
     /// take it in, it stops at the rock ([`stop_at_rock`]). Swinging freely
     /// is tried first, and only if that leaves a quickdraw in the rock is the
     /// swing done again from the start with the stops, so that a route whose
     /// quickdraws stay clear of the rock comes out exactly as without them.
-    fn settle(&mut self, from: V3, sweeps: usize, tolerance: f64) {
+    fn settle(&mut self, from: V3) {
+        let (sweeps, tolerance) = (SETTLE_SWEEPS, SETTLE_TOLERANCE);
         if !self.swings {
             return;
         }
@@ -1418,14 +1444,14 @@ impl Route {
             return;
         }
         let Some(face) = self.face.take() else {
-            self.swing::<false>(from, sweeps, 1e-8, None);
+            self.swing::<false>(from, sweeps, FOLLOW_TOLERANCE, None);
             return;
         };
         if !self.resting {
             let mut start = std::mem::take(&mut self.spare);
             start.clear();
             start.extend_from_slice(&self.carabiners);
-            self.swing::<false>(from, sweeps, 1e-8, None);
+            self.swing::<false>(from, sweeps, FOLLOW_TOLERANCE, None);
             if self.in_rock(&face) {
                 self.carabiners.copy_from_slice(&start);
                 self.resting = true;
@@ -1433,7 +1459,7 @@ impl Route {
             self.spare = start;
         }
         if self.resting {
-            self.resting = self.swing::<true>(from, sweeps, 1e-8, Some(&face));
+            self.resting = self.swing::<true>(from, sweeps, FOLLOW_TOLERANCE, Some(&face));
         }
         self.face = Some(face);
     }
@@ -1813,8 +1839,7 @@ fn keep_off_rock(
 ) -> (f64, Option<[f64; 2]>) {
     let mut stopped = 0.0_f64;
     let mut on = None;
-    // A second and third look for an inside corner, where two faces meet.
-    for _ in 0..3 {
+    for _ in 0..CORNER_LOOKS {
         let Some(near) = face.nearest([*x, *y]) else {
             break;
         };
@@ -1978,7 +2003,9 @@ fn fly(
         let (next_x, next_y, next_up) = after(FLIGHT_STEP);
         if landing.is_none() && rest.is_none() && next_y <= HARNESS_HEIGHT {
             // The ground, unless the rope comes taut first.
-            let (_, late) = bisect(0.0, FLIGHT_STEP, 50, |s| after(s).1 <= HARNESS_HEIGHT);
+            let (_, late) = bisect(0.0, FLIGHT_STEP, TIME_BISECTIONS, |s| {
+                after(s).1 <= HARNESS_HEIGHT
+            });
             let (ground_x, ground_y, ground_up) = after(late);
             if !taut(ground_x, ground_y) {
                 landing = Some(Landing {
@@ -1993,7 +2020,7 @@ fn fly(
             }
         }
         if taut(next_x, next_y) {
-            let (_, late) = bisect(0.0, FLIGHT_STEP, 50, |s| {
+            let (_, late) = bisect(0.0, FLIGHT_STEP, TIME_BISECTIONS, |s| {
                 let (x, y, _) = after(s);
                 taut(x, y)
             });
@@ -2077,7 +2104,7 @@ fn fly(
                 path.push([t, x, y]);
             }
         }
-        if t > 60.0 {
+        if t > LONGEST_FLIGHT {
             return Err(SetupError(
                 "the climber never comes onto the rope past this rock".into(),
             ));
@@ -2493,8 +2520,7 @@ impl BelayerBody {
     fn keep_off(&mut self, face: &Face, level: bool) {
         let heading = self.wall_heading;
         let (mut touching, mut clear) = (false, true);
-        // A second and third look for an inside corner, where two faces meet.
-        for _ in 0..3 {
+        for _ in 0..CORNER_LOOKS {
             let at = [
                 self.wall_start.0 + heading * self.along,
                 self.wall_start.1 + self.up,
@@ -2961,7 +2987,7 @@ pub fn simulate(
             // straight, and its pulls give it hardly a direction: the sweeps
             // would chase that to no end, so fewer are made.
             let near = belayer.rope_line().0 < belayer.stop_short + NEAR_DRAW;
-            route.follow(position, if near { 2 } else { 8 });
+            route.follow(position, if near { NEAR_SWEEPS } else { FOLLOW_SWEEPS });
             route.measure(position);
             let spans = merged.lengths(&route.span_lengths);
             for (i, &length) in spans.iter().enumerate().skip(1) {
