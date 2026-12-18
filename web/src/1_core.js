@@ -125,7 +125,7 @@ const S = {
   group: 'set', look: 'cards', // what the results are grouped by ('set', 'catch' or a setting's key), and how they are drawn ('cards', 'bars' or 'table')
   time: TIME_DEF, simTime: TIME_DEF, // the simulation time, s after the rope comes tight, one for the whole page: the setting, and what the
   // falls are simulated with. The setting takes effect only with Simulate, or with play when it differs (simTime is then set to it)
-  s: -0.4, playing: false, speed: 1, shown: false, // shown: the fall has played to its end, so the results say what they hold // speed: how fast the film plays, one of SPEEDS
+  s: -0.4, playing: false, speed: 1, shown: false, // s: the film's time; speed: how fast it plays, one of SPEEDS; shown: the fall has played to its end, so the results say what they hold
 };
 const curSet = () => S.sets[S.cur];
 /* Has anything been changed from the example? Only decides whether "Reset" is offered. */
@@ -263,7 +263,7 @@ function leadResult(set, kind, D, above, r) {
 }
 /* The falls: every set with each of its catches.
    ALL    every fall, the sets in their order, the catches in theirs.
-   RUNS   the falls of the set that is shown: these are on the wall, in the cards and in the charts.
+   RUNS   the falls of the set that is shown: these are on the wall and in the charts.
    The model only runs while the results are on show; the wall alone needs nothing but the drawing. In the worker
    (0_model.js) the falls are worked out one after another, the shown set's first (solveOff); without one the shown set's
    are worked out at once and the others between frames, so the first numbers are there without waiting for all.
@@ -375,7 +375,7 @@ function rockContacts(prof, C3, ss) {
   for (let k = 0; k + 1 < C3.length; k++) ropeOver(prof, C3[k], ss[k], C3[k + 1], ss[k + 1]).forEach((c) => found.push(Object.assign(c, { after: k })));
   return found;
 }
-/* How hard rope on rock holds (planned with the user, December 2026). No corner of real rock is sharp: seen close, each
+/* How hard rope on rock holds. No corner of real rock is sharp: seen close, each
    is rounded to at least rMin, so the rope always has some rock under it. A CONTACT is the corners the rope lies on in a
    row between the same two quickdraws. Its length L is rMin times its turn, plus the rock between and beside its
    corners that lies under the rope (below). Its effective radius is L ÷ (its whole turn), at least rMin, at most rMax.

@@ -343,10 +343,7 @@ const ACTS = {
   depth: (b) => { S.depth = b.dataset.v; refreshAll(); },
   csv: (b) => downloadCSV(b.dataset.v),
   play: () => { if (S.playing) pause(); else if (S.time !== S.simTime) { S.simTime = S.time; atEnd = false; STAT.busy = false; S.s = -0.4; refreshAll(); play(); } else play(); }, // a changed simulation time: simulated again first
-  // The one setting that does not go back to the wall (the owner's wish): on the results the shown falls are simulated
-  // again for the new time at once, in the worker as with Simulate, and the film keeps its place if it still fits.
-  // On the wall it is just the time of the next Simulate.
-  // only a setting, on either screen: the falls shown stay as they are; Simulate, or play when it differs, simulates with it
+  // the one setting that does not go back to the wall: the falls shown stay as they are; Simulate, or play when it differs, simulates with it
   time: (b, d) => { const t = clamp(S.time + d, TIME_MIN, TIME_MAX); if (t === S.time) return; S.time = t; if (S.tab === 'results') renderDockWatch(); else refreshAll(); },
   speed: (b) => { S.speed = +b.dataset.v; if (S.tab === 'setup') renderDockBuild(); else { renderDockWatch(); $(`#dockWatch [data-act="speed"][data-v="${S.speed}"]`).focus({ preventScroll: true }); } }, // only how fast the film plays: nothing is simulated again
   about: (b) => { // a link in the page's footer shows its section below the links, one at a time; again hides it
