@@ -122,7 +122,9 @@ const FLAT_DEG = 80;
 const ledgesOf = (prof) => { const o = []; for (let i = 0; i < prof.pts.length - 1; i++) if (angOf(prof.pts[i], prof.pts[i + 1]) < -FLAT_DEG) o.push([prof.S[i], prof.S[i + 1]]); return o; };
 const maxTop = (prof) => prof.L - DRAW_ROOM;
 const nextHeight = (h, dir) => clamp(dir > 0 ? Math.floor(h / 5 + 1e-6) * 5 + 5 : Math.ceil(h / 5 - 1e-6) * 5 - 5, H_MIN, H_MAX);
-const stretch = (ctrl, f) => ctrl.map((p) => [p[0], p[1] * f]);
+/* the outline f times as high with the same lean: each point keeps how far it lies off the line from the foot to the top
+   (a roof keeps its depth), and its height is stretched */
+const stretch = (ctrl, f) => { const t = ctrl[ctrl.length - 1], k = (t[0] - ctrl[0][0]) / t[1]; return ctrl.map((p, i) => (i ? [p[0] + p[1] * (f - 1) * k, p[1] * f] : p.slice())); };
 
 /* ---------- the belayer's place ----------
    The belayer stands on the ground BELAY_MIN to BELAY_MAX m out from the foot of the wall (under an overhang too), where the
@@ -373,16 +375,23 @@ function shiftAbove(j, v) {
   return !tryWall(wallEdit(), cc);
 }
 /* ---------- the whole wall's angle ----------
-   The lean of the line from the foot to the top. Turning the wall turns the whole outline about its foot, kinks and all:
-   every length stays, so every quickdraw keeps its distance along the wall. Where the wall would leave its limits, it stops. */
+   The lean of the line from the foot to the top, at most LEAN_MAX either way (out over the belayer, or back as a slab: the
+   top then lies at most 2.7 times the wall's height out from the foot). Turning the wall keeps its height and the height
+   of every kink: each point moves sideways by the change of lean times its height (a shear), so a level roof stays level
+   and as deep, and only how far the wall reaches out changes. Each quickdraw keeps its section and its place along it.
+   Where the wall would leave its limits, it stops. */
+const LEAN_MAX = 70;
 const leanOf = (c) => angOf(c[0], c[c.length - 1]);
 function turned(c, d) {
-  const f = c[0], a = rad(d), cs = Math.cos(a), sn = Math.sin(a);
-  return c.map((p, i) => (i ? [f[0] + (p[0] - f[0]) * cs + (p[1] - f[1]) * sn, f[1] - (p[0] - f[0]) * sn + (p[1] - f[1]) * cs] : p.slice())); // not rounded: every length stays exactly
+  const f = c[0], t = c[c.length - 1], h = t[1] - f[1], lean = leanOf(c), k = Math.tan(rad(lean + d)) - Math.tan(rad(lean));
+  return c.map((p, i) => (i ? [i === c.length - 1 ? f[0] + h * Math.tan(rad(lean + d)) : p[0] + (p[1] - f[1]) * k, p[1]] : p.slice())); // the heights stay exactly
 }
 /* turn the wall from the outline c0 (as it was when the turn began) to the lean want; returns why it stopped short, or null */
 function turnTo(E, c0, want) {
-  const d = want - leanOf(c0), why = tryWall(E, turned(c0, d)); if (!why) return null;
+  const now = leanOf(c0), lo0 = Math.min(-LEAN_MAX, now), hi0 = Math.max(LEAN_MAX, now); // a wall dragged past the limit may only come back
+  const held = want < lo0 || want > hi0 ? 'held' : null; want = clamp(want, lo0, hi0);
+  const d = want - now; if (Math.abs(d) < 1e-6) return held; // at the limit: nothing changes
+  const why = tryWall(E, turned(c0, d)); if (!why) return held;
   let lo = 0, hi = 1;
   for (let k = 0; k < 14; k++) { const m = (lo + hi) / 2; if (!tryWall(E, turned(c0, d * m))) lo = m; else hi = m; }
   if (Math.abs(lo * d) < 0.1) tryWall(E, c0); // already at the limit: no slivers of a turn
@@ -392,7 +401,7 @@ function leanBy(dir) {
   const c0 = W.ctrl.map((p) => p.slice());
   return !turnTo(wallEdit(), c0, Math.round(leanOf(c0)) + dir);
 }
-/* Wall height: the wall is stretched to nh; the quickdraws are bolted afresh (the first stays, the last keeps its distance
+/* Wall height: the wall is stretched to nh, its lean staying; the quickdraws are bolted afresh (the first stays, the last keeps its distance
    to the top, the rest evenly). Their number and what each has of its own stay. */
 function setHeightTo(nh) {
   const c = W.ctrl, h = c[c.length - 1][1], was = wprof();
