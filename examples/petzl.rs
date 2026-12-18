@@ -91,7 +91,6 @@ fn main() {
                 belayer_body: body,
                 climber_rock_friction: whipper::lead::DEFAULT_CLIMBER_ROCK_FRICTION,
                 wall_profile: Vec::new(),
-                follow_slide: false,
                 climber_swing: None,
             };
             let o = simulate(&fall, 1e-4, 3.0, 10).unwrap();

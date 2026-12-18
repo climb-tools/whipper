@@ -158,7 +158,6 @@ impl Case {
             climber_body: Some(Body::person()),
             belayer_body: Some(Body::person()),
             wall_profile: Vec::new(),
-            follow_slide: false,
             climber_swing: (self.angle >= 0.0).then_some(Swing {
                 standoff: STANDOFF,
                 push_off: 0.5,

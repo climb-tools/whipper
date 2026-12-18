@@ -17,7 +17,7 @@ function loadModel() {
   const bin = atob(WASM_B64), bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   MODEL_BYTES = bytes; // a worker makes its own instance from them
-  return WebAssembly.instantiate(bytes, {}).then((m) => { MODEL = m.instance.exports; MODEL.rf_follow(0); }); // a fall ends at its duration, even while the belayer still slides
+  return WebAssembly.instantiate(bytes, {}).then((m) => { MODEL = m.instance.exports; });
 }
 /* q: { time (s, the duration; leave out for the step's own), rope: 0 | 1, climberKg, belayerKg, catch: 0 braced | 1 soft | 2 hard | 3 rescue, slipN (0 = locks), above (the last bolt),
         slack, friction, exponent (how fast friction falls with load), groundFriction, drawLength,
@@ -102,7 +102,7 @@ const modelMessage = ${modelMessage}, modelOutput = ${modelOutput}, modelExtra =
 const typed = (v, moved) => (!Array.isArray(v) ? v : typeof v[0] === 'number' ? (moved.push((v = Float64Array.from(v)).buffer), v) : v.map((x) => typed(x, moved)));
 onmessage = (e) => {
   const d = e.data;
-  if (d.bytes) { WebAssembly.instantiate(d.bytes, {}).then((m) => { MODEL = m.instance.exports; MODEL.rf_follow(0); postMessage({ ready: true }); }); return; }
+  if (d.bytes) { WebAssembly.instantiate(d.bytes, {}).then((m) => { MODEL = m.instance.exports; postMessage({ ready: true }); }); return; }
   let r; try { r = runLead(d.q); } catch (err) { postMessage({ id: d.id, failed: true }); return; }
   const moved = [], out = {};
   for (const k in r) out[k] = typed(r[k], moved);

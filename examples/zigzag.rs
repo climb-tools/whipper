@@ -53,7 +53,6 @@ fn route(sideways: f64, draw_length: f64, friction: f64, exponent: f64) -> LeadF
         belayer_body: Some(Body::person()),
         climber_rock_friction: whipper::lead::DEFAULT_CLIMBER_ROCK_FRICTION,
         wall_profile: Vec::new(),
-        follow_slide: false,
         climber_swing: Some(Swing {
             standoff: 0.34,
             push_off: 0.5,
