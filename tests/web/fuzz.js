@@ -11,20 +11,9 @@
 'use strict';
 const fs = require('fs'), path = require('path');
 
-/* ---------- the page's code in node (as pagecore.js, with more of its names) ---------- */
-const NAMES = ['loadModel', 'runLead', 'runRoute', 'W', 'S', 'SHAPES', 'loadShape', 'wprof', 'makeProf', 'at', 'nearest', 'derive', 'modelRun',
-  'rockContacts', 'ropeOver', 'contactRuns', 'ROCK_CONTACT', 'ROCKS', 'rockById', 'BASE', 'newSet', 'EXPONENT', 'DERIVED', 'fitDraws',
-  'setDraws', 'validate', 'fixGeo', 'inRock', 'faceAt', 'maxTop', 'MIN_GAP', 'SIDE_MAX', 'BELAY_Y', 'HARNESS_M', 'HX', 'FIELDS', 'segX', 'belayAt'];
-function loadPage(dir) {
-  dir = dir || path.join(__dirname, '../..');
-  const src = (f) => fs.readFileSync(path.join(dir, 'web/src', f), 'utf8');
-  const wasm = fs.readFileSync(path.join(dir, 'out/whipper.wasm')).toString('base64');
-  const code = [src('0_model.js').replace('/*__WASM__*/', wasm), src('0_wall.js'), src('1_core.js')].join('\n');
-  const window = { matchMedia: () => ({ matches: false }) };
-  const ret = '{' + NAMES.map((n) => `${n}: typeof ${n} === 'undefined' ? undefined : ${n}`).join(',') + '}';
-  const pg = new Function('window', 'performance', code + '\n;let LAST_LEAD = null; const __rl = runLead; runLead = function (q) { return (LAST_LEAD = __rl(q)); };\nreturn Object.assign(' + ret + ', { lastLead: () => LAST_LEAD });')(window, { now: () => Number(process.hrtime.bigint()) / 1e6 });
-  return pg.loadModel().then(() => pg);
-}
+/* ---------- the page's code in node (pagecore.js), every fall's model result kept for the checks ---------- */
+const loadPage = (dir) => require('./pagecore')({ dir, names: ['lastLead'],
+  tail: 'let LAST_LEAD = null; const __rl = runLead; runLead = function (q) { return (LAST_LEAD = __rl(q)); }; const lastLead = () => LAST_LEAD;' });
 
 /* ---------- seeded random ---------- */
 function rng(seed) {
