@@ -165,7 +165,7 @@ const dockStepper = (lab, act, val, unit, lo, hi, aria) => `<div class="dk"><spa
 const simControls = () => dockStepper('Simulation time', 'time', S.time, 's', S.time <= TIME_MIN, S.time >= TIME_MAX, ['Shorter simulation', 'Longer simulation']).replace('class="dk"', 'class="dk sim simt"') +
   `<div class="dk sim spd"><span class="lab">Speed</span><div class="seg sm" role="radiogroup" aria-label="Playback speed">${SPEEDS.map((v) => `<button data-act="speed" data-v="${v}" role="radio" aria-checked="${v === S.speed}">${v}×</button>`).join('')}</div></div>`;
 /* the dock: the chosen section's angle (or the whole wall's), the height, the number of quickdraws; a step that would
-   change nothing looks off (trying the six steps takes under 0.1 ms) */
+   change nothing looks off */
 function renderDockBuild() {
   const c = W.ctrl, j = W.sel, h = c[c.length - 1][1], n = W.draws.length, off = (fn) => !wouldAct(fn);
   let first;

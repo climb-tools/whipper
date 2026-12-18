@@ -87,7 +87,7 @@ function runLead(q) {
 
 /* ---------- the falls in a worker ----------
    On the page a fall is simulated in a worker of its own, so the picture never waits for one: the worker has its own
-   instance of the model, made from the same bytes (the outline goes with every fall). The page sends runLead's input
+   instance of the model, made from the same bytes. The page sends runLead's input (the wall's outline with it)
    and gets runLead's result back, its arrays moved, not copied. The worker is made from the code above (a Blob URL), so
    the page stays one file that also opens from disk. Where no worker can be made, or one fails, the falls are simulated
    on the page. Node (sweep.js, test-model.js) never starts one. */

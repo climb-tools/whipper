@@ -29,7 +29,10 @@ const WALL_T = tipOf('climber_wall_km_h');
 const meas = (k, o) => Object.assign({ k }, NUM[k], { t: tipOf(k), s: NUM[k].col || NUM[k].short }, o);
 const MEAS = ['total_fall_m', 'peak_climber_kN', 'peak_climber_g', 'peak_belayer_kN'].map((k) => meas(k)).concat([
   meas('climber_wall_km_h', { get: (s) => (s.climber_wall_hit ? s.climber_wall_hit.speed_m_s * 3.6 : null), none: (s) => (s.climber_swings === false || s.climber_on_slab ? 'slab' : s.ground_hit ? 'ground' : 'none') })]);
-const WALLM = MEAS[4], ABOVE = meas('lowest_height_m');
+const ABOVE = meas('lowest_height_m');
+/* a column or block by its key; a key with none stops the page loading */
+const measOf = (k) => { const m = MEAS.concat([ABOVE]).find((x) => x.k === k); if (!m) throw new Error('no number ' + k); return m; };
+const WALLM = measOf('climber_wall_km_h');
 const measList = () => (ALL.some((r) => r.sc && r.sc.summary.climber_wall_hit) ? MEAS : MEAS.filter((m) => m !== WALLM)); // into the wall only when some fall gets there
 const caught = (k) => /_kN$|_g$/.test(k); // a number of the catch: none when friction holds the climber on the rock (climber_stops)
 const mv = (m, r) => (r.sc.summary.climber_stops && caught(m.k) ? null : m.get ? m.get(r.sc.summary) : r.sc.summary[m.k]);
@@ -147,7 +150,7 @@ function cardsHTML(gr, f) {
 /* ---------- bars: one block per number ----------
    Every number has a small block of its own, and in it every fall is one slim line: a bar on a scale the lines of the
    block share, in the colour of its catch, with the value at its end. The lines stand under their group's heading. */
-const BLOCKS = ['peak_climber_kN', 'peak_climber_g', 'peak_belayer_kN', 'total_fall_m', 'lowest_height_m', 'climber_wall_km_h'].map((k) => [MEAS.find((m) => m.k === k) || ABOVE, NUM[k].what]);
+const BLOCKS = ['peak_climber_kN', 'peak_climber_g', 'peak_belayer_kN', 'total_fall_m', 'lowest_height_m', 'climber_wall_km_h'].map((k) => [measOf(k), NUM[k].what]);
 /* one fall in one block; mark: this block carries the red mark of a fall with a warning */
 function lineHTML(m, what, r, lab, f, mx, mark) {
   const lb = `<span class="lb">${lab}${mark ? markHTML(r) : ''}</span>`;

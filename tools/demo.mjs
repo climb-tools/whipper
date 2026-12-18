@@ -20,7 +20,6 @@ const work = mkdtempSync(join(process.env.TMPDIR || tmpdir(), 'whipper-demo-')),
 const PACE = +process.env.DEMO_PACE || 0.5; // all pauses and movements scaled by this: lower is faster
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms * PACE));
 
-process.on('exit', () => rmSync(work, { recursive: true, force: true }));
 const frames = [];
 let recording = false, t0 = 0;
 const B = await chromium({ port: PORT, profile: join(work, 'profile'), onEvent: (d) => {
@@ -29,6 +28,7 @@ const B = await chromium({ port: PORT, profile: join(work, 'profile'), onEvent: 
   B.send('Page.screencastFrameAck', { sessionId });
   if (recording) { const f = join(frameDir, `${String(frames.length).padStart(5, '0')}.png`); writeFileSync(f, Buffer.from(data, 'base64')); frames.push({ f, t: metadata.timestamp }); }
 } });
+process.on('exit', () => rmSync(work, { recursive: true, force: true })); // after cdp.mjs's handler, which kills the browser
 const { send, js } = B;
 const until = (expr, ms = 30000) => B.until(expr, ms, 40 * PACE);
 
@@ -149,4 +149,5 @@ mkdirSync(join(GIF, '..'), { recursive: true });
 execFileSync('gifsicle', ['-O3', '--lossy=40', '-o', GIF, raw]);
 if (MP4) ff(['-f', 'concat', '-safe', '0', '-i', concat, '-vf', 'fps=30,scale=1280:-2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '22', '-movflags', '+faststart', MP4]);
 console.log('wrote ' + GIF + (MP4 ? ' and ' + MP4 : ''));
+await B.close();
 process.exit(0);

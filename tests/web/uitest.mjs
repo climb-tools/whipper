@@ -623,33 +623,33 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   await press('#results .fc.on .wi'); await frames();
   check(/lands on a ledge 8\.0 m up at \d+ km\/h/.test(await tipNow()), `a ledge under the climber: the mark says they land on it (${(await tipNow()).slice(0, 60)})`);
   { // slabs, turning the wall, the first quickdraw's sling, the ground before the rope comes tight
-  // a slab the climber slides down: no impact speed into the wall
-  await go(URL_ + '?' + name + 's1#angle=-60&tab=results&bar=1');
-  const slid = await js(`(() => { const s = window.whipper.all()[0].sc.summary; return [s.climber_on_slab, s.climber_slid_m, !!s.climber_stops, s.climber_wall_hit, document.querySelector('#results .fc.on dl > div:last-child dd').textContent]; })()`);
-  check(slid[0] === true && slid[1] > 0.1 && !slid[2] && slid[3] === null && slid[4] === '–', `on a slab the climber slides down the rock and has no wall impact speed (${slid[1].toFixed(1)} m, wall ${slid[4]})`);
-  // a slab so flat that friction holds the climber on the rock before the rope comes tight: said while building and on the card
-  await go(URL_ + '?' + name + 's2#angle=-70&bar=1');
-  const onRock = await js(`[[...document.querySelectorAll('#lLive text')].some((t) => t.textContent === 'stops on the rock'), /Slides down the rock/.test(document.getElementById('setup').textContent)]`);
-  check(onRock[0] && onRock[1], `friction holds the climber on a flat slab: the picture says "stops on the rock", the Overview the slide (${onRock})`);
-  await go(URL_ + '?' + name + 's3#angle=-70&tab=results&bar=1');
-  const stopped = await js(`(() => { const s = window.whipper.all()[0].sc.summary, c = document.querySelector('#results .fc.on'); return [!!s.climber_stops, c.querySelector('.fnote')?.textContent || '', [...c.querySelectorAll('dl > div')].filter((d) => d.classList.contains('na')).length]; })()`);
-  check(stopped[0] && /^The climber stops on the rock after \d+\.\d m\. The rope does not come tight\.$/.test(stopped[1]) && stopped[2] === 4, `and the card says where they stop, with no forces (${stopped[1]}, ${stopped[2]} numbers left out)`);
-  // turning the wall keeps the height of every kink
-  await go(URL_ + '?' + name + 's4#shape=roof&bar=1');
-  const ctrl0 = await js(`window.whipper.state().geo.ctrl.map((p) => p.slice())`);
-  for (let i = 0; i < 3; i++) { await press('#dockBuild [data-act="lean"][data-d="1"]'); await frames(); }
-  const ctrl1 = await js(`window.whipper.state().geo.ctrl`), leanOf = (c) => Math.atan2(c.at(-1)[0] - c[0][0], c.at(-1)[1] - c[0][1]) * 180 / Math.PI;
-  check(ctrl1.length === ctrl0.length && ctrl1.every((p, i) => p[1] === ctrl0[i][1]) && Math.round(leanOf(ctrl1)) === Math.round(leanOf(ctrl0)) + 3, `turning the wall 3° keeps the height of every kink (${ctrl1.map((p) => p[1].toFixed(2)).join(', ')} m)`);
-  // a belayer pulled into a long first quickdraw pushes its carabiner up the rope until the sling is taut, and stops 0.3 m short of it
-  await go(URL_ + '?' + name + 's5#len=1.2&belayx=0.9&climber=95&belayer=50&above=3&catches=braced&tab=results&bar=1');
-  const sling = await js(`(() => { const D = window.whipper.derived(), f = window.whipper.all()[0], raw = f.sc.raw, b0 = D.route.draws[0]; let best = 9, cb = 0;
-    raw.belayerAlong.forEach((al, j) => { const c = [raw.firstAt[0][j], raw.firstAt[1][j], raw.firstAt[2][j]], B = [D.belay3[0] + D.hd3[0] * al, D.belay3[1] + raw.belayerUp[j], D.belay3[2] + D.hd3[2] * al], d = Math.hypot(c[0] - B[0], c[1] - B[1], c[2] - B[2]); if (d < best) { best = d; cb = Math.hypot(c[0] - b0[0], c[1] - b0[1], c[2] - b0[2]); } });
-    return [!!f.sc.summary.belayer_hit, best, cb, D.route.drawLengths[0]]; })()`);
-  check(sling[0] && Math.abs(sling[1] - 0.3) < 0.02 && Math.abs(sling[2] - sling[3]) < 0.01, `a belayer pulled into a ${sling[3]} m first quickdraw stops ${sling[1].toFixed(2)} m short of its carabiner, the sling taut (${sling[2].toFixed(2)} m)`);
-  // a fall that reaches the ground before the rope comes tight is said while building
-  await go(URL_ + '?' + name + 's6#draws=2&above=3&bar=1');
-  const first = await js(`[window.whipper.derived().hitsGround, [...document.querySelectorAll('#lLive text')].some((t) => t.textContent === 'hits the ground first'), /Hits the ground/.test(document.getElementById('setup').textContent)]`);
-  check(first.every(Boolean), `one quickdraw low down and the climber 3 m above it: "hits the ground first" in the picture and the Overview (${first})`);
+    // a slab the climber slides down: no impact speed into the wall
+    await go(URL_ + '?' + name + 's1#angle=-60&tab=results&bar=1');
+    const slid = await js(`(() => { const s = window.whipper.all()[0].sc.summary; return [s.climber_on_slab, s.climber_slid_m, !!s.climber_stops, s.climber_wall_hit, document.querySelector('#results .fc.on dl > div:last-child dd').textContent]; })()`);
+    check(slid[0] === true && slid[1] > 0.1 && !slid[2] && slid[3] === null && slid[4] === '–', `on a slab the climber slides down the rock and has no wall impact speed (${slid[1].toFixed(1)} m, wall ${slid[4]})`);
+    // a slab so flat that friction holds the climber on the rock before the rope comes tight: said while building and on the card
+    await go(URL_ + '?' + name + 's2#angle=-70&bar=1');
+    const onRock = await js(`[[...document.querySelectorAll('#lLive text')].some((t) => t.textContent === 'stops on the rock'), /Slides down the rock/.test(document.getElementById('setup').textContent)]`);
+    check(onRock[0] && onRock[1], `friction holds the climber on a flat slab: the picture says "stops on the rock", the Overview the slide (${onRock})`);
+    await go(URL_ + '?' + name + 's3#angle=-70&tab=results&bar=1');
+    const stopped = await js(`(() => { const s = window.whipper.all()[0].sc.summary, c = document.querySelector('#results .fc.on'); return [!!s.climber_stops, c.querySelector('.fnote')?.textContent || '', [...c.querySelectorAll('dl > div')].filter((d) => d.classList.contains('na')).length]; })()`);
+    check(stopped[0] && /^The climber stops on the rock after \d+\.\d m\. The rope does not come tight\.$/.test(stopped[1]) && stopped[2] === 4, `and the card says where they stop, with no forces (${stopped[1]}, ${stopped[2]} numbers left out)`);
+    // turning the wall keeps the height of every kink
+    await go(URL_ + '?' + name + 's4#shape=roof&bar=1');
+    const ctrl0 = await js(`window.whipper.state().geo.ctrl.map((p) => p.slice())`);
+    for (let i = 0; i < 3; i++) { await press('#dockBuild [data-act="lean"][data-d="1"]'); await frames(); }
+    const ctrl1 = await js(`window.whipper.state().geo.ctrl`), leanOf = (c) => Math.atan2(c.at(-1)[0] - c[0][0], c.at(-1)[1] - c[0][1]) * 180 / Math.PI;
+    check(ctrl1.length === ctrl0.length && ctrl1.every((p, i) => p[1] === ctrl0[i][1]) && Math.round(leanOf(ctrl1)) === Math.round(leanOf(ctrl0)) + 3, `turning the wall 3° keeps the height of every kink (${ctrl1.map((p) => p[1].toFixed(2)).join(', ')} m)`);
+    // a belayer pulled into a long first quickdraw pushes its carabiner up the rope until the sling is taut, and stops 0.3 m short of it
+    await go(URL_ + '?' + name + 's5#len=1.2&belayx=0.9&climber=95&belayer=50&above=3&catches=braced&tab=results&bar=1');
+    const sling = await js(`(() => { const D = window.whipper.derived(), f = window.whipper.all()[0], raw = f.sc.raw, b0 = D.route.draws[0]; let best = 9, cb = 0;
+      raw.belayerAlong.forEach((al, j) => { const c = [raw.firstAt[0][j], raw.firstAt[1][j], raw.firstAt[2][j]], B = [D.belay3[0] + D.hd3[0] * al, D.belay3[1] + raw.belayerUp[j], D.belay3[2] + D.hd3[2] * al], d = Math.hypot(c[0] - B[0], c[1] - B[1], c[2] - B[2]); if (d < best) { best = d; cb = Math.hypot(c[0] - b0[0], c[1] - b0[1], c[2] - b0[2]); } });
+      return [!!f.sc.summary.belayer_hit, best, cb, D.route.drawLengths[0]]; })()`);
+    check(sling[0] && Math.abs(sling[1] - 0.3) < 0.02 && Math.abs(sling[2] - sling[3]) < 0.01, `a belayer pulled into a ${sling[3]} m first quickdraw stops ${sling[1].toFixed(2)} m short of its carabiner, the sling taut (${sling[2].toFixed(2)} m)`);
+    // a fall that reaches the ground before the rope comes tight is said while building
+    await go(URL_ + '?' + name + 's6#draws=2&above=3&bar=1');
+    const first = await js(`[window.whipper.derived().hitsGround, [...document.querySelectorAll('#lLive text')].some((t) => t.textContent === 'hits the ground first'), /Hits the ground/.test(document.getElementById('setup').textContent)]`);
+    check(first.every(Boolean), `one quickdraw low down and the climber 3 m above it: "hits the ground first" in the picture and the Overview (${first})`);
   }
   // simulation time: 4 s by default; the fall is simulated exactly that long, even with a belayer still sliding far out
   await go(URL_ + '?' + name + 'f#belayx=20&bar=1');

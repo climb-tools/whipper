@@ -1,5 +1,5 @@
 // Headless Chromium over the DevTools protocol, for the UI test (uitest.mjs) and the demo (tools/demo.mjs).
-//   const B = await chromium({ port, profile, onEvent });  B.send(method, params), B.js(expr), B.until(expr, ms, every)
+//   const B = await chromium({ port, profile, onEvent });  B.send(method, params), B.js(expr), B.until(expr, ms, every), B.close()
 // onEvent sees every message from the browser (console output, screencast frames …). The browser goes with the process.
 import { spawn } from 'node:child_process';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -24,5 +24,7 @@ export async function chromium({ port, profile, onEvent }) {
   const js = async (expr) => { const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true }); if (r.result.exceptionDetails) throw new Error(expr + ' -> ' + JSON.stringify(r.result.exceptionDetails)); return r.result.result.value; };
   // wait for a condition in the page rather than for a fixed time; false when it has not come within ms
   const until = async (expr, ms = 20000, every = 30) => { const t0 = Date.now(); for (;;) { try { if (await js(expr)) return true; } catch (_) {} if (Date.now() - t0 > ms) return false; await sleep(every); } };
-  return { chrome, send, js, until };
+  // the browser gone: before its profile folder may be deleted
+  const close = () => new Promise((r) => { if (chrome.exitCode !== null || chrome.signalCode) return r(); chrome.once('exit', r); chrome.kill(); });
+  return { chrome, send, js, until, close };
 }

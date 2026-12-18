@@ -15,7 +15,7 @@ module.exports = function loadPage(o = {}) {
   const files = o.model ? ['0_model.js'] : ['0_model.js', '0_wall.js', '1_core.js'];
   const code = files.map(src).join('\n').replace('/*__WASM__*/', wasm);
   const names = (o.model ? MODEL_NAMES : NAMES).concat(o.names || []);
-  const ret = '{' + names.map((n) => `${n}: typeof ${n} === 'undefined' ? undefined : ${n}`).join(',') + '}'; // a name an older page lacks is undefined
+  const ret = '{' + names.join(',') + '}'; // a name the page lacks stops the loading
   const window = { matchMedia: () => ({ matches: false }) };
   const page = new Function('window', code + '\n;' + (o.tail || '') + '\nreturn ' + ret + ';')(window);
   return page.loadModel().then(() => page);

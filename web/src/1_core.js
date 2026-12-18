@@ -305,7 +305,7 @@ function solveOff() {
 }
 function computeRuns() {
   const live = S.tab === 'results', g = S.geo, t0 = performance.now();
-  const wall = [JSON.stringify(g.ctrl), g.draws, sides(), lens0(), g.belayX, g.belayZ, g.above, S.simTime].join(';') + '#';
+  const wall = [g.ctrl.join(' '), g.draws, sides(), lens0(), g.belayX, g.belayZ, g.above, S.simTime].join(';') + '#';
   S.cur = clamp(S.cur, 0, S.sets.length - 1);
   ALL = [];
   S.sets.forEach((set, si) => {
@@ -362,7 +362,7 @@ function showFall(id) { const r = ALL.find((x) => x.id === id); if (r) { S.cur =
 const DERIVED = new Map(), DERIVED_MAX = 80; // the measures of the last walls, until there are more than DERIVED_MAX
 function derive(geo, set) {
   const s = set || curSet(); // the wall as the shown set has it, unless another set is asked for
-  const RC = ROCK_CONTACT, key = [!!MODEL, S.view, geo.ctrl.join(' '), geo.draws, sides(), lens0(), geo.belayX, geo.belayZ, geo.above, s.slack_m, s.draw_m, s.friction, s.grip, s.rock, s.push, RC.rMin, RC.rMax, RC.near].join(';');
+  const key = [!!MODEL, S.view, geo.ctrl.join(' '), geo.draws, sides(), lens0(), geo.belayX, geo.belayZ, geo.above, s.slack_m, s.draw_m, s.friction, s.grip, s.rock, s.push, ...Object.values(ROCK_CONTACT)].join(';');
   if (!DERIVED.has(key)) { if (DERIVED.size > DERIVED_MAX) DERIVED.clear(); DERIVED.set(key, measure(geo, s)); }
   return DERIVED.get(key);
 }
@@ -375,9 +375,8 @@ function rockContacts(prof, C3, ss) {
   for (let k = 0; k + 1 < C3.length; k++) ropeOver(prof, C3[k], ss[k], C3[k + 1], ss[k + 1]).forEach((c) => found.push(Object.assign(c, { after: k })));
   return found;
 }
-/* How hard rope on rock holds. No corner of real rock is sharp: seen close, each
-   is rounded to at least rMin, so the rope always has some rock under it. A CONTACT is the corners the rope lies on in a
-   row between the same two quickdraws. Its length L is rMin times its turn, plus the rock between and beside its
+/* How hard rope on rock holds. No corner of real rock is sharp: seen close, each is rounded to at least rMin, so the rope
+   always has some rock under it. A CONTACT is the corners the rope lies on in a row between the same two quickdraws. Its length L is rMin times its turn, plus the rock between and beside its
    corners that lies under the rope (below). Its effective radius is L ÷ (its whole turn), at least rMin, at most rMax.
    Spread over more rock the rope presses less on each part of it, and friction rises as the pressure falls, by the same
    exponent the carabiners' friction falls with the load (EXPONENT): the contact's coefficient is the rock's ×
