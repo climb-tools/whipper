@@ -542,17 +542,21 @@ fn run_lead(args: &[String]) {
             None => println!("  into the wall the climber swings clear of it, or only touches it"),
         }
     }
-    if let Some(speed) = o.belayer_hit_wall.filter(|&v| v >= 2.5) {
+    // the page's warning scale: from 10 km/h as shown, in whole km/h
+    let warns = |v: f64| (v * 3.6).round() >= 10.0;
+    if let Some(speed) = o.belayer_hit_wall.filter(|&v| warns(v)) {
         println!(
             "  WARNING       the belayer is pulled into the wall and hits it at {speed:.1} m/s"
         );
     }
     if let Some(speed) = o.belayer_hit_draw {
-        println!(
-            "  WARNING       the belayer is pulled into the first quickdraw at {speed:.1} m/s; \
-             from then on the belay acts as a fixed point"
-        );
-    } else if let Some(speed) = o.belayer_ran_in.filter(|&v| v >= 2.5) {
+        if warns(speed) {
+            println!(
+                "  WARNING       the belayer is pulled into the first quickdraw at {speed:.1} m/s; \
+                 from then on the belay acts as a fixed point"
+            );
+        }
+    } else if let Some(speed) = o.belayer_ran_in.filter(|&v| warns(v)) {
         println!(
             "  WARNING       the belayer is pulled all the way in and arrives under the first \
              quickdraw at {speed:.1} m/s"
