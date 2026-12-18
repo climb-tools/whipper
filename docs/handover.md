@@ -66,10 +66,10 @@ warning says what happens, why it matters and what to change.
   bolt passes a lip.
 - Rope on rock during the catch (`rockMean`): a time average over the first simulation,
   from the rope coming tight to the climber's peak force, then a second simulation with
-  the averaged contacts as fixed points. Where the rope lifts off one of them, it has no
-  friction there, but the rope is still taken through it: a belayer who moves past such
-  a point is pulled toward it. The Overview's table shows the contacts as everyone
-  starts; the film shows the fall's.
+  the averaged contacts as fixed points. Where the rope lifts off one between two
+  quickdraws, it has no friction there, but the rope is still taken through it; below
+  the first quickdraw and beyond the last it runs straight past. The Overview's table
+  shows the contacts as everyone starts; the film shows the fall's.
 - Unsettled solver steps remain in some falls (e.g. the 60 m wall with two roofs, soft
   catch): being diagnosed.
 - A ledge's result card says "hits the ground". Not tried on real phones, Firefox,

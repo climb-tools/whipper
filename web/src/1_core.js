@@ -400,7 +400,6 @@ function rockContacts(prof, C3, ss) {
    length grows and shrinks smoothly as corners come to touch or leave the rope. rMin, rMax and near are guesses; rMax
    keeps the coefficient within ×1.9 of the rock's, as far as the load exponent is stretched here. */
 const ROCK_CONTACT = { rMin: 0.05, rMax: 1.0, near: 0.05 };
-const TOUCH_DEG = 0.5; // a touch the rope bends over by less is no touch
 /* The contacts of the route. rk: the rock points in route order, { after, j, p3, turn (degrees) }; C3: the loaded
    carabiners and ss their bolts' distances along the wall; mu: the rock's coefficient. Each contact: the indices into rk,
    its turn (degrees), length len, radius r, coefficient mu, and hold, the tension ratio it holds at 2 kN. */
@@ -518,11 +517,6 @@ function measure(geo, set) {
     if (m2.error) break;
     pts = next; m = m2;
   }
-  // a touch the rope hardly bends over is no touch
-  if (!m.error && pts.some((p, i) => p.rock && m.turns[i] < TOUCH_DEG)) {
-    const firm = pts.filter((p, i) => !p.rock || m.turns[i] >= TOUCH_DEG), m2 = survey(firm);
-    if (!m2.error) { pts = firm; m = m2; }
-  }
   const rocks = [];
   pts.forEach((p, i) => { if (p.rock) rocks.push({ idx: i, after: p.after, j: p.j, p3: p.p, turn: m.error ? 0 : m.turns[i] }); });
   // how hard each contact holds (contactRuns), and the contact as the model gets it: one point with its whole turn
@@ -576,19 +570,20 @@ function measure(geo, set) {
    peak force, the whole rope is laid over the rock: belayer, every carabiner where the model has it then, the climber.
    Each corner it touches is averaged over that time: its turn, its share of its contact's length and, weighted by the
    turn, its place; while the rope is clear of it, it counts as zero. Corners that were in one contact at any instant are
-   one contact, with the contact law of contactRuns, if it turns the rope by TOUCH_DEG or more. The second fall (pass 2)
-   has those contacts as points of the route; the model measures the turn at each anew every step, and none where the
-   rope lifts off. When the contacts are those of pass 1 (within MEAN_SAME), pass 1 is the fall. Returns the geometry of
+   one contact, with the contact law of contactRuns (one the rope hardly bends over holds next to nothing). The second
+   fall (pass 2) has those contacts as points of the route; the model measures the turn at each anew every step, and
+   none where the rope lifts off. When the contacts are those of pass 1, pass 1 is the fall: what the model gets of
+   each, its place, its coefficient and its way out of the rock, is the same within MEAN_SAME. Returns the geometry of
    pass 2 (as derive's, see measure), or null for none. geo: the wall; D: derive's of it; r: pass 1 (runLead). */
 const LOADED_KN = 0.05; // the rope holds the climber from this tension on
-const MEAN_SAME = { m: 0.02, deg: 1 };
+const MEAN_SAME = { m: 0.02, mu: 0.01, deg: 1 }; // place in m, coefficient relative, way out of the rock in degrees
 function rockMean(geo, D, set, r) {
   const prof = D.prof, n = D.C3.length, mu = rockById(set.rock).mu;
   if (prof.pts.length < 3 || r.groundHit && r.groundHit.t < 0) return null; // a straight wall, or no rope tight
   const from = r.climberForce.findIndex((f) => f > LOADED_KN), to = Math.min(r.height.length - 1, Math.round(r.tPeak / r.dt));
   if (from < 0 || from > to) return null;
   const acc = new Map(), mB = [0, 0, 0], mH = [0, 0, 0], mC = D.C3.map(() => [0, 0, 0]), z = D.C3[n - 1][2];
-  let N = 0, down = 0;
+  let N = 0;
   for (let i = from; i <= to; i++) {
     N++;
     const al = r.belayerAlong[i], B = [D.belay3[0] + D.hd3[0] * al, D.belay3[1] + r.belayerUp[i], D.belay3[2] + D.hd3[2] * al];
@@ -596,14 +591,13 @@ function rockMean(geo, D, set, r) {
     const H = [r.climberOut[i], r.height[i], z], sn = nearest(prof, H).s, sH = sn + (sn < D.ss[n - 1] ? -1e-6 : 1e-6), cs = D.qIdx.map((q) => r.pointsAt[q].map((a) => a[i]));
     const ends = [B].concat(cs, [H]), es = [0].concat(D.ss, [sH]);
     for (let d = 0; d < 3; d++) { mB[d] += B[d]; mH[d] += H[d]; cs.forEach((c, k) => { mC[k][d] += c[d]; }); }
-    if (sH < es[n]) down++;
     // the rope's way, belayer to climber, over the corners it would cut through, and the turn at each. A corner the rope
     // pulls away from (as the model has it: it turns there out of the rock) does not hold it: the way is laid again
-    // without the one it pulls away from most, until none is left
-    let hit = rockContacts(prof, ends, es);
-    while (hit.length) {
-      const way = [];
-      for (let k = 0, h = 0; k <= n; k++) { way.push(ends[k]); for (; h < hit.length && hit[h].after === k; h++) { hit[h].w = way.length; way.push(hit[h].p3); } }
+    // without the one it pulls away from most, until none is left. at: where each stretch starts on the way
+    let hit = rockContacts(prof, ends, es), way, at;
+    for (;;) {
+      way = []; at = [];
+      for (let k = 0, h = 0; k <= n; k++) { at.push(way.length); way.push(ends[k]); for (; h < hit.length && hit[h].after === k; h++) { hit[h].w = way.length; way.push(hit[h].p3); } }
       way.push(ends[n + 1]);
       let worst = null;
       hit.forEach((c) => { c.turn = turn3(way[c.w - 1], way[c.w], way[c.w + 1]); c.off = pullOff(way[c.w - 1], way[c.w], way[c.w + 1], c.out); if (c.off >= 0 && (!worst || c.off > worst.off)) worst = c; });
@@ -611,6 +605,10 @@ function rockMean(geo, D, set, r) {
       hit = hit.filter((c) => c !== worst);
     }
     if (!hit.length) continue;
+    // how far along the rope from the start of its stretch each corner is
+    const run = [0];
+    for (let w = 1; w < way.length; w++) run.push(run[w - 1] + Math.hypot(way[w][0] - way[w - 1][0], way[w][1] - way[w - 1][1], way[w][2] - way[w - 1][2]));
+    hit.forEach((c) => { c.along = run[c.w] - run[at[c.after]]; });
     // the contacts of each stretch that has any, each over its corners from low to high along the wall
     for (let k = 0; k <= n; k++) {
       let mine = hit.filter((c) => c.after === k);
@@ -623,8 +621,8 @@ function rockMean(geo, D, set, r) {
         ct.idx.forEach((m) => {
           const c = mine[m], key = k * 1000 + c.j;
           let e = acc.get(key);
-          if (!e) acc.set(key, e = { after: k, j: c.j, out: c.out, turn: 0, len: 0, p: [0, 0, 0], up: null });
-          e.turn += c.turn; e.len += ct.len * c.turn / total;
+          if (!e) acc.set(key, e = { after: k, j: c.j, out: c.out, turn: 0, len: 0, along: 0, p: [0, 0, 0], up: null });
+          e.turn += c.turn; e.len += ct.len * c.turn / total; e.along += c.along * c.turn;
           for (let d = 0; d < 3; d++) e.p[d] += c.p3[d] * c.turn;
           if (first) join(first, e); else first = e;
         });
@@ -632,24 +630,27 @@ function rockMean(geo, D, set, r) {
     }
   }
   for (let d = 0; d < 3; d++) { mB[d] /= N; mH[d] /= N; mC.forEach((c) => { c[d] /= N; }); }
-  // the mean contacts, their corners in the rope's order
-  const corners = [...acc.values()].filter((e) => e.turn > 0).sort((a, b) => a.after - b.after || a.j - b.j), mc = [], of = new Map();
+  // the mean contacts, their corners in the rope's order: by stretch, then by how far along it they lie on average
+  const corners = [...acc.values()].filter((e) => e.turn > 0).sort((a, b) => a.after - b.after || a.along / a.turn - b.along / b.turn), mc = [], of = new Map();
   corners.forEach((e) => {
     const k = { j: e.j, p3: e.p.map((v) => v / e.turn), out: e.out, turn: e.turn / N, len: e.len / N }, top = root(e);
     if (!of.has(top)) { of.set(top, { after: e.after, ks: [] }); mc.push(of.get(top)); }
     of.get(top).ks.push(k);
   });
-  const kept = mc.filter((c) => {
-    if (c.after === n && down * 2 > N) c.ks.reverse(); // the climber below the last bolt: the rope comes down to them
+  const kept = mc.map((c) => {
     c.turn = c.ks.reduce((x, k) => x + k.turn, 0); c.len = c.ks.reduce((x, k) => x + k.len, 0);
     contactLaw(c, rad(c.turn), mu);
     const a = c.after ? mC[c.after - 1] : mB, b = c.after < n ? mC[c.after] : mH;
     c.pt = oneBend(c.ks.map((k) => ({ p: k.p3, rock: { out: k.out }, after: c.after, j: k.j })), a, b, c.mu);
-    return c.turn >= TOUCH_DEG;
+    return c;
   });
   // the same as pass 1: nothing to do
-  const was = D.contacts;
-  if (kept.length === was.length && kept.every((c, i) => c.after === was[i].after + 1 && Math.hypot(...[0, 1, 2].map((d) => c.pt.p[d] - D.route.draws[was[i].at][d])) < MEAN_SAME.m && Math.abs(c.turn - was[i].turn) < MEAN_SAME.deg)) return null;
+  const was = D.contacts, same = (c, w) => {
+    const p = D.route.draws[w.at], rk = D.route.rock[w.at], o = c.pt.rock.out;
+    return c.after === w.after + 1 && Math.hypot(c.pt.p[0] - p[0], c.pt.p[1] - p[1], c.pt.p[2] - p[2]) < MEAN_SAME.m && Math.abs(c.mu / rk.mu - 1) < MEAN_SAME.mu &&
+      o[0] * rk.out[0] + o[1] * rk.out[1] + o[2] * rk.out[2] > Math.cos(rad(MEAN_SAME.deg));
+  };
+  if (kept.length === was.length && kept.every((c, i) => same(c, was[i]))) return null;
   // pass 2's route: the quickdraws, and the contacts between them and at either end
   const pts = [];
   for (let k = 0; k <= n; k++) {
