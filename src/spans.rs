@@ -133,6 +133,17 @@ enum Slip {
     TowardBelayer,
 }
 
+/// The rope's law for an attempt at a step: as it is, or bent for one of
+/// the later attempts of [`Spans::settle`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Law {
+    Plain,
+    /// The rope may push.
+    Pushing,
+    /// Internal friction resists a stretch too.
+    BothWays,
+}
+
 /// How hard the solver had to work, for tests and benchmarks.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct SolverStats {
@@ -225,10 +236,7 @@ pub(crate) struct Spans {
     turned: bool,
     /// [`TURN_RATE`] over one step.
     turn: f64,
-    /// The rope may push, for a first approach: see [`Spans::settle`].
-    pushing: bool,
-    /// Friction resists a stretch too, for one step: see [`Spans::settle`].
-    both_ways: bool,
+    law: Law,
 
     stats: SolverStats,
 }
@@ -276,8 +284,7 @@ impl Spans {
             saved_slip: vec![Slip::Stick; spans],
             swept_flow: vec![0.0; spans],
             relax_failures: 0,
-            pushing: false,
-            both_ways: false,
+            law: Law::Plain,
             drag: 0.0,
             by_corners: false,
             slack_at: vec![0.0; spans],
@@ -358,7 +365,7 @@ impl Spans {
         self.turn = TURN_RATE * dt;
         if self.settle(viscosity) {
             self.find_trial_strains(viscosity);
-            self.both_ways = false;
+            self.law = Law::Plain;
         } else {
             // Nothing found the flows. Take the step with the rope held
             // still in every contact instead, which needs no solve.
@@ -377,8 +384,7 @@ impl Spans {
     fn settle(&mut self, viscosity: f64) -> bool {
         self.saved_flow.copy_from_slice(&self.flow);
         self.saved_slip.copy_from_slice(&self.slip);
-        self.by_corners = false;
-        if self.solve(viscosity) {
+        if self.solve(viscosity, false) {
             self.relax_failures = 0;
             return true;
         }
@@ -393,12 +399,10 @@ impl Spans {
         self.stats.second_attempts += 1;
         self.flow.copy_from_slice(&self.saved_flow);
         self.slip.copy_from_slice(&self.saved_slip);
-        self.pushing = true;
-        self.by_corners = false;
-        let found = self.solve(viscosity);
-        self.pushing = false;
-        self.by_corners = false;
-        if found && self.solve(viscosity) {
+        self.law = Law::Pushing;
+        let found = self.solve(viscosity, false);
+        self.law = Law::Plain;
+        if found && self.solve(viscosity, false) {
             self.relax_failures = 0;
             return true;
         }
@@ -421,12 +425,11 @@ impl Spans {
         self.stats.third_attempts += 1;
         self.flow.copy_from_slice(&self.saved_flow);
         self.slip.copy_from_slice(&self.saved_slip);
-        self.both_ways = true;
-        self.by_corners = false;
-        if self.solve(viscosity) {
+        self.law = Law::BothWays;
+        if self.solve(viscosity, false) {
             return true;
         }
-        self.both_ways = false;
+        self.law = Law::Plain;
         false
     }
 
@@ -451,8 +454,10 @@ impl Spans {
     /// Newton's method is then a piecewise-smooth active-set method: it
     /// cannot jump back and forth over a corner, where the root of a span
     /// that is about to go slack can lie in a window of a few nanometres of
-    /// rope. Steps that still make things worse are halved.
-    fn solve(&mut self, viscosity: f64) -> bool {
+    /// rope. Steps that still make things worse are halved. `by_corners`
+    /// starts there.
+    fn solve(&mut self, viscosity: f64, by_corners: bool) -> bool {
+        self.by_corners = by_corners;
         let contacts = self.slip.len();
         self.stats.solves += 1;
         // Misfit before the latest step, and how much of that step is applied.
@@ -573,7 +578,7 @@ impl Spans {
             // there, so the body's give is that of the tension at the turn.
             let turned = before + self.turn;
             let at_turn = self.rope.elastic_tension(turned) + viscosity * self.turn;
-            self.turn_at[i] = if self.both_ways {
+            self.turn_at[i] = if self.law == Law::BothWays {
                 f64::NAN
             } else {
                 (reach - yielding * at_turn.max(0.0)) / (1.0 + turned)
@@ -587,10 +592,10 @@ impl Spans {
             } else {
                 before * viscosity / (viscosity + self.rope.ea1)
             };
-            if slack - before >= self.turn && !self.both_ways {
+            if slack - before >= self.turn && self.law != Law::BothWays {
                 slack = -viscosity * self.turn / self.rope.ea1;
             }
-            self.slack_at[i] = if self.pushing {
+            self.slack_at[i] = if self.law == Law::Pushing {
                 f64::NAN
             } else {
                 reach / (1.0 + slack)
@@ -682,9 +687,7 @@ impl Spans {
             let resting = moved <= FLOW_TOLERANCE;
             if resting || sweep % SWEEPS_PER_NEWTON == 0 {
                 self.swept_flow.copy_from_slice(&self.flow);
-                self.by_corners = true;
-                let found = self.solve(viscosity);
-                self.by_corners = false;
+                let found = self.solve(viscosity, true);
                 if found || resting {
                     return found;
                 }
@@ -888,7 +891,7 @@ impl Spans {
         let law = |length: f64| {
             let strain = length * per_metre - 1.0;
             let change = strain - before;
-            if change < turn || self.both_ways {
+            if change < turn || self.law == Law::BothWays {
                 (
                     rope.elastic_tension(strain) + viscosity * change,
                     rope.elastic_stiffness(strain) + viscosity,
@@ -940,7 +943,7 @@ impl Spans {
                 contracting,
             )
         };
-        if tension > 0.0 || self.pushing {
+        if tension > 0.0 || self.law == Law::Pushing {
             (tension, if_taut, contracting)
         } else {
             (0.0, 0.0, contracting)
