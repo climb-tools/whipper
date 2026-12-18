@@ -70,8 +70,12 @@ warning says what happens, why it matters and what to change.
   quickdraws, it has no friction there, but the rope is still taken through it; below
   the first quickdraw and beyond the last it runs straight past. The Overview's table
   shows the contacts as everyone starts; the film shows the fall's.
-- Unsettled solver steps remain in some falls (e.g. the 60 m wall with two roofs, soft
-  catch): being diagnosed.
+- Every quickdraw but the first is held at full sling length, like a rod, so a sling can
+  push the rope. Wrong in about 1 in 7 fuzz setups with quickdraws close together on
+  different sling lengths. Carabiners that come together during the fall are not grouped.
+  Both are in `docs/todo.md`.
+- Unsettled solver steps remain in some falls, and case 188 (Hard catch, zigzag wall)
+  blows up: the belayer's rock contact, in `docs/todo.md`.
 - A ledge's result card says "hits the ground". Not tried on real phones, Firefox,
   Safari.
 
