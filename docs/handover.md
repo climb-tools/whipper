@@ -64,10 +64,12 @@ warning says what happens, why it matters and what to change.
   little long. Guesses, listed in the page's Assumptions.
 - A rigid quickdraw cannot bend over a corner: its carabiner can jump 25–40 cm as the
   bolt passes a lip.
-- Rope on rock over the fall (`rockMean`): a time average over the first simulation's
-  positions, then a second simulation. The carabiners but the first are taken where
-  they settle before the fall, and the averaged contacts stay put in the second.
-  The Overview's table shows the contacts as everyone starts; the film shows the fall's.
+- Rope on rock during the catch (`rockMean`): a time average over the first simulation,
+  from the rope coming tight to the climber's peak force, then a second simulation with
+  the averaged contacts as fixed points. Where the rope lifts off one of them, it has no
+  friction there, but the rope is still taken through it: a belayer who moves past such
+  a point is pulled toward it. The Overview's table shows the contacts as everyone
+  starts; the film shows the fall's.
 - Unsettled solver steps remain in some falls (e.g. the 60 m wall with two roofs, soft
   catch): being diagnosed.
 - A ledge's result card says "hits the ground". Not tried on real phones, Firefox,

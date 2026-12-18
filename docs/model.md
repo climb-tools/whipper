@@ -310,10 +310,12 @@ Nothing is allocated inside the time loop.
   the first quickdraw), and so can the last (a lip the climber falls past); the height
   above the last bolt is still counted from the last quickdraw. Finding those points is
   left to the caller. The page does it twice for a fall with rock: once with everyone
-  where they start, and once with the rock the whole rope touches over the fall, on
-  average from the rope coming tight to the end, from the belayer to the climber. It
-  simulates the fall again with those points when they differ. Past an outline a quickdraw whose swing would
-  take it into the rock stops at the rock.
+  where they start, and once with the rock the whole rope touches during the catch,
+  from the belayer to the climber, on average from the rope coming tight to the
+  climber's peak force, with every carabiner where the model has it then
+  (`Outcome::point_samples`). It simulates the fall again with those points when they
+  differ. Past an outline a quickdraw whose swing would take it into the rock stops at
+  the rock.
 - The catches are simple. `--catch soft` is a jump: the legs push the belayer up for
   a quarter of a second, hard enough for a jump of `--jump-height` (0.3 m, a belayer's
   own figure), starting `--jump-delay` seconds after the rope comes taut. While they
