@@ -63,6 +63,7 @@
 //! the slack (a little less when they swing, since the rope then runs to
 //! them at a slant).
 
+use crate::bisect;
 use crate::rope::{Rope, G};
 pub use crate::spans::SolverStats;
 use crate::spans::Spans;
@@ -570,15 +571,8 @@ impl LeadFall {
             let needed = Route::new(&at(t)).map_or(0.0, |route| route.free_fall);
             0.5 * g * t * t - needed
         };
-        let (mut early, mut late) = (0.0, (2.0 * still.free_fall() / g).sqrt());
-        for _ in 0..50 {
-            let middle = 0.5 * (early + late);
-            if short(middle) < 0.0 {
-                early = middle;
-            } else {
-                late = middle;
-            }
-        }
+        let late = (2.0 * still.free_fall() / g).sqrt();
+        let (early, _) = bisect(0.0, late, 50, |t| short(t) >= 0.0);
         // On the side where the route is still valid.
         at(early)
     }
@@ -1350,14 +1344,7 @@ impl Route {
                 early = late;
                 late += 0.02;
             }
-            for _ in 0..50 {
-                let middle = 0.5 * (early + late);
-                if reach(middle) < material {
-                    early = middle;
-                } else {
-                    late = middle;
-                }
-            }
+            let (_, late) = bisect(early, late, 50, |t| reach(t) >= material);
             route.free_fall = 0.5 * fall.g * late * late;
             route.taut = Some((start + swing.push_off * late, swing.push_off, fall.g * late));
             route.turn_to_climber(
@@ -1952,15 +1939,7 @@ fn fly(
         let (next_x, next_y, next_up) = after(FLIGHT_STEP);
         if landing.is_none() && rest.is_none() && next_y <= HARNESS_HEIGHT {
             // The ground, unless the rope comes taut first.
-            let (mut early, mut late) = (0.0, FLIGHT_STEP);
-            for _ in 0..50 {
-                let middle = 0.5 * (early + late);
-                if after(middle).1 <= HARNESS_HEIGHT {
-                    late = middle;
-                } else {
-                    early = middle;
-                }
-            }
+            let (_, late) = bisect(0.0, FLIGHT_STEP, 50, |s| after(s).1 <= HARNESS_HEIGHT);
             let (ground_x, ground_y, ground_up) = after(late);
             if !taut(ground_x, ground_y) {
                 landing = Some((t + late, -ground_up, 0.0, ground_x));
@@ -1968,16 +1947,10 @@ fn fly(
             }
         }
         if taut(next_x, next_y) {
-            let (mut early, mut late) = (0.0, FLIGHT_STEP);
-            for _ in 0..50 {
-                let middle = 0.5 * (early + late);
-                let (mx, my, _) = after(middle);
-                if taut(mx, my) {
-                    late = middle;
-                } else {
-                    early = middle;
-                }
-            }
+            let (_, late) = bisect(0.0, FLIGHT_STEP, 50, |s| {
+                let (x, y, _) = after(s);
+                taut(x, y)
+            });
             let (x, y, up_speed) = after(late);
             t += late;
             if landing.is_none() && rest.is_none() {

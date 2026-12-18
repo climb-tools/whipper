@@ -267,15 +267,7 @@ impl Face {
                 return None;
             }
         }
-        for _ in 0..40 {
-            let middle = 0.5 * (inside + x);
-            if clear(middle) {
-                x = middle;
-            } else {
-                inside = middle;
-            }
-        }
-        Some(x)
+        Some(crate::bisect(inside, x, 40, clear).1)
     }
 
     /// The highest rock that counts as ground under `x`, if a harness at
