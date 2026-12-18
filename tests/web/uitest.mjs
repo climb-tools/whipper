@@ -143,6 +143,8 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   check(await keyRows() === 'Height above the last quickdraw | Free fall | Where the rope comes tight: height above the ground | How much the rope turns at a quickdraw | Slack | Belayer from the wall', `a tap on it opens the key, one line for each mark (${await keyRows()})`);
   await press('#infop'); await frames();
   check(await infoAt() === '0,true,false,false', 'a tap on the key closes it');
+  await press('#stagetop .tinfo'); await frames(); await press('[data-act="view"][data-v="front"]'); await frames();
+  check(await infoAt() === '0,true,false,false' && await js(`window.whipper.state().view`) === 'side', 'a tap outside the open key only closes it: Front is not chosen');
   const geo0 = await js(`document.getElementById('meas').textContent`);
   const esc = async () => { await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`); await frames(); };
   await group('gear'); await slide('slack_m', 0.6); await esc();

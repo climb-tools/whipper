@@ -162,6 +162,9 @@ function ruleAt(D) {
   let y1 = Math.max(Y(D.yh) - 11, rb + 14);
   let y2 = Math.max(Y((D.yh + ty) / 2) + 5, y1 + ph + 2);
   let y3 = Math.max(Y(ty) + 11, y2 + ph + 2);
+  // on a low wall drawn small the stack would reach down to the foot, the belayer and the slack: it goes up instead, onto the sky
+  const yEnd = hit ? y2 : y3, lim = cam.gy - 30;
+  if (yEnd > lim) { const up = Math.min(yEnd - lim, Math.max(0, y1 - (rb + 14))); y1 -= up; y2 -= up; y3 -= up; }
   const pills = [[y1, f1(S.geo.above), 'above'], [y2, f1(D.freeFall), 'free']].concat(hit ? [] : [[y3, f1(D.tightY), 'tight']]);
   D.boxes = pills.map((p) => ({ x0: RULE.px, x1: RULE.px + tw(p[1], '700 12px Figtree') + 16, y: p[0] }));
   return { hit, ty, lb, pills, yh: D.yh, y0: Math.min(y1, Y(D.yh)) };
@@ -598,7 +601,7 @@ function buildLive(D) {
   const st = act.st;
   let h = '', lab = '';
   // rope turn at the first quickdraw, and where the rope turns most on the rock
-  if (D.turns[0] >= 1) { const p = add(st.C[0], [1, 0], 0.62); lab += gpill(X(p[0]) + 6, Y(p[1]) - 4, Math.round(D.turns[0]) + '°', { anchor: 'start', g: 'turn', m: 'turn' }); }
+  if (D.turns[0] >= 1) { const c0 = P2(st.C[0]); lab += gpill(c0[0] + Math.max(0.62 * cam.k, 18) + 6, c0[1] - 4, Math.round(D.turns[0]) + '°', { anchor: 'start', g: 'turn', m: 'turn' }); }
   const big = D.contacts.reduce((a, c) => (!a || c.turn > a.turn ? c : a), null), bp = big && D.rocks[big.idx[big.idx.length >> 1]].p;
   if (big && big.turn >= 3) lab += pill(X(bp[0]) + 16, Y(bp[1]) + 2, 'rope on rock ' + rockLen(big.len) + ', turns ' + Math.round(big.turn) + '°', { anchor: 'start', bg: '#ff8a1f', fg: INK });
   const fd = fallDims(D); h += fd.h;

@@ -195,6 +195,15 @@ const infoKey = (front) => `<div class="infop" id="infop" data-act="info" role="
   keyRow(swatch(RULE.above), 'Height above the last quickdraw') + keyRow(swatch(INK), 'Free fall') + keyRow(swatch(RULE.tight[0]), 'Where the rope comes tight: height above the ground') +
   keyRow(glyphIcon('turn'), 'How much the rope turns at a quickdraw') + (front ? '' : keyRow(glyphIcon('slack'), 'Slack')) +
   keyRow(glyphIcon('dist'), front ? 'Belayer from the middle' : 'Belayer from the wall') + '</div>';
+/* A press anywhere outside the open key only closes it: the press and the click after it reach nothing else (no drag, no switch) */
+let eatClick = 0;
+document.addEventListener('pointerdown', (e) => {
+  eatClick = 0;
+  if (!infoOn || (e.target.closest && e.target.closest('.infop, .tinfo'))) return;
+  e.preventDefault(); e.stopPropagation(); eatClick = performance.now();
+  infoOn = false; renderStageTop();
+}, true);
+document.addEventListener('click', (e) => { if (eatClick && performance.now() - eatClick < 1500) { eatClick = 0; e.preventDefault(); e.stopPropagation(); } }, true);
 const infoButton = () => `<button class="pill zoomb tinfo" data-act="info" aria-expanded="${infoOn}" aria-controls="infop" aria-label="What the marks mean" title="What the marks mean"><span>i</span></button>` + (infoOn ? infoKey(S.view === 'front') : '');
 function renderStageTop() {
   const mode = stageEl.dataset.mode, front = S.view === 'front';
