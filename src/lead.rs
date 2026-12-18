@@ -1398,9 +1398,6 @@ impl Route {
                 + fall.slack
                 - taken_in
                 - beyond;
-            if beyond > 0.0 && out.hypot(above) >= material {
-                return err("the rope over the rock beyond the last quickdraw is too short to reach the climber");
-            }
             route.last_material = material;
             if let Some(face) = &route.face {
                 // Past an outline the flight can meet rock and ledges.
@@ -1410,12 +1407,18 @@ impl Route {
                     swing,
                     fall.climber_rock_friction,
                     fall.g,
-                    top,
+                    |x, y| route.pivot(x, y),
                     material,
                 )?;
                 route.free_fall = flight.drop;
                 route.taut = Some(flight.taut);
-                route.turn_to_climber(flight.taut.x - top[0], route.free_fall - above, material);
+                let (out, drop) = (flight.taut.x - top[0], route.free_fall - above);
+                let length = if beyond > 0.0 {
+                    out.hypot(drop)
+                } else {
+                    material
+                };
+                route.turn_to_climber(out, drop, length);
                 route.flight = Some(flight);
                 return route.checked(taken_in);
             }
@@ -1706,13 +1709,18 @@ impl Route {
     /// The two strands pull a point of rock along `outgoing - incoming`:
     /// rope that pulls out of the rock has lifted off, and turns nothing.
     fn turn_cosine(&self, i: usize, incoming: V3, outgoing: V3) -> f64 {
-        let lifted = self.on_rock
-            && self.out_of_rock[i].is_some_and(|out| dot(sub(outgoing, incoming), out) >= 0.0);
-        if lifted {
+        if self.lifts_off(i, incoming, outgoing) {
             1.0
         } else {
             dot(incoming, outgoing).clamp(-1.0, 1.0)
         }
+    }
+
+    /// Whether the rope at point `i` of rock, from `incoming` to `outgoing`,
+    /// pulls out of the rock.
+    fn lifts_off(&self, i: usize, incoming: V3, outgoing: V3) -> bool {
+        self.on_rock
+            && self.out_of_rock[i].is_some_and(|out| dot(sub(outgoing, incoming), out) >= 0.0)
     }
 
     /// The rope leaves the last carabiner toward a climber who hangs `out`
@@ -1727,6 +1735,29 @@ impl Route {
         };
         self.turn_cosines[last] = cosine;
         self.turn_angles[last] = quick_acos(self.turn_cosines[last]);
+    }
+
+    /// Where the rope to a swinging climber at `x` out and `y` up runs
+    /// straight from, and how much rope lies between there and the last
+    /// point of the route. That is the last point itself, unless it is rock
+    /// beyond the last quickdraw that the rope to the climber does not bend
+    /// over: then the rope runs straight from the last quickdraw.
+    fn pivot(&self, x: f64, y: f64) -> (V3, f64) {
+        let last = self.carabiners.len() - 1;
+        let top = self.carabiners[last];
+        let Some(out) = self.out_of_rock[last].filter(|_| self.last_draw < last) else {
+            return (top, 0.0);
+        };
+        // The rope bends over the rock while the climber is on the rock's
+        // side of the line from the last quickdraw over it; it comes off
+        // where they cross that line, with no jump in its length.
+        let incoming = self.last_incoming;
+        let side = |v: [f64; 2]| incoming[0] * v[1] - incoming[1] * v[0];
+        if side([x - top[0], y - top[1]]) * side([-out[0], -out[1]]) >= 0.0 {
+            return (top, 0.0);
+        }
+        let beyond: f64 = self.span_lengths[self.last_draw + 1..].iter().sum();
+        (self.carabiners[self.last_draw], beyond)
     }
 
     /// Bring the turn angles up to date with the cosines.
@@ -2041,7 +2072,7 @@ fn fly(
     swing: Swing,
     friction: f64,
     g: f64,
-    top: V3,
+    pivot: impl Fn(f64, f64) -> (V3, f64),
     material: f64,
 ) -> Result<Flight, SetupError> {
     let (mut x, mut y, mut out_speed, mut up_speed) = (start[0], start[1], swing.push_off, 0.0);
@@ -2062,7 +2093,12 @@ fn fly(
     // it is no landing on a ledge, they slide on it again.
     let mut last_rock = on_rock;
     let mut rest: Option<Rest> = None;
-    let taut = |x: f64, y: f64| y < top[1] && (x - top[0]).hypot(top[1] - y) >= material;
+    // The rope runs straight to the climber from `top`, with `beyond` of it
+    // between there and the last point of the route (see `Route::pivot`).
+    let taut = |x: f64, y: f64| {
+        let (top, beyond) = pivot(x, y);
+        y < top[1] && (x - top[0]).hypot(top[1] - y) >= material + beyond
+    };
     let (x, y, up_speed) = loop {
         let after = |s: f64| {
             (
@@ -2154,8 +2190,9 @@ fn fly(
         if taut(x, y) {
             // The rock has put them out past the rope's length: the rope
             // comes taut here, with the climber on its circle.
+            let (top, beyond) = pivot(x, y);
             let (out, drop) = (x - top[0], top[1] - y);
-            let scale = material / out.hypot(drop);
+            let scale = (material + beyond) / out.hypot(drop);
             (x, y) = (top[0] + out * scale, top[1] - drop * scale);
             path.push([t, x, y]);
             break (x, y, up_speed);
@@ -2836,8 +2873,8 @@ pub fn simulate(
     };
     if swings {
         // The distance as it is, not as the flight meant it to be.
-        let top = route.carabiners[draws - 1];
-        below = (out_there - top[0]).hypot(top[1] - height);
+        let (top, beyond) = route.pivot(out_there, height);
+        below = (out_there - top[0]).hypot(top[1] - height) - beyond;
     }
     let standoff = fall.climber_swing.map_or(0.0, |swing| swing.standoff);
     // The face as the climber meets it: its slope, and the unit normal out of it.
@@ -3014,8 +3051,8 @@ pub fn simulate(
         let (mut climber_accel, mut accel_out) =
             (fall.g - rope.tensions()[points] * inv_climber_mass, 0.0);
         if swings {
-            let top = route.carabiners[draws - 1];
-            let pull = rope.tensions()[points] * inv_climber_mass / below;
+            let (top, beyond) = route.pivot(out_there, height);
+            let pull = rope.tensions()[points] * inv_climber_mass / (below + beyond);
             climber_accel = fall.g - pull * (top[1] - height);
             accel_out = -pull * (out_there - top[0]);
             out_there += speed_out * dt + 0.5 * accel_out * dt * dt;
@@ -3070,10 +3107,17 @@ pub fn simulate(
         if swings {
             // The slant to wherever the last carabiner now is, and the turn
             // the rope makes there on its way to the climber.
-            let top = route.carabiners[draws - 1];
+            let (top, beyond) = route.pivot(out_there, height);
             let (out, drop) = (out_there - top[0], top[1] - height);
-            below = out.hypot(drop);
-            route.turn_to_climber(out, drop, below);
+            below = out.hypot(drop) - beyond;
+            if beyond > 0.0 {
+                // Straight past the rock beyond the last quickdraw: no turn there.
+                let last = route.carabiners[draws - 1];
+                let (out, drop) = (out_there - last[0], last[1] - height);
+                route.turn_to_climber(out, drop, out.hypot(drop));
+            } else {
+                route.turn_to_climber(out, drop, below);
+            }
         }
         if draws > 0 && (moved || friction_follows_load || swings) {
             // What each quickdraw can hold follows the angle there and the
@@ -3101,8 +3145,8 @@ pub fn simulate(
         let tensions = merged.tensions(&rope);
         let (climber_force, belayer_force) = (tensions[draws], tensions[0]);
         if swings {
-            let top = route.carabiners[draws - 1];
-            let pull = climber_force * inv_climber_mass / below;
+            let (top, beyond) = route.pivot(out_there, height);
+            let pull = climber_force * inv_climber_mass / (below + beyond);
             speed += 0.5 * (climber_accel + fall.g - pull * (top[1] - height)) * dt;
             speed_out += 0.5 * (accel_out - pull * (out_there - top[0])) * dt;
             if let Some((slope, across, down)) = face {
@@ -4970,7 +5014,16 @@ mod tests {
             push_off: 0.0,
         };
         let (top, material) = ([2.0, 11.0, 0.0], 2.02);
-        let flight = fly(&face, [2.0, 9.0], swing, 0.4, 9.81, top, material).unwrap();
+        let flight = fly(
+            &face,
+            [2.0, 9.0],
+            swing,
+            0.4,
+            9.81,
+            |_, _| (top, 0.0),
+            material,
+        )
+        .unwrap();
         let length = (flight.taut.x - top[0]).hypot(top[1] - (9.0 - flight.drop));
         assert!((length - material).abs() < 1e-9, "{length}");
     }
