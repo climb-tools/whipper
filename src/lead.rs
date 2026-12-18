@@ -3619,7 +3619,7 @@ mod tests {
             last.climber_force
         );
         assert!(last.climber_speed.abs() < 0.05);
-        assert!(soft.solver.unsettled_steps < 10);
+        assert!(soft.solver.unsettled_steps == 0);
         // One body alone does part of it.
         let climber_only = run(
             &LeadFall {
@@ -3666,7 +3666,7 @@ mod tests {
         let closest = distance_to_face(&walled_run, &walled);
         assert!((closest - WALL_STANDOFF).abs() < 1e-6, "{closest}");
         assert!(walled_run.belayer_hit_wall.unwrap() > 1.0);
-        assert!(walled_run.solver.unsettled_steps < 10);
+        assert!(walled_run.solver.unsettled_steps == 0);
         // Against the wall they are lifted instead of dragged on.
         assert!(walled_run.belayer_dragged < open_run.belayer_dragged);
         assert!(walled_run.belayer_lift > 0.3);
@@ -4210,7 +4210,7 @@ mod tests {
         assert!(extra > 0.08 && extra < 0.16, "{extra}");
         assert!(close(early.rope_out(), on_time.rope_out(), 1e-9));
         let o = run(&early, 3.0);
-        assert!(o.solver.unsettled_steps < 10);
+        assert!(o.solver.unsettled_steps == 0);
         assert!(o.peak_climber_force < run(&LeadFall::example(), 3.0).peak_climber_force);
     }
 
@@ -4357,7 +4357,7 @@ mod tests {
         for belay_x in [1.48, 1.5, 1.55, 1.6, 1.7] {
             let under = simulate(&wall(belay_x), DT, 2.5, 100).unwrap();
             assert!(
-                under.solver.unsettled_steps < 10,
+                under.solver.unsettled_steps == 0,
                 "{belay_x}: {} unsettled steps",
                 under.solver.unsettled_steps
             );

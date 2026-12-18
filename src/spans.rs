@@ -239,6 +239,14 @@ pub(crate) struct Spans {
     law: Law,
 
     stats: SolverStats,
+    /// Tests only: the first this many solves of every step fail, and so
+    /// does the fallback if `fail_relax`, to reach the later attempts.
+    #[cfg(test)]
+    fail_first: usize,
+    #[cfg(test)]
+    fail_relax: bool,
+    #[cfg(test)]
+    tried: usize,
 }
 
 impl Spans {
@@ -294,6 +302,12 @@ impl Spans {
             turned: false,
             turn: 0.0,
             stats: SolverStats::default(),
+            #[cfg(test)]
+            fail_first: 0,
+            #[cfg(test)]
+            fail_relax: false,
+            #[cfg(test)]
+            tried: 0,
         }
     }
 
@@ -384,6 +398,10 @@ impl Spans {
     fn settle(&mut self, viscosity: f64) -> bool {
         self.saved_flow.copy_from_slice(&self.flow);
         self.saved_slip.copy_from_slice(&self.slip);
+        #[cfg(test)]
+        {
+            self.tried = 0;
+        }
         if self.solve(viscosity, false) {
             self.relax_failures = 0;
             return true;
@@ -460,6 +478,13 @@ impl Spans {
         self.by_corners = by_corners;
         let contacts = self.slip.len();
         self.stats.solves += 1;
+        #[cfg(test)]
+        {
+            self.tried += 1;
+            if self.tried <= self.fail_first {
+                return false;
+            }
+        }
         // Misfit before the latest step, and how much of that step is applied.
         let mut misfit_before = f64::INFINITY;
         let mut fraction = 1.0;
@@ -648,6 +673,10 @@ impl Spans {
     #[cold]
     #[inline(never)]
     fn relax(&mut self, viscosity: f64) -> bool {
+        #[cfg(test)]
+        if self.fail_relax {
+            return false;
+        }
         let contacts = self.slip.len();
         self.flow.copy_from_slice(&self.saved_flow);
         if !self.evaluate(viscosity) {
@@ -1267,6 +1296,52 @@ mod tests {
         assert!((rope.tensions()[0] - 400.0).abs() < 0.1);
         assert!(rope.paid_out() > 0.1);
         assert!((rope.total_material() - 7.0 - rope.paid_out()).abs() < 1e-12);
+    }
+
+    /// Three spans pulled at the climber's end for 100 steps, with the first
+    /// `fail_first` solves of every step, and the fallback if `fail_relax`,
+    /// made to fail.
+    fn pulled(fail_first: usize, fail_relax: bool) -> Spans {
+        let mut rope = Spans::new(&Rope::cobra(), &[5.0, 3.0, 2.0], &[1.4, 1.7], f64::INFINITY);
+        (rope.fail_first, rope.fail_relax) = (fail_first, fail_relax);
+        for step in 1..=100 {
+            rope.advance(5.0, 2.0 + 0.002 * step as f64, 1e-3);
+        }
+        rope
+    }
+
+    #[test]
+    fn every_later_attempt_settles_a_step_newton_could_not() {
+        let plain = pulled(0, false);
+        assert_eq!(plain.stats().second_attempts, 0);
+        let close = |rope: &Spans| {
+            rope.tensions()
+                .iter()
+                .zip(plain.tensions())
+                .all(|(a, b)| (a - b).abs() < 1e-6 * b)
+        };
+        // Newton's method again, from a rope that may push.
+        let second = pulled(1, false);
+        let s = second.stats();
+        assert!(s.second_attempts == 100 && s.relaxed_steps == 0, "{s:?}");
+        assert!(s.third_attempts == 0 && s.unsettled_steps == 0, "{s:?}");
+        assert!(close(&second), "{:?}", second.tensions());
+        // The fallback.
+        let relaxed = pulled(2, false);
+        let s = relaxed.stats();
+        assert!(s.relaxed_steps == 100 && s.third_attempts == 0, "{s:?}");
+        assert!(close(&relaxed), "{:?}", relaxed.tensions());
+        // Friction both ways for the step: settled, by another law.
+        let both_ways = pulled(2, true);
+        let s = both_ways.stats();
+        assert!(s.third_attempts == 100 && s.unsettled_steps == 0, "{s:?}");
+        assert!(both_ways.tensions()[2] > 100.0);
+        // Nothing settles it: the rope is held still in every contact.
+        let held = pulled(usize::MAX, true);
+        let s = held.stats();
+        assert!(s.unsettled_steps == 100 && s.third_attempts == 100, "{s:?}");
+        assert!((held.total_material() - 10.0).abs() < 1e-12);
+        assert!(held.tensions()[2] > held.tensions()[1] + 100.0);
     }
 
     #[test]
