@@ -1,5 +1,5 @@
-// Records docs/demo.gif: a user builds a wall, places the quickdraws, the climber and the belayer, changes a few
-// settings and simulates the fall. Headless Chromium is driven over the DevTools protocol with real mouse presses and
+// Records docs/demo.gif: a user builds a wall, places the quickdraws (and pulls one off the wall), the climber and the
+// belayer, changes a few settings and simulates the fall, the film played to its end. Headless Chromium is driven over the DevTools protocol with real mouse presses and
 // drags; a drawn cursor shows where the mouse is, with a ripple on each press. Needs Node 22+, chromium, ffmpeg, gifsicle.
 //   make build; python3 -m http.server 8088 --bind 127.0.0.1 --directory out &   (or: make demo, which does both)
 //   node tools/demo.mjs [gif] [mp4]       default docs/demo.gif; an mp4 too when a second path is given
@@ -86,7 +86,7 @@ const tick = setInterval(() => ev('mouseMoved', mx, my), 1000); // a frame now a
 
 if (process.env.DEMO_LOG) console.log('1', ((Date.now() - t0) / 1000).toFixed(1));
 // 1. the page as it opens
-await sleep(1800 / PACE);
+await sleep(1300 / PACE);
 if (process.env.DEMO_LOG) console.log('2', ((Date.now() - t0) / 1000).toFixed(1));
 // 2. the wall: lean it out, make it higher, pull its edge out into a steeper section
 for (let i = 0; i < 2; i++) await press('#dockBuild [data-act="wall"][data-d="1"]', 300);
@@ -100,9 +100,21 @@ await press('#stagetop [data-act="tool"][data-v="qd"]', 700);
 { const n = await js(`window.whipper.state().geo.draws.length`); const a = await handle('draw', n - 2); await drag(a, [a[0] + 6, a[1] - 22], 900); const b = await handle('draw', n - 4); await drag(b, [b[0] + 4, b[1] - 16], 900); }
 await press('#dockBuild [data-act="qd"][data-d="1"]', 900);
 if (process.env.DEMO_LOG) console.log('4', ((Date.now() - t0) / 1000).toFixed(1));
-// 4. front: one quickdraw off to the side, then back to Side
+// 4. front: one quickdraw off to the side; another pulled off the wall's edge comes off, and let go there it is gone;
+//    then back to Side
 await press('#stagetop [data-act="view"][data-v="front"]', 1300);
 { const n = await js(`window.whipper.state().geo.draws.length`); const a = await handle('draw', n - 2); await drag(a, [a[0] + 28, a[1]], 1100, 900); }
+{
+  const n = await js(`window.whipper.state().geo.draws.length`), a = await handle('draw', Math.floor(n / 2));
+  // 1 m past where a quickdraw comes off the 20 m wide face (3_interact.js: 0.35 m, more when the wall is drawn small)
+  const x = await js(`(() => { const c = window.whipper.cam(), m = document.getElementById('scene').getScreenCTM(); return (c.ox + (10 + 0.35 / Math.min(1, c.k / 40) + 1) * c.k) * m.a + m.e; })()`);
+  await moveTo(a[0], a[1]); await sleep(250);
+  down = true; await ev('mousePressed', a[0], a[1]); await sleep(400);
+  await moveTo(x, a[1] + 10, 2400); await sleep(1500); // pulled out: the quickdraw comes off, the rope runs without it
+  down = false; await ev('mouseReleased', x, a[1] + 10); await sleep(300);
+  await moveTo(x + 30, a[1] + 60, 500); await sleep(1100); // let go: gone, one quickdraw fewer
+  if (await js(`window.whipper.state().geo.draws.length`) !== n - 1) throw new Error('the quickdraw pulled off the wall is still there');
+}
 await press('#stagetop [data-act="view"][data-v="side"]', 1300);
 await press('#stagetop [data-act="tool"][data-v="wall"]', 600);
 if (process.env.DEMO_LOG) console.log('5', ((Date.now() - t0) / 1000).toFixed(1));
@@ -125,10 +137,12 @@ if (process.env.DEMO_LOG) console.log('7', ((Date.now() - t0) / 1000).toFixed(1)
 // 7. simulate, and let the fall play to its end at 1x
 await press('#barRun button', 300);
 await moveTo(W * 0.75, H * 0.8, 700);
-if (!await until(`!window.whipper.all().some((f) => f.pending) && !!document.getElementById('results') && !document.getElementById('results').classList.contains('wait')`, 60000)) console.error('the fall did not end in 60 s');
+// the film has played to its end: the falls are in, the film stands at its last moment, the results are shown
+const S_ = 'window.whipper.state()';
+if (!await until(`${S_}.tab === 'results' && ${S_}.shown && !${S_}.playing && ${S_}.s > 0 && window.whipper.all().length > 0 && !window.whipper.all().some((f) => f.pending) && !document.getElementById('results').classList.contains('wait')`, 90000)) throw new Error('the film did not play to its end in 90 s');
 if (process.env.DEMO_LOG) console.log('8', ((Date.now() - t0) / 1000).toFixed(1));
 // 8. the final frame
-await sleep(2200 / PACE);
+await sleep(1800 / PACE);
 clearInterval(tick); recording = false;
 await send('Page.stopScreencast'); await sleep(200);
 console.log(`${frames.length} frames over ${((Date.now() - t0) / 1000).toFixed(1)} s`);
