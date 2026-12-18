@@ -221,7 +221,12 @@ function renderStageTop() {
   }
   const top = $('#stagetop'); if (!put(top, h)) return;
   const tb = top.querySelector('.tools.build'), wide = tb && tb.offsetTop < 4 && tb.offsetLeft > 0; // the steps stop short of the buttons on the right, when they share their row
-  top.querySelectorAll('.sstep').forEach((step) => { step.style.maxWidth = (wide ? Math.max(120, tb.offsetLeft - 10) : Math.max(120, top.clientWidth)) + 'px'; });
+  // on a phone the steps share the top row too, left of Side | Front, one under the other and as wide as each other
+  const vs = matchMedia(PHONE_MQ).matches && top.querySelector('.tools.build .viewsw:not(.toolsw)');
+  top.querySelectorAll('.sstep').forEach((step) => {
+    if (vs) { step.style.maxWidth = ''; step.style.width = Math.max(120, vs.getBoundingClientRect().left - top.getBoundingClientRect().left - 6) + 'px'; }
+    else step.style.maxWidth = (wide ? Math.max(120, tb.offsetLeft - 10) : Math.max(120, top.clientWidth)) + 'px';
+  });
   svg.setAttribute('aria-label', (front ? 'Front' : 'Side') + ' view of the climbing wall with the climber, the quickdraws, the rope and the belayer');
 }
 function renderOver() {
