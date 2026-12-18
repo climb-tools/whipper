@@ -1064,6 +1064,8 @@ struct Route {
     /// last unless the rope lies on rock below or beyond them.
     first_draw: usize,
     last_draw: usize,
+    /// Direction of the rope as it arrives at the last quickdraw.
+    into_last_draw: V3,
     /// Height of the climber when the fall starts.
     start_height: f64,
     /// Unstretched rope from the last carabiner to the climber, in m.
@@ -1314,7 +1316,11 @@ impl Route {
             heading,
             top_height: belay[1],
             first_draw,
-            last_draw: draws.saturating_sub(1),
+            last_draw: (0..draws)
+                .rev()
+                .find(|&i| fall.rock.get(i).is_none_or(Option::is_none))
+                .unwrap_or(draws.saturating_sub(1)),
+            into_last_draw: DOWN,
             start_height: fall.belay.y + fall.height_above_last_draw,
             last_material: fall.height_above_last_draw + fall.slack,
             free_fall: 2.0 * fall.height_above_last_draw + fall.slack,
@@ -1362,11 +1368,7 @@ impl Route {
         route.refresh_angles();
         // The climber is above the last quickdraw. Rope on rock beyond it (a
         // lip they fall past) takes its share of the rope that runs to them.
-        let last_draw = (0..draws)
-            .rev()
-            .find(|&i| fall.rock.get(i).is_none_or(Option::is_none))
-            .unwrap_or(draws - 1);
-        route.last_draw = last_draw;
+        let last_draw = route.last_draw;
         let beyond: f64 = route.span_lengths[last_draw + 1..].iter().sum();
         let last_carabiner = route.carabiners[last_draw];
         route.start_height = route.bolts[last_draw][1] + fall.height_above_last_draw;
@@ -1419,6 +1421,9 @@ impl Route {
                     material
                 };
                 route.turn_to_climber(out, drop, length);
+                if beyond > 0.0 {
+                    route.turn_at_last_draw(flight.taut.x, route.start_height - route.free_fall);
+                }
                 route.flight = Some(flight);
                 return route.checked(taken_in);
             }
@@ -1698,6 +1703,9 @@ impl Route {
                 self.turn_cosines[i - 1] = self.turn_cosine(i - 1, incoming, direction);
             }
             incoming = direction;
+            if i == self.last_draw {
+                self.into_last_draw = direction;
+            }
             previous = self.carabiners[i];
         }
         self.turn_cosines[draws - 1] = self.turn_cosine(draws - 1, incoming, DOWN);
@@ -1758,6 +1766,22 @@ impl Route {
         }
         let beyond: f64 = self.span_lengths[self.last_draw + 1..].iter().sum();
         (self.carabiners[self.last_draw], beyond)
+    }
+
+    /// With rock beyond the last quickdraw, the turn at the quickdraw:
+    /// toward the rock while the rope to a climber at `x` out and `y` up
+    /// bends over it, straight toward them while it does not.
+    fn turn_at_last_draw(&mut self, x: f64, y: f64) {
+        let (top, beyond) = self.pivot(x, y);
+        let toward = if beyond > 0.0 {
+            sub([x, y, top[2]], top)
+        } else {
+            sub(top, self.carabiners[self.last_draw])
+        };
+        let k = self.last_draw;
+        self.turn_cosines[k] =
+            (dot(self.into_last_draw, toward) / norm(toward).max(1e-12)).clamp(-1.0, 1.0);
+        self.turn_angles[k] = quick_acos(self.turn_cosines[k]);
     }
 
     /// Bring the turn angles up to date with the cosines.
@@ -3117,6 +3141,9 @@ pub fn simulate(
                 route.turn_to_climber(out, drop, out.hypot(drop));
             } else {
                 route.turn_to_climber(out, drop, below);
+            }
+            if route.last_draw < draws - 1 {
+                route.turn_at_last_draw(out_there, height);
             }
         }
         if draws > 0 && (moved || friction_follows_load || swings) {
