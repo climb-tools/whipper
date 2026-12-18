@@ -19,7 +19,7 @@ function layout(D) {
   cam.W = r.width; cam.H = r.height; cam.pit = pitShown();
   const tp = $('#stagetop'); cam.topH = tp ? tp.offsetHeight : 0;
   // the picture starts below the controls at the top; on a phone they are a block of two or three rows, all of it measured
-  // (the set and the falls sit over Wall | Quickdraws there), with room for the handles and the labels at the wall's top
+  // (the set and the falls in the row under the top one), with room for the handles and the labels at the wall's top
   let low = tp && tp.lastElementChild ? tp.getBoundingClientRect().bottom - r.top : 0;
   const phone = matchMedia('(max-width:640px)').matches;
   if (phone && tp) for (const c of tp.children) { const b = c.getBoundingClientRect(); if (b.height) low = Math.max(low, b.bottom - r.top); }
