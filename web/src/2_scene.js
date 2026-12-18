@@ -681,9 +681,8 @@ function buildLiveFront(D) {
   const by = groundY(), fz = D.P[0][0], hotB = drag && drag.kind === 'belayer';
   if (Math.abs(D.belaySide) >= 0.05) h += `<path d="M${n1(X(fz))} ${n1(by - 5)}v10M${n1(X(fz))} ${n1(by)}H${n1(X(D.belay[0]))}M${n1(X(D.belay[0]))} ${n1(by - 5)}v10" stroke="#fff" stroke-width="2" stroke-linecap="round" fill="none" opacity=".8"/>`;
   lab += gpill(X(Math.max(D.belay[0], fz)) + 22, by, f1(Math.abs(D.belaySide)) + ' m', { anchor: 'start', g: 'dist', m: 'dist', bg: hotB ? SUN : '#3c3f67', fg: hotB ? INK : '#fff' });
-  const low = loopLow(st);
   lLive.innerHTML = h + act.h + lab;
-  return { st, low };
+  return { st };
 }
 
 /* the label of something that happens in the fall has the colour of its warning: red, amber, or ink when there is none */

@@ -59,11 +59,11 @@ api.loadModel().then(() => {
   for (const a of [-10, 0, 10, 25]) show('rigid, angle ' + a, { ...base, ...wall(a, std, null, 1.5), bodyK: 0, bodyC: 0 });
   for (const a of [-10, 0, 10]) show('no wall, angle ' + a, { ...base, ...wall(a, std, null, 1.5), wallDeg: 90 });
   for (const c of [0, 1, 2, 3]) show('light belayer, catch ' + ['braced', 'soft', 'hard', 'rescue'][c], { ...base, ...wall(10, std, null, 1.5), climberKg: 90, belayerKg: 50, catch: c });
-  console.log('--- tall walls: quickdraws evenly up to the top, the coarser step and longer run of the page (see pace in 0_model.js)');
+  console.log('--- tall walls: quickdraws evenly up to the top, the coarser step of the page (see pace in 0_model.js) and its 4 s');
   const evenly = (n, top) => Array.from({ length: n }, (_, i) => 3.5 + (top - 3.5) * i / (n - 1));
-  for (const [n, top] of [[8, 17.5], [11, 23.5], [14, 28.5], [19, 38.5], [24, 48.5], [28, 58.5], [30, 78.5], [30, 97.4]]) for (const c of [0, 1, 2]) show(`${n} quickdraws to ${top} m, ${['braced', 'soft', 'hard'][c]}`, { ...base, ...wall(10, evenly(n, top), null, 1.5), standoff: 0.34, pushOff: 0.5, catch: c });
-  for (const a of [-10, 0, 25, 45]) show('30 quickdraws to 97.4 m along, angle ' + a, { ...base, ...wall(a, evenly(30, 97.4), null, a === 45 ? 2.6 : 1.5), standoff: 0.34, pushOff: 0.5 });
-  show('100 m, 12 m runout, 3 m slack', { ...base, ...wall(10, evenly(30, 86), null, 1.5), standoff: 0.34, pushOff: 0.5, above: 12, slack: 3 });
+  for (const [n, top] of [[8, 17.5], [11, 23.5], [14, 28.5], [19, 38.5], [24, 48.5], [28, 58.5], [30, 78.5], [30, 97.4]]) for (const c of [0, 1, 2]) show(`${n} quickdraws to ${top} m, ${['braced', 'soft', 'hard'][c]}`, { ...base, ...wall(10, evenly(n, top), null, 1.5), standoff: 0.34, pushOff: 0.5, catch: c, time: 4 });
+  for (const a of [-10, 0, 25, 45]) show('30 quickdraws to 97.4 m along, angle ' + a, { ...base, ...wall(a, evenly(30, 97.4), null, a === 45 ? 2.6 : 1.5), standoff: 0.34, pushOff: 0.5, time: 4 });
+  show('100 m, 12 m runout, 3 m slack', { ...base, ...wall(10, evenly(30, 86), null, 1.5), standoff: 0.34, pushOff: 0.5, above: 12, slack: 3, time: 4 });
   show('100 m, light belayer', { ...base, ...wall(10, evenly(30, 97.4), null, 1.5), standoff: 0.34, pushOff: 0.5, climberKg: 90, belayerKg: 50 });
   show('100 m, zigzag', { ...base, ...wall(10, evenly(30, 97.4), evenly(30, 97.4).map((_, i) => (i % 2 ? 0.5 : -0.5)), 1.5), standoff: 0.34, pushOff: 0.5 });
   console.log('--- the climber swings: 0.34 m off the rock, by wall angle, by how they leave the wall, by catch');

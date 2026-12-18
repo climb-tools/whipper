@@ -197,7 +197,7 @@ function leadResult(set, kind, D, above, r) {
       text: 'the climber ' + (r.wallHit.t < 0 ? 'meets the rock at ' + kmh(v) + ' km/h, before the rope comes tight' : 'swings into the wall at ' + kmh(v) + ' km/h, ' + f1(r.wallHit.t) + ' s after the rope comes tight') + '. That is like jumping down ' + f2(like) + ' m and landing feet first on the rock' };
   }
   if (r.groundHit) { // the ground, or a ledge of the wall, which counts as ground
-    const before = r.groundHit.t < 0, v = r.groundHit.speed, ledge = r.ledge;
+    const before = r.groundHit.t < 0, v = r.groundHit.speed, ledge = r.groundLedge;
     ground = { level: 'red', before, t_s: r.groundHit.t, speed_m_s: v, like_m: v * v / (2 * G), ledge_m: ledge,
       text: 'the climber ' + (ledge != null ? 'lands on a ledge ' + f1(ledge) + ' m up' : 'hits the ground') + ' at ' + kmh(v) + ' km/h, ' + (before ? 'before the rope comes tight' : f1(r.groundHit.t) + ' s after the rope comes tight') +
         '. That is ' + (before ? 'a ' : 'as hard as a ') + f1(v * v / (2 * G)) + ' m fall with no rope. The numbers stop at the ' + (ledge != null ? 'ledge' : 'ground') };
@@ -244,11 +244,11 @@ function leadResult(set, kind, D, above, r) {
     setup: { rope: ropeById(set.rope).name, climber_kg: set.climber_kg, belayer_kg: set.belayer_kg, slack_m: set.slack_m, draw_m: set.draw_m, draw_lengths_m: D.lens.slice(), above_last_bolt_m: above, belayer_out_m: D.belayOut, belayer_sideways_m: D.belaySide, catch: kind, device: set.device,
       bodies: set.body ? 'people' : 'rigid', carabiner_friction: set.friction, grip: set.grip, climber_on_rock: set.slide, jump_m: kind === 'soft' ? set.jumpHeight : null, jump_delay_s: kind === 'soft' ? set.jumpDelay : null, reaction_s: kind === 'rescue' ? set.reaction : null },
     summary: {
-      free_fall_m: before != null ? before : stops ? Math.max(0, r.totalFall) : r.freeFall, followed_s: r.followed ? r.tEnd : 0, free_fall_time_s: tff, impact_speed_m_s: r.impactSpeed,
+      free_fall_m: before != null ? before : stops ? Math.max(0, r.totalFall) : r.freeFall, free_fall_time_s: tff, impact_speed_m_s: r.impactSpeed,
       peak_climber_kN: r.peakClimber, peak_climber_g: r.peakClimber * 1000 / (set.climber_kg * G), time_of_peak_s: r.tPeak,
       peak_belayer_kN: r.peakBelayer, peak_top_draw_kN: drawPeaks[drawPeaks.length - 1], peak_draw_loads_kN: drawPeaks, peak_rock_loads_kN: rockPeaks, rock: rockPeaks.length ? rockById(set.rock).name : null,
       climber_start_height_m: D.yh, lowest_height_m: r.lowest, total_fall_m: Math.max(0, r.totalFall), rest_height_m: r.height[r.height.length - 1],
-      belayer_travel_m: r.belayerTravel, belayer_lift_m: r.belayerLift, belayer_dragged_m: r.belayerDragged, belayer_travel_min_m: Math.min(...r.belayerAlong), belayer_drop_start_m: -Math.min(0, r.belayerUp[0]), belayer_drop_m: -Math.min(0, ...r.belayerUp),
+      belayer_travel_m: r.belayerTravel, belayer_lift_m: r.belayerLift, belayer_dragged_m: r.belayerDragged, belayer_travel_min_m: Math.min(...r.belayerAlong), belayer_drop_m: -Math.min(0, ...r.belayerUp),
       ledge_m: kind === 'rescue' ? set.ledge : 0,
       climber_swings: r.swings, climber_wall_hit: ground ? null : swung, climber_wall_km_h: swung && !ground ? swung.speed_m_s * 3.6 : onSlab ? null : 0, push_off_m_s: set.push,
       climber_slid_m: ground ? 0 : r.slid, climber_on_slab: onSlab, climber_stops: stops,
@@ -520,18 +520,18 @@ function measure(geo, set) {
   // swings out). modelFall: what the model's survey gives, for the film while the belayer takes in.
   const freeFall = 2 * (geo.above + lens[n - 1]) + slack, modelFall = m.error ? freeFall : m.freeFall, ropeOut = m.error ? NaN : m.ropeOut;
   const pr = front ? (p) => [p[2], p[1]] : (p) => [p[0], p[1]];
-  // the belayer runs over the ground toward the point under the first quickdraw
-  const reach = Math.hypot(C3[0][0] - belay3[0], C3[0][2] - belay3[2]), hr = Math.hypot(P3[0][0] - belay3[0], P3[0][2] - belay3[2]);
+  // the belayer runs over the ground toward the point under the first bolt
+  const hr = Math.hypot(P3[0][0] - belay3[0], P3[0][2] - belay3[2]);
   const hd = hr > 1e-9 ? [(P3[0][0] - belay3[0]) / hr, 0, (P3[0][2] - belay3[2]) / hr] : [0, 0, 0];
   const P = P3.map(pr), cf = at(prof, sc);
   rocks.forEach((k) => { k.p = pr(k.p3); });
   return { front, prof, L, lens, P3, C3, belay3, P, swing: !m.error && m.swings, sc, cf, // the climber swings, and on a slab slides down the rock
-    CL: C3.map(pr), HG: hang.map(pr), top: pr(C3[n - 1]), belay: pr(belay3), yh, start: front ? [top3[2], yh] : [startX, yh],
+    HG: hang.map(pr), top: pr(C3[n - 1]), belay: pr(belay3), yh, start: front ? [top3[2], yh] : [startX, yh],
     // what goes to the model, and which of its points are quickdraws (qIdx) and which lie on the rock (rocks)
     route: { draws: pts.map((p) => p.p), drawLengths: pts.map((p) => p.len), rock: pts.map((p) => p.rock) }, qIdx, rocks, contacts,
     restY: m.error ? null : m.restY, // friction holds the climber on the rock at this height, before the rope comes tight
-    ropeOut, freeFall, modelFall, ff: freeFall / ropeOut, tff: Math.sqrt(2 * freeFall / G), tightY: yh - freeFall, turns, holds, drag: m.error ? 1 : m.climbingDrag, slack,
-    reach, rise: C3[0][1] - belay3[1], hd: pr(hd), hdx: hd[0],
+    ropeOut, freeFall, modelFall, ff: freeFall / ropeOut, tff: Math.sqrt(2 * freeFall / G), tightY: yh - freeFall, turns, holds, slack,
+    hd: pr(hd), hdx: hd[0],
     boltReach: hr, // how far the first bolt is from the belayer over the ground: one who runs in is stopped under it
     // the belayer's place, from the first bolt: level out from the wall (Side) and sideways from its plumb line (Front)
     belayOut: Math.abs(belay3[0] - P3[0][0]), belaySide: belay3[2] - P3[0][2],

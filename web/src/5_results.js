@@ -22,7 +22,7 @@ const measList = () => (ALL.some((r) => r.sc && r.sc.summary.climber_wall_hit) ?
 const caught = (k) => /_kN$|_g$/.test(k); // a number of the catch: none when friction holds the climber on the rock (climber_stops)
 const mv = (m, r) => (r.sc.summary.climber_stops && caught(m.k) ? null : m.get ? m.get(r.sc.summary) : r.sc.summary[m.k]);
 const noneOf = (m, s) => (m.none ? m.none(s) : '–');
-const fm = (m, v) => (m.d === 2 ? f2(v) : m.d === 1 ? f1(v) : String(Math.round(v)));
+const fm = (m, v) => (m.d === 1 ? f1(v) : String(Math.round(v)));
 const fmu = (m, r) => { const v = mv(m, r); return v == null ? noneOf(m, r.sc.summary) : fm(m, v) + ' ' + m.u; };
 
 /* ---------- the falls in groups ----------

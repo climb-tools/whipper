@@ -261,14 +261,14 @@ function runCase(pg, runner, c, opt) {
       if (s.rope_out_m < way - 0.02) fail('rope-out-short', `${kind}: rope out ${R3(s.rope_out_m)} < taut way ${R3(way)}`);
     }
     // the climber's force against a static rope that takes all the energy in its last piece
-    if (raw.atPeak && raw.atPeak.length && !ground && !s.followed_s) {
+    if (raw.atPeak && raw.atPeak.length && !ground) {
       const last = raw.atPeak[raw.atPeak.length - 1], L = Math.max(last.rope0, last.ropePeak), mc = set.climber_kg, mb = set.belayer_kg || 0;
       const E = mc * G * s.total_fall_m + 0.5 * mc * set.push * set.push + mb * G * (s.belayer_drop_m + (kind === 'hard' ? 0.5 : 0) + (kind === 'soft' ? set.jumpHeight : 0)) + (kind === 'rescue' ? 0.5 * mb * 9 : 0);
       const B = staticBound(set.rope, L, E);
       if (s.peak_climber_kN > B * 1.05 + 0.05) fail('above-static-bound', `${kind}: climber ${R2(s.peak_climber_kN)} kN at ${raw.tPeak} s > ${R2(B)} kN (last piece ${R2(L)} m, ${Math.round(E)} J), ${raw.unsettled} unsettled`);
     }
     const vEnd = raw.speed && raw.speed.length ? raw.speed[raw.speed.length - 1] : 0;
-    if (!ground && vEnd > 0.5) fail('ends-while-falling', `${kind}: the climber still comes down at ${R2(vEnd)} m/s when the simulation ends at ${R2(raw.tEnd || 0)} s (belayer lifted ${R2(s.belayer_lift_m)} m, followed ${R2(s.followed_s)} s)`);
+    if (!ground && vEnd > 0.5) fail('ends-while-falling', `${kind}: the climber still comes down at ${R2(vEnd)} m/s when the simulation ends (belayer lifted ${R2(s.belayer_lift_m)} m)`);
     if (s.peak_top_draw_kN < s.peak_climber_kN * 0.99 - 0.02 && !ground) fail('top-draw-below-climber', `${kind}: top draw ${R2(s.peak_top_draw_kN)} < climber ${R2(s.peak_climber_kN)}`);
     // the climber and the belayer against the rock
     let deepC = 0, deepB = 0, belowB = 0;
@@ -368,7 +368,7 @@ async function main() {
 function replay(pg, runner, hash) {
   const c = fromHash(hash), res = runCase(pg, runner, c);
   console.log(`contacts ${res.contacts}, rock points ${res.rockPts}, derive ${R2(res.deriveMs)} ms`);
-  res.falls.forEach((f) => { if (f.error) { console.log(f.kind, 'REFUSED', f.error); return; } const s = f.s; console.log(`${f.kind.padEnd(7)} climber ${R2(s.peak_climber_kN)} belayer ${R2(s.peak_belayer_kN)} top ${R2(s.peak_top_draw_kN)} kN, fall ${R2(s.total_fall_m)} free ${R2(s.free_fall_m)} low ${R2(s.lowest_height_m)} out ${R2(s.rope_out_m)} m, uns ${f.raw.unsettled}/${f.raw.steps}, ${Math.round(f.ms)} ms${s.ground_hit ? ', GROUND' : ''}${s.belayer_hit ? ', HITDRAW' : ''}${s.belayer_hit_wall ? ', HITWALL' : ''}${s.followed_s ? ', followed ' + R2(s.followed_s) + ' s' : ''}`); });
+  res.falls.forEach((f) => { if (f.error) { console.log(f.kind, 'REFUSED', f.error); return; } const s = f.s; console.log(`${f.kind.padEnd(7)} climber ${R2(s.peak_climber_kN)} belayer ${R2(s.peak_belayer_kN)} top ${R2(s.peak_top_draw_kN)} kN, fall ${R2(s.total_fall_m)} free ${R2(s.free_fall_m)} low ${R2(s.lowest_height_m)} out ${R2(s.rope_out_m)} m, uns ${f.raw.unsettled}/${f.raw.steps}, ${Math.round(f.ms)} ms${s.ground_hit ? ', GROUND' : ''}${s.belayer_hit ? ', HITDRAW' : ''}${s.belayer_hit_wall ? ', HITWALL' : ''}`); });
   if (res.old) console.log('old model (rMax 0), first catch: climber', R2(res.old.climber), 'belayer', R2(res.old.belayer));
   res.fails.forEach((f) => console.log('FAIL', f.cls, f.detail));
   return res;
