@@ -427,6 +427,145 @@ impl Face {
         }
     }
 
+    /// The rock that a quickdraw on `mount` touches with its carabiner at
+    /// `end`, on the edge of where it can go (where [`Face::holds_back`]
+    /// turns true): as a straight line through `end` that the carabiner may
+    /// not cross, with the side it is free on. Close to that line the rock
+    /// is the line; `None` if `end` touches nothing.
+    pub fn touch(&self, mount: &Mount, end: [f64; 2]) -> Option<Stop> {
+        let bolt = mount.bolt;
+        let d = [end[0] - bolt[0], end[1] - bolt[1]];
+        let reach = d[0].hypot(d[1]);
+        if reach < ON {
+            return None;
+        }
+        let line = |normal: [f64; 2], touch: Touch| Stop {
+            normal,
+            offset: normal[0] * end[0] + normal[1] * end[1],
+            touch,
+        };
+        // Lying along a face it hangs from.
+        let own = match mount.on {
+            On::Face(i) => [Some(i), None],
+            On::Corner(i, j) => [Some(i), Some(j)],
+            On::Off => [None, None],
+        };
+        for i in own.into_iter().flatten() {
+            let out = self.sections[i].out;
+            if (d[0] * out[0] + d[1] * out[1]).abs() <= ALONG * reach {
+                return Some(line(out, Touch::Own(i)));
+            }
+        }
+        // Its carabiner on a section.
+        for &k in &mount.near {
+            let s = &self.sections[k];
+            let r = [end[0] - s.start[0], end[1] - s.start[1]];
+            let across = r[0] * s.out[0] + r[1] * s.out[1];
+            let t = r[0] * s.along[0] + r[1] * s.along[1];
+            if across.abs() <= ALONG * reach.max(1.0) && (-ALONG..=s.length + ALONG).contains(&t) {
+                let side = (bolt[0] - s.start[0]) * s.out[0] + (bolt[1] - s.start[1]) * s.out[1];
+                let normal = if side >= 0.0 {
+                    s.out
+                } else {
+                    [-s.out[0], -s.out[1]]
+                };
+                return Some(line(normal, Touch::On(k)));
+            }
+        }
+        // Its sling over a corner: free on the side where turning it a
+        // hair leaves it clear.
+        for &k in &mount.near {
+            for q in [self.sections[k].start, self.end(k)] {
+                let v = [q[0] - bolt[0], q[1] - bolt[1]];
+                let to = v[0].hypot(v[1]);
+                let cross = v[0] * d[1] - v[1] * d[0];
+                let ahead = (v[0] * d[0] + v[1] * d[1]) / (reach * reach);
+                if cross.abs() > ALONG * reach * to || ahead <= 0.0 || ahead > 1.0 + ALONG {
+                    continue;
+                }
+                if let Some(normal) = self.free_side(mount, end, q) {
+                    return Some(line(normal, Touch::Over(q)));
+                }
+            }
+        }
+        None
+    }
+
+    /// Whether `stop` still holds a carabiner at `end` on `mount`: a
+    /// carabiner past the end of the section it lay on has come round the
+    /// corner there and is held by the line over that corner, and a sling
+    /// that no longer reaches past its corner is held by nothing there.
+    pub fn still(&self, mount: &Mount, stop: &Stop, end: [f64; 2]) -> Still {
+        let bolt = mount.bolt;
+        match stop.touch {
+            Touch::Own(_) => Still::Holds,
+            Touch::On(k) => {
+                let s = &self.sections[k];
+                let t = (end[0] - s.start[0]) * s.along[0] + (end[1] - s.start[1]) * s.along[1];
+                if (-ALONG..=s.length + ALONG).contains(&t) {
+                    return Still::Holds;
+                }
+                let q = if t < 0.0 { s.start } else { self.end(k) };
+                // The line from the bolt over that corner, free on the side
+                // away from the section.
+                let v = [q[0] - bolt[0], q[1] - bolt[1]];
+                let to = v[0].hypot(v[1]);
+                if to < ON {
+                    return Still::Gone;
+                }
+                let middle = [
+                    s.start[0] + 0.5 * s.length * s.along[0] - bolt[0],
+                    s.start[1] + 0.5 * s.length * s.along[1] - bolt[1],
+                ];
+                let mut normal = [-v[1] / to, v[0] / to];
+                if normal[0] * middle[0] + normal[1] * middle[1] > 0.0 {
+                    normal = [-normal[0], -normal[1]];
+                }
+                Still::Becomes(Stop {
+                    normal,
+                    offset: normal[0] * q[0] + normal[1] * q[1],
+                    touch: Touch::Over(q),
+                })
+            }
+            Touch::Over(q) => {
+                let v = [q[0] - bolt[0], q[1] - bolt[1]];
+                let ahead = v[0] * (end[0] - bolt[0]) + v[1] * (end[1] - bolt[1]);
+                if ahead >= (v[0] * v[0] + v[1] * v[1]) * (1.0 - ALONG) {
+                    Still::Holds
+                } else {
+                    Still::Gone
+                }
+            }
+        }
+    }
+
+    /// The unit normal to the sling from `mount` to `end`, which runs over
+    /// the corner `q`, toward the side it can turn to without lying in
+    /// the rock.
+    fn free_side(&self, mount: &Mount, end: [f64; 2], q: [f64; 2]) -> Option<[f64; 2]> {
+        let bolt = mount.bolt;
+        let d = [end[0] - bolt[0], end[1] - bolt[1]];
+        let reach = d[0].hypot(d[1]);
+        let normal = [-d[1] / reach, d[0] / reach];
+        // Turned a hair about the bolt, as far as the corner's distance
+        // allows to tell.
+        let hair = 1e-6 * reach.min((q[0] - bolt[0]).hypot(q[1] - bolt[1])).max(ON);
+        let turned = |sign: f64| {
+            [
+                end[0] + sign * hair * normal[0],
+                end[1] + sign * hair * normal[1],
+            ]
+        };
+        match (
+            self.holds_back(mount, turned(1.0)),
+            self.holds_back(mount, turned(-1.0)),
+        ) {
+            (false, true) => Some(normal),
+            (true, false) => Some([-normal[0], -normal[1]]),
+            _ => None,
+        }
+    }
+
     /// Whether the straight line from `a` to `b` crosses section `i`
     /// between its ends, from one side well to the other.
     fn cuts(&self, i: usize, a: [f64; 2], b: [f64; 2]) -> bool {
@@ -458,6 +597,40 @@ pub struct Mount {
     /// distance) and of the corners of `near`, with their distance.
     corners: Vec<(f64, f64)>,
 }
+
+/// The rock a quickdraw touches, as [`Face::touch`] finds it: the straight
+/// line through its carabiner that it may not cross, as the unit normal
+/// toward the side it is free on and the normal's product with any point
+/// of the line.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Stop {
+    pub normal: [f64; 2],
+    pub offset: f64,
+    pub touch: Touch,
+}
+
+/// What a quickdraw touches.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Touch {
+    /// It lies along section `i`, which its bolt is on.
+    Own(usize),
+    /// Its carabiner lies on section `k`.
+    On(usize),
+    /// Its sling runs over the corner at this point.
+    Over([f64; 2]),
+}
+
+/// Whether a [`Stop`] still holds a carabiner: see [`Face::still`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Still {
+    Holds,
+    Becomes(Stop),
+    Gone,
+}
+
+/// A carabiner this close to a line, as a fraction of its sling's reach,
+/// lies on it: rounding, as where [`stop_at_rock`](crate::draws) leaves it.
+const ALONG: f64 = 1e-7;
 
 /// Where a bolt lies on the outline.
 #[derive(Debug, Clone, Copy)]

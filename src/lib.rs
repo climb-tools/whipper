@@ -4,6 +4,7 @@
 //! * [`mod@drop`]: one mass on a rope tied to a fixed anchor, the paper's drop test.
 //! * [`lead`]: a lead fall, with quickdraws, a belayer and a belay device.
 
+mod draws;
 pub mod drop;
 pub mod lead;
 pub mod rope;
