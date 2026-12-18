@@ -143,13 +143,9 @@ impl Case {
             climber_mass: self.climber,
             belay: Point::at(self.belay_x, BELAY_Y, 0.0),
             belayer_mass: (self.belayer > 0.0).then_some(self.belayer),
-            belayer_tether: None,
             ground_friction: self.grip,
-            draw_length: 0.25,
             draw_lengths: vec![0.25; self.bolts.len()],
             rock: vec![None; self.bolts.len()],
-            friction: 0.17,
-            friction_load_exponent: 0.22,
             device_slip_force: self.tube.then_some(1500.0),
             draws: self.points(),
             height_above_last_draw: self.above,
@@ -157,8 +153,6 @@ impl Case {
             wall_overhang: (self.angle.abs() < 90.0).then(|| self.angle.to_radians()),
             climber_body: Some(Body::person()),
             belayer_body: Some(Body::person()),
-            wall_profile: Vec::new(),
-            follow_slide: false,
             climber_swing: (self.angle >= 0.0).then_some(Swing {
                 standoff: STANDOFF,
                 push_off: 0.5,
@@ -167,13 +161,15 @@ impl Case {
         };
         match self.kind {
             Kind::Braced => fall.with_catch(Catch::Braced),
-            Kind::Soft => LeadFall {
-                jump_height: 0.3,
-                jump_delay: 0.0,
-                ..fall.with_catch(Catch::Soft)
-            },
+            Kind::Soft => fall.with_catch(Catch::Soft {
+                height: 0.3,
+                delay: 0.0,
+            }),
             Kind::Hard => fall.with_catch(Catch::Hard),
-            Kind::Rescue(drop) => fall.with_rescue(0.5, drop),
+            Kind::Rescue(drop) => fall.with_catch(Catch::Rescue {
+                reaction: 0.5,
+                ledge: drop,
+            }),
         }
     }
 

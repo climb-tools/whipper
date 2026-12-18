@@ -1,9 +1,9 @@
-// Rope on rock, old friction against new: what the larger contact does to a fall.
+// Rope on rock, the rock's plain coefficient (OLD) against the page's (NEW): what the larger contact does to a fall.
 //   node tests/web/friction-study.js      everything (a few seconds)
 //   node tests/web/friction-study.js quick the cases on limestone only, no sensitivity
 // It runs the page's own code (web/src/0_model.js, 0_wall.js, 1_core.js through pagecore.js) on the built
 // out/whipper.wasm, so the contacts are found by the page's search and the coefficients come from contactRuns().
-// OLD is today's model: every point on the rock gets the rock's coefficient. NEW gives each contact the rock's
+// OLD: every point on the rock gets the rock's coefficient. NEW, the page's model, gives each contact the rock's
 // coefficient × (effective radius ÷ rMin)^0.22 (see ROCK_CONTACT in 1_core.js). The search is the same in both.
 // 70 kg climber on a 70 kg belayer, the page's other defaults, static and soft catch.
 // Slip: rope that slid through each point toward the climber (negative: toward the belayer), by the climber's peak and

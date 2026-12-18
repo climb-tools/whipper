@@ -11,8 +11,8 @@ sources and measurements: `docs/model.md`. History: the git log.
 
 ```
 make build      # out/whipper.wasm, out/whipper.html
-make test       # cargo test, wasm against native, corner cases
-make lint       # cargo fmt --check, clippy -D warnings
+make test       # cargo test, wasm against native (fails on a disagreement), corner cases
+make lint       # cargo fmt --check, clippy -D warnings, the JavaScript parses
 make serve      # out/ on port 8081: http://localhost:8081/whipper.html
 make uitest     # headless Chromium, desk and phone (~4 min; WHIPPER_URL, WHIPPER_PORT)
 make bench      # engine speed
@@ -28,9 +28,13 @@ make fuzz       # random setups through the page's code
   changing one means changing both and the test vector together. Falls run in a Web
   Worker.
 - Page: `0_wall.js` the wall; `1_core.js` state, settings sets, rope on rock
-  (`rockContacts`, `contactRuns`, `ROCK_CONTACT`), `modelRun`; `2_scene.js` drawing;
-  `3_interact.js` drags; `4_ui.js` controls; `5_results.js` results; `6_player.js`
-  playback and URL options. `window.whipper` is for the UI test only.
+  (`rockContacts`, `contactRuns`, `ROCK_CONTACT`), `modelRun`, `measure()` (everything
+  read off the drawing, cached by `derive`); `2_scene.js` drawing; `3_interact.js` drags;
+  `4_ui.js` controls; `5_results.js` results (each number's words once, in `NUM`);
+  `6_player.js` playback and URL options. A fall is simulated exactly the Simulation
+  time. `window.whipper` is for the UI test only.
+- Checks: `tests/web/pagecore.js` loads the page's code into node (test-model, sweep,
+  fuzz, friction-study); `cdp.mjs` drives Chromium (uitest, `tools/demo.mjs`).
 - Traps: the UI test presses real coordinates (scroll clear of the sticky bar first);
   `patch()` keeps focus by `data-act` plus `data-k/v/d/i`, so a new control must be
   unique by those.
@@ -69,9 +73,8 @@ warning says what happens, why it matters and what to change.
 ## Open
 
 1. **Unsettled steps:** a fix only if simple and `make bench` stays unchanged.
-2. **Code clean-up** (frontend review): one belayer figure (`standRig` and
-   `belayerRig` can drift), shared helpers, the click dispatcher, one hash parser, CSS
-   by component.
+2. **Code clean-up** left from the frontend review: the click dispatcher, one hash
+   parser, CSS by component.
 3. **Texts on the wall configuration page:** ask the owner which.
 4. **Plan with the owner, then build:** quickdraw draping over a lip. (The climber
    sliding down a slab is built: options A and B of the slab study.)

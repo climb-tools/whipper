@@ -6,6 +6,7 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { chromium } from './cdp.mjs';
 const out = process.argv[2] || fileURLToPath(new URL('../../out/uitest', import.meta.url)); mkdirSync(out, { recursive: true });
 const URL_ = process.env.WHIPPER_URL || 'http://localhost:8081/whipper.html';
 const PORT = +process.env.WHIPPER_PORT || 9333; // another port for a second run at the same time (it uses this one and the next)
@@ -33,30 +34,13 @@ if (!PASS) {
   console.log(fails ? `${fails} check(s) failed` : 'all checks passed');
   process.exit(fails ? 1 : 0);
 }
-process.on('exit', () => chrome.kill());
-const chrome = spawn(process.env.CHROME || 'chromium', ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', `--remote-debugging-port=${PORT}`, `--user-data-dir=/tmp/whipper-chrome${PORT === 9333 ? '' : '-' + PORT}`, 'about:blank'], { stdio: 'ignore' });
-async function connect() {
-  for (let i = 0; i < 50; i++) {
-    try { const l = await (await fetch(`http://127.0.0.1:${PORT}/json`)).json(); const p = l.find((t) => t.type === 'page'); if (p) return p.webSocketDebuggerUrl; } catch (_) {}
-    await sleep(200);
-  }
-  throw new Error('chromium did not start');
-}
-const ws = new WebSocket(await connect());
-await new Promise((r) => { ws.onopen = r; });
-let id = 0; const waiting = new Map(); const logs = [];
-ws.onmessage = (m) => {
-  const d = JSON.parse(m.data);
-  if (d.id && waiting.has(d.id)) { waiting.get(d.id)(d); waiting.delete(d.id); }
+const logs = [];
+const { send, js, until } = await chromium({ port: PORT, profile: `/tmp/whipper-chrome${PORT === 9333 ? '' : '-' + PORT}`, onEvent: (d) => {
   if (d.method === 'Runtime.consoleAPICalled') logs.push(d.params.type + ': ' + d.params.args.map((a) => a.value ?? a.description).join(' '));
   if (d.method === 'Runtime.exceptionThrown') logs.push('EXCEPTION: ' + (d.params.exceptionDetails.exception?.description || d.params.exceptionDetails.text));
-};
-const send = (method, params = {}) => new Promise((res) => { const i = ++id; waiting.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
-const js = async (expr) => { const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true }); if (r.result.exceptionDetails) throw new Error(expr + ' -> ' + JSON.stringify(r.result.exceptionDetails)); return r.result.result.value; };
+} });
 const shot = async (name) => { const r = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(`${out}/${name}.png`, Buffer.from(r.result.data, 'base64')); };
 const mouse = (type, x, y, extra = {}) => send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, pointerType: 'mouse', ...extra });
-// wait for a condition in the page rather than for a fixed time; false when it has not come within ms
-const until = async (expr, ms = 20000) => { const t0 = Date.now(); for (;;) { try { if (await js(expr)) return true; } catch (_) {} if (Date.now() - t0 > ms) return false; await sleep(30); } };
 const frames = () => js(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))`);
 const turned = (v) => until(`window.whipper.state().view === '${v}' && !document.getElementById('scene').style.transition`, 3000); // the picture has turned like a door, and stands open // what a press did has been drawn
 const settled = async () => { let at = null, n = 0; for (let i = 0; i < 400 && n < 5; i++) { const now = await js(`new Promise((r) => requestAnimationFrame(() => r(scrollX + ',' + scrollY)))`); n = now === at ? n + 1 : 0; at = now; } }; // the page has stopped scrolling
@@ -306,9 +290,12 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   const pushTo = async (v) => { await people(); await pick('push', [0, 0.5, 1.5].indexOf(v)); if (v === 1.5) pushShown = await js(`/Jumps off/.test(document.querySelector('#fpanel [data-k="push"][aria-checked="true"]').textContent) && document.querySelectorAll('#fpanel [data-k="push"][aria-checked="true"]').length === 1`); await resim(); return walls(); };
   const jumped = await pushTo(1.5);
   check(by(jumped, 'Static') > by(off, 'Static') * 1.3, `jumping off brings them back harder (${by(off, 'Static')} -> ${by(jumped, 'Static')} km/h)`);
-  // the mark on the card: amber from 13 km/h into the wall, red from 20; a warning is written nowhere but at its mark
-  const lvl = await js(`(() => { const m = document.querySelector('#results .fc.on .wi[data-warn]'); return m ? (m.classList.contains('red') ? 'red' : 'amber') : 'none'; })()`), boxed = await js(`document.querySelectorAll('#results .al').length`), jkmh = by(jumped, 'Static');
-  check((jkmh >= 21 ? lvl === 'red' : jkmh >= 14 && jkmh <= 19 ? lvl !== 'none' : jkmh <= 11 ? lvl !== 'red' : true) && boxed === 0, `and a hard meeting with the wall marks the fall, amber or red by its speed (${jkmh} km/h, ${lvl}, ${boxed} line(s) above the results)`);
+  // the mark on the card: the wall's warning is amber from 3.5 m/s (12.6 km/h) into the wall, red from 20 km/h; the mark has
+  // the worst warning's colour; a warning is written nowhere but at its mark
+  const lvl = await js(`(() => { const m = document.querySelector('#results .fc.on .wi[data-warn]'); return m ? (m.classList.contains('red') ? 'red' : 'amber') : 'none'; })()`), boxed = await js(`document.querySelectorAll('#results .al').length`);
+  const [wv, wlvl, worst] = await js(`(() => { const s = window.whipper.all().find((f) => f.id === document.querySelector('#results .fc.on').dataset.v).sc.summary, w = s.alerts.find((a) => /into the wall|meets the rock/.test(a.text)); return [s.climber_wall_hit ? s.climber_wall_hit.speed_m_s : 0, w ? w.level : 'none', s.warning_level || 'none']; })()`);
+  const wallWant = wv >= 20 / 3.6 ? 'red' : wv >= 3.5 ? 'amber' : 'none';
+  check(wlvl === wallWant && lvl === worst && boxed === 0, `and a hard meeting with the wall marks the fall, amber or red by its speed (${(wv * 3.6).toFixed(1)} km/h: ${wlvl}, the mark ${lvl}, ${boxed} line(s) above the results)`);
   check(pushShown, 'and the settings show the one way the climber comes off');
   const slipped = await pushTo(0);
   check(by(slipped, 'Static') < by(off, 'Static'), `slipping brings them back more gently (${by(slipped, 'Static')} km/h)`);
@@ -635,6 +622,35 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   await go(URL_ + '?' + name + 'l#tab=results&kinks=0,8;-2,8;-2,25&draws=3.3,5.3,7.3&above=4&bar=1');
   await press('#results .fc.on .wi'); await frames();
   check(/lands on a ledge 8\.0 m up at \d+ km\/h/.test(await tipNow()), `a ledge under the climber: the mark says they land on it (${(await tipNow()).slice(0, 60)})`);
+  { // slabs, turning the wall, the first quickdraw's sling, the ground before the rope comes tight
+    // a slab the climber slides down: no impact speed into the wall
+    await go(URL_ + '?' + name + 's1#angle=-60&tab=results&bar=1');
+    const slid = await js(`(() => { const s = window.whipper.all()[0].sc.summary; return [s.climber_on_slab, s.climber_slid_m, !!s.climber_stops, s.climber_wall_hit, document.querySelector('#results .fc.on dl > div:last-child dd').textContent]; })()`);
+    check(slid[0] === true && slid[1] > 0.1 && !slid[2] && slid[3] === null && slid[4] === '–', `on a slab the climber slides down the rock and has no wall impact speed (${slid[1].toFixed(1)} m, wall ${slid[4]})`);
+    // a slab so flat that friction holds the climber on the rock before the rope comes tight: said while building and on the card
+    await go(URL_ + '?' + name + 's2#angle=-70&bar=1');
+    const onRock = await js(`[[...document.querySelectorAll('#lLive text')].some((t) => t.textContent === 'stops on the rock'), /Slides down the rock/.test(document.getElementById('setup').textContent)]`);
+    check(onRock[0] && onRock[1], `friction holds the climber on a flat slab: the picture says "stops on the rock", the Overview the slide (${onRock})`);
+    await go(URL_ + '?' + name + 's3#angle=-70&tab=results&bar=1');
+    const stopped = await js(`(() => { const s = window.whipper.all()[0].sc.summary, c = document.querySelector('#results .fc.on'); return [!!s.climber_stops, c.querySelector('.fnote')?.textContent || '', [...c.querySelectorAll('dl > div')].filter((d) => d.classList.contains('na')).length]; })()`);
+    check(stopped[0] && /^The climber stops on the rock after \d+\.\d m\. The rope does not come tight\.$/.test(stopped[1]) && stopped[2] === 4, `and the card says where they stop, with no forces (${stopped[1]}, ${stopped[2]} numbers left out)`);
+    // turning the wall keeps the height of every kink
+    await go(URL_ + '?' + name + 's4#shape=roof&bar=1');
+    const ctrl0 = await js(`window.whipper.state().geo.ctrl.map((p) => p.slice())`);
+    for (let i = 0; i < 3; i++) { await press('#dockBuild [data-act="lean"][data-d="1"]'); await frames(); }
+    const ctrl1 = await js(`window.whipper.state().geo.ctrl`), leanOf = (c) => Math.atan2(c.at(-1)[0] - c[0][0], c.at(-1)[1] - c[0][1]) * 180 / Math.PI;
+    check(ctrl1.length === ctrl0.length && ctrl1.every((p, i) => p[1] === ctrl0[i][1]) && Math.round(leanOf(ctrl1)) === Math.round(leanOf(ctrl0)) + 3, `turning the wall 3° keeps the height of every kink (${ctrl1.map((p) => p[1].toFixed(2)).join(', ')} m)`);
+    // a belayer pulled into a long first quickdraw pushes its carabiner up the rope until the sling is taut, and stops 0.3 m short of it
+    await go(URL_ + '?' + name + 's5#len=1.2&belayx=0.9&climber=95&belayer=50&above=3&catches=braced&tab=results&bar=1');
+    const sling = await js(`(() => { const D = window.whipper.derived(), f = window.whipper.all()[0], raw = f.sc.raw, b0 = D.route.draws[0]; let best = 9, cb = 0;
+      raw.belayerAlong.forEach((al, j) => { const c = [raw.firstAt[0][j], raw.firstAt[1][j], raw.firstAt[2][j]], B = [D.belay3[0] + D.hd3[0] * al, D.belay3[1] + raw.belayerUp[j], D.belay3[2] + D.hd3[2] * al], d = Math.hypot(c[0] - B[0], c[1] - B[1], c[2] - B[2]); if (d < best) { best = d; cb = Math.hypot(c[0] - b0[0], c[1] - b0[1], c[2] - b0[2]); } });
+      return [!!f.sc.summary.belayer_hit, best, cb, D.route.drawLengths[0]]; })()`);
+    check(sling[0] && Math.abs(sling[1] - 0.3) < 0.02 && Math.abs(sling[2] - sling[3]) < 0.01, `a belayer pulled into a ${sling[3]} m first quickdraw stops ${sling[1].toFixed(2)} m short of its carabiner, the sling taut (${sling[2].toFixed(2)} m)`);
+    // a fall that reaches the ground before the rope comes tight is said while building
+    await go(URL_ + '?' + name + 's6#draws=2&above=3&bar=1');
+    const first = await js(`[window.whipper.derived().hitsGround, [...document.querySelectorAll('#lLive text')].some((t) => t.textContent === 'hits the ground first'), /Hits the ground/.test(document.getElementById('setup').textContent)]`);
+    check(first.every(Boolean), `one quickdraw low down and the climber 3 m above it: "hits the ground first" in the picture and the Overview (${first})`);
+  }
   // simulation time: 4 s by default; the fall is simulated exactly that long, even with a belayer still sliding far out
   await go(URL_ + '?' + name + 'f#belayx=20&bar=1');
   await press('#barRun button'); await settled(); await js(`window.scrollTo(0, 0)`);
@@ -751,5 +767,4 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
 }
 console.log('@@logs ' + JSON.stringify(logs)); // said, and checked, once for both passes
-ws.close(); chrome.kill();
 process.exit(fails ? 1 : 0);

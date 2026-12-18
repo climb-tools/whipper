@@ -37,7 +37,8 @@ const rockById = (id) => ROCKS.find((r) => r.id === id) || ROCKS[0];
 const EXAMPLE_DRAWS = [3.3, 5.3, 7.3, 9.3, 11.3, 13.3, 15.3, 17.3, 19.3, 21.3]; // ten quickdraws 2 m apart; the first bolt 3.3 m along the wall, so that its carabiner, where the rope runs, is 3 m above the ground; room above the last to move the climber
 /* the example: a straight wall 25 m high leaning 10°, the quickdraws above, the climber 1.5 m above the last bolt (in height,
    as the model has it), the belayer 1.5 m out in the middle */
-function resetGeo() { Object.assign(W, { belayX: 1.5, belayZ: 0, above: 1.5, nextId: W.nextId || 1 }); loadShape('example'); }
+const EXAMPLE_GEO = { belayX: 1.5, belayZ: 0, above: 1.5 };
+function resetGeo() { Object.assign(W, EXAMPLE_GEO, { nextId: W.nextId || 1 }); loadShape('example'); }
 const sideOf = (i) => W.zs[W.ids[i]] || 0;
 const lenOf = (i) => (W.ls[W.ids[i]] == null ? null : W.ls[W.ids[i]]);
 const sides = () => W.ids.map((id) => W.zs[id] || 0), lens0 = () => W.ids.map((id) => (W.ls[id] == null ? null : W.ls[id]));
@@ -61,8 +62,8 @@ const PUSHES = [
   { v: 1.5, name: 'Jumps off', note: 'Pushes clear, 5 km/h' }];
 /* When a fall gets a warning, and of which of the two kinds. Amber: hard, to be looked at. Red: someone can get hurt, or the
    fall ended on the ground. Speeds in m/s; a judgement, not a measurement. The climber meets the wall feet first and
-   expecting it: amber from 13 km/h (like jumping down 0.7 m), red from 20 km/h (1.6 m). The belayer has the rope in their
-   hands and does not expect it: amber from 9 km/h, red from 15 km/h (0.9 m). */
+   expecting it: amber from 3.5 m/s (12.6 km/h, like jumping down 0.6 m), red from 20 km/h (1.6 m). The belayer has the
+   rope in their hands and does not expect it: amber from 2.5 m/s (9 km/h), red from 15 km/h (0.9 m). */
 const WALL_HARD = 3.5, WALL_RED = 20 / 3.6, BEL_WARN = 2.5, BEL_RED = 15 / 3.6;
 const wallLevel = (v) => (v >= WALL_RED ? 'red' : v >= WALL_HARD ? 'amber' : '');
 const WALL_STANDOFF = 0.25; // how close to the rock the model lets the belayer's harness come, at its height
@@ -79,8 +80,8 @@ const ropeById = (id) => ROPES.find((r) => r.id === id);
 const CATCHES = [
   { v: 'braced', name: 'Static catch', short: 'Static', note: 'Stands still, moved only by the rope' },
   { v: 'soft', name: 'Soft catch', short: 'Soft', note: 'Jumps as the rope comes tight' },
-  { v: 'hard', name: 'Hard catch', short: 'Hard', note: 'Sits down just before the rope comes tight', prov: true },
-  { v: 'rescue', name: 'Rescue catch', short: 'Rescue', note: 'Drops off their stance', prov: true }];
+  { v: 'hard', name: 'Hard catch', short: 'Hard', note: 'Sits down just before the rope comes tight', guess: true },
+  { v: 'rescue', name: 'Rescue catch', short: 'Rescue', note: 'Drops off their stance', guess: true }];
 const catchOf = (v) => CATCHES.find((c) => c.v === v);
 const ropeShort = (id) => ropeById(id).name.replace(/ [\d.]+ mm$/, '').split(' ').pop();
 const cm = (v) => Math.round(v * 100) + ' cm';
@@ -124,14 +125,15 @@ const S = {
   group: 'set', look: 'cards', // what the results are grouped by ('set', 'catch' or a setting's key), and how they are drawn ('cards', 'bars' or 'table')
   time: TIME_DEF, simTime: TIME_DEF, // the simulation time, s after the rope comes tight, one for the whole page: the setting, and what the
   // falls are simulated with. The setting takes effect only with Simulate, or with play when it differs (simTime is then set to it)
-  s: -0.4, playing: false, speed: 1, shown: false, // shown: the fall has played to its end, so the results say what they hold // speed: how fast the film plays, one of SPEEDS
+  s: -0.4, playing: false, speed: 1, shown: false, // s: the film's time; speed: how fast it plays, one of SPEEDS; shown: the fall has played to its end, so the results say what they hold
 };
 const curSet = () => S.sets[S.cur];
 /* Has anything been changed from the example? Only decides whether "Reset" is offered. */
+const EXAMPLE_TOP = SHAPES.example()[1];
 const isChanged = () => {
-  const g = S.geo, same = (a, b) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 1e-6), a = S.sets[0], ex = SHAPES.example();
-  return !(g.ctrl.length === 2 && same(g.ctrl[1], ex[1]) && same(g.draws, EXAMPLE_DRAWS) && sides().every((z) => !z) && !lens0().some((l) => l != null) && g.belayX === 1.5 &&
-    g.belayZ === 0 && Math.abs(g.above - 1.5) < 1e-6 && S.time === TIME_DEF && S.sets.length === 1 && a.catches.join() === BASE.catches.join() && FIELDS.every((f) => a[f.k] === BASE[f.k]));
+  const g = S.geo, same = (a, b) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 1e-6), a = S.sets[0], ex = EXAMPLE_GEO;
+  return !(g.ctrl.length === 2 && same(g.ctrl[1], EXAMPLE_TOP) && same(g.draws, EXAMPLE_DRAWS) && sides().every((z) => !z) && !lens0().some((l) => l != null) && g.belayX === ex.belayX &&
+    g.belayZ === ex.belayZ && Math.abs(g.above - ex.above) < 1e-6 && S.time === TIME_DEF && S.sets.length === 1 && a.catches.join() === BASE.catches.join() && FIELDS.every((f) => a[f.k] === BASE[f.k]));
 };
 /* A set is called by its letter and by what makes it different from set A; set A, which the others are measured against,
    by its rope and belayer. The catches are part of the name on the page and not in a file, where each fall names its own. */
@@ -197,7 +199,7 @@ function leadResult(set, kind, D, above, r) {
       text: 'the climber ' + (r.wallHit.t < 0 ? 'meets the rock at ' + kmh(v) + ' km/h, before the rope comes tight' : 'swings into the wall at ' + kmh(v) + ' km/h, ' + f1(r.wallHit.t) + ' s after the rope comes tight') + '. That is like jumping down ' + f2(like) + ' m and landing feet first on the rock' };
   }
   if (r.groundHit) { // the ground, or a ledge of the wall, which counts as ground
-    const before = r.groundHit.t < 0, v = r.groundHit.speed, ledge = r.ledge;
+    const before = r.groundHit.t < 0, v = r.groundHit.speed, ledge = r.groundLedge;
     ground = { level: 'red', before, t_s: r.groundHit.t, speed_m_s: v, like_m: v * v / (2 * G), ledge_m: ledge,
       text: 'the climber ' + (ledge != null ? 'lands on a ledge ' + f1(ledge) + ' m up' : 'hits the ground') + ' at ' + kmh(v) + ' km/h, ' + (before ? 'before the rope comes tight' : f1(r.groundHit.t) + ' s after the rope comes tight') +
         '. That is ' + (before ? 'a ' : 'as hard as a ') + f1(v * v / (2 * G)) + ' m fall with no rope. The numbers stop at the ' + (ledge != null ? 'ledge' : 'ground') };
@@ -233,7 +235,7 @@ function leadResult(set, kind, D, above, r) {
   if (r.unsettled > r.steps / 1000) alerts.push({ level: 'amber', text: 'the rope went slack again during the fall. The model is rough there, so these numbers are approximate' });
   alerts.sort((a, b) => (a.level === 'red' ? 0 : 1) - (b.level === 'red' ? 0 : 1));
   const warnings = alerts.map((w) => w.text), warning_level = alerts.length ? alerts[0].level : '';
-  const two = (a) => (a.length > 1 ? a : [a[0], a[0]]); // a fall that lands in free fall has a single sample
+  const atLeastTwo = (a) => (a.length > 1 ? a : [a[0], a[0]]); // a fall that lands in free fall has a single sample
   const floor = HARNESS_M + (ground && ground.ledge_m != null ? ground.ledge_m : 0); // where a fall that lands before the rope comes tight stops
   const before = ground && ground.before ? Math.max(0, D.yh - floor) : null; // a climber who starts less than that above it falls nothing
   // past the wall's outline the model gives the climber's way until the rope comes tight: on a slab they slide, which takes longer than falling
@@ -244,37 +246,37 @@ function leadResult(set, kind, D, above, r) {
     setup: { rope: ropeById(set.rope).name, climber_kg: set.climber_kg, belayer_kg: set.belayer_kg, slack_m: set.slack_m, draw_m: set.draw_m, draw_lengths_m: D.lens.slice(), above_last_bolt_m: above, belayer_out_m: D.belayOut, belayer_sideways_m: D.belaySide, catch: kind, device: set.device,
       bodies: set.body ? 'people' : 'rigid', carabiner_friction: set.friction, grip: set.grip, climber_on_rock: set.slide, jump_m: kind === 'soft' ? set.jumpHeight : null, jump_delay_s: kind === 'soft' ? set.jumpDelay : null, reaction_s: kind === 'rescue' ? set.reaction : null },
     summary: {
-      free_fall_m: before != null ? before : stops ? Math.max(0, r.totalFall) : r.freeFall, followed_s: r.followed ? r.tEnd : 0, free_fall_time_s: tff, impact_speed_m_s: r.impactSpeed,
+      free_fall_m: before != null ? before : stops ? Math.max(0, r.totalFall) : r.freeFall, free_fall_time_s: tff, impact_speed_m_s: r.impactSpeed,
       peak_climber_kN: r.peakClimber, peak_climber_g: r.peakClimber * 1000 / (set.climber_kg * G), time_of_peak_s: r.tPeak,
       peak_belayer_kN: r.peakBelayer, peak_top_draw_kN: drawPeaks[drawPeaks.length - 1], peak_draw_loads_kN: drawPeaks, peak_rock_loads_kN: rockPeaks, rock: rockPeaks.length ? rockById(set.rock).name : null,
       climber_start_height_m: D.yh, lowest_height_m: r.lowest, total_fall_m: Math.max(0, r.totalFall), rest_height_m: r.height[r.height.length - 1],
-      belayer_travel_m: r.belayerTravel, belayer_lift_m: r.belayerLift, belayer_dragged_m: r.belayerDragged, belayer_travel_min_m: Math.min(...r.belayerAlong), belayer_drop_start_m: -Math.min(0, r.belayerUp[0]), belayer_drop_m: -Math.min(0, ...r.belayerUp),
+      belayer_travel_m: r.belayerTravel, belayer_lift_m: r.belayerLift, belayer_dragged_m: r.belayerDragged, belayer_travel_min_m: Math.min(...r.belayerAlong), belayer_drop_m: -Math.min(0, ...r.belayerUp),
       ledge_m: kind === 'rescue' ? set.ledge : 0,
       climber_swings: r.swings, climber_wall_hit: ground ? null : swung, climber_wall_km_h: swung && !ground ? swung.speed_m_s * 3.6 : onSlab ? null : 0, push_off_m_s: set.push,
       climber_slid_m: ground ? 0 : r.slid, climber_on_slab: onSlab, climber_stops: stops,
       device_slip_m: r.deviceSlip, rope_out_m: r.ropeOut, ground_hit: ground, belayer_hit: hitDraw, belayer_hit_wall: hitWall, belayer_ran_in: ranIn, alerts, warning_level, warnings,
     },
-    series: { dt_s: r.dt, climber_height_m: two(r.height), belayer_along_m: two(r.belayerAlong), belayer_up_m: two(r.belayerUp), climber_force_kN: two(r.climberForce),
-      belayer_force_kN: two(r.belayerForce), top_draw_load_kN: two(r.topDrawLoad), device_slip_m: two(r.slipSeries), climber_out_m: two(r.climberOut),
-      piece_kN: r.pieces.map(two) }, // tension in each piece of rope, belayer to climber
+    series: { dt_s: r.dt, climber_height_m: atLeastTwo(r.height), belayer_along_m: atLeastTwo(r.belayerAlong), belayer_up_m: atLeastTwo(r.belayerUp), climber_force_kN: atLeastTwo(r.climberForce),
+      belayer_force_kN: atLeastTwo(r.belayerForce), top_draw_load_kN: atLeastTwo(r.topDrawLoad), device_slip_m: atLeastTwo(r.slipSeries), climber_out_m: atLeastTwo(r.climberOut),
+      piece_kN: r.pieces.map(atLeastTwo) }, // tension in each piece of rope, belayer to climber
   }, 'raw', { value: r }); // what the model gave, for scripts that study it; not in a download
 }
 /* The falls: every set with each of its catches.
    ALL    every fall, the sets in their order, the catches in theirs.
-   RUNS   the falls of the set that is shown: these are on the wall, in the cards and in the charts.
+   RUNS   the falls of the set that is shown: these are on the wall and in the charts.
    The model only runs while the results are on show; the wall alone needs nothing but the drawing. In the worker
    (0_model.js) the falls are worked out one after another, the shown set's first (solveOff); without one the shown set's
    are worked out at once and the others between frames, so the first numbers are there without waiting for all.
    Results are kept per wall, set and catch, so a change only runs what is new. */
 let RUNS = [], ALL = [], pumpT = 0, lastPaint = 0;
-const MEMO = new Map();
+const MEMO = new Map(), MEMO_MAX = 240, MEMO_DROP = 100; // the falls simulated, the oldest MEMO_DROP dropped past MEMO_MAX
 // STAT and window.whipper are there for the test (tests/web/uitest.mjs) only: nothing on the page reads them
 const STAT = { t0: 0, busy: false, first_ms: 0, all_ms: 0, falls: 0 }; // how long the last falls took, for measuring
 window.whipper = { stat: STAT, state: () => S, all: () => ALL, derived: () => derive(S.geo), cam: () => cam, falls: () => ALL.map((r) => ({ id: r.id, name: r.full, set: r.si, catch: r.kind, pending: r.pending, error: r.error })) };
 /* what only one catch uses does not count for the others, so moving the soft catch's jump leaves the other falls as they are */
 const fallKey = (set, kind) => FIELDS.filter((f) => !f.only || f.only === kind).map((f) => set[f.k]).join('|') + '|' + kind;
 function keep(key, res) {
-  if (MEMO.size > 240) { let n = 0; for (const k of MEMO.keys()) { MEMO.delete(k); if (++n >= 100) break; } }
+  if (MEMO.size > MEMO_MAX) { let n = 0; for (const k of MEMO.keys()) { MEMO.delete(k); if (++n >= MEMO_DROP) break; } }
   MEMO.set(key, res);
 }
 function solve(r) {
@@ -286,9 +288,10 @@ function solve(r) {
 /* With the worker: one fall at a time, the one needed first: the fall drawn solid, the rest of the shown set, then the
    sets next to it. The answer goes to every fall that is still waiting for it (ALL may have been made anew meanwhile). */
 let sent = null;
+const nearShown = (a, b) => Math.abs(a.si - S.cur) - Math.abs(b.si - S.cur) || a.si - b.si; // the sets next to the shown one first
 function solveOff() {
   if (sent) return;
-  const f = focusRun(), r = f && f.pending ? f : RUNS.find((x) => x.pending) || ALL.filter((x) => x.pending).sort((a, b) => Math.abs(a.si - S.cur) - Math.abs(b.si - S.cur) || a.si - b.si)[0];
+  const f = focusRun(), r = f && f.pending ? f : RUNS.find((x) => x.pending) || ALL.filter((x) => x.pending).sort(nearShown)[0];
   const key = sent = r.key;
   modelRun(r.set, r.kind, runLeadOff).then((res) => {
     sent = null; keep(key, res); STAT.falls++;
@@ -302,7 +305,7 @@ function solveOff() {
 }
 function computeRuns() {
   const live = S.tab === 'results', g = S.geo, t0 = performance.now();
-  const wall = [JSON.stringify(g.ctrl), g.draws, sides(), lens0(), g.belayX, g.belayZ, g.above, S.simTime].join(';') + '#';
+  const wall = [g.ctrl.join(' '), g.draws, sides(), lens0(), g.belayX, g.belayZ, g.above, S.simTime].join(';') + '#';
   S.cur = clamp(S.cur, 0, S.sets.length - 1);
   ALL = [];
   S.sets.forEach((set, si) => {
@@ -310,7 +313,7 @@ function computeRuns() {
     set.catches.forEach((kind) => {
       const c = catchOf(kind), key = wall + fallKey(set, kind), res = live ? MEMO.get(key) : null;
       ALL.push({ id: 'r' + set.uid + '_' + kind, set, si, kind, key, sc: res && !res.error ? res : null, error: res && res.error || null, pending: live && !res,
-        name: c.name, short: c.short, color: COL[kind], prov: !!c.prov, title: LETTER[si] + ' · ' + name + ': ' + c.name, full: file + ' - ' + c.name });
+        name: c.name, short: c.short, color: COL[kind], guess: !!c.guess, title: LETTER[si] + ' · ' + name + ': ' + c.name, full: file + ' - ' + c.name });
     });
   });
   RUNS = ALL.filter((r) => r.si === S.cur);
@@ -332,7 +335,7 @@ function pump() {
   if (WORKER) { solveOff(); return; }
   pumpT = setTimeout(() => {
     if (S.tab !== 'results') return;
-    const left = ALL.filter((r) => r.pending).sort((a, b) => Math.abs(a.si - S.cur) - Math.abs(b.si - S.cur) || a.si - b.si), t0 = performance.now();
+    const left = ALL.filter((r) => r.pending).sort(nearShown), t0 = performance.now();
     let i = 0;
     do solve(left[i++]); while (i < left.length && performance.now() - t0 < 12);
     if (i >= left.length || performance.now() - lastPaint > 140) { lastPaint = performance.now(); renderResults(); }
@@ -356,11 +359,11 @@ function showFall(id) { const r = ALL.find((x) => x.id === id); if (r) { S.cur =
    model as they are; the model lets every quickdraw swing to where a loaded rope holds it and reads the rope's length and
    its turn at each one off that. Those are the numbers shown, so what you see is what the fall is simulated with. The
    two-number points are the same things as drawn in the current view. */
-const DERIVED = new Map();
+const DERIVED = new Map(), DERIVED_MAX = 80; // the measures of the last walls, until there are more than DERIVED_MAX
 function derive(geo, set) {
   const s = set || curSet(); // the wall as the shown set has it, unless another set is asked for
-  const key = [!!MODEL, S.view, JSON.stringify(geo.ctrl), geo.draws, sides(), lens0(), geo.belayX, geo.belayZ, geo.above, s.slack_m, s.draw_m, s.friction, s.grip, s.rock, s.push, JSON.stringify(ROCK_CONTACT)].join(';');
-  if (!DERIVED.has(key)) { if (DERIVED.size > 80) DERIVED.clear(); DERIVED.set(key, measure(geo, s)); }
+  const key = [!!MODEL, S.view, geo.ctrl.join(' '), geo.draws, sides(), lens0(), geo.belayX, geo.belayZ, geo.above, s.slack_m, s.draw_m, s.friction, s.grip, s.rock, s.push, ...Object.values(ROCK_CONTACT)].join(';');
+  if (!DERIVED.has(key)) { if (DERIVED.size > DERIVED_MAX) DERIVED.clear(); DERIVED.set(key, measure(geo, s)); }
   return DERIVED.get(key);
 }
 /* Rope on rock: the one place that decides where the loaded rope touches the rock. Between two neighbouring loaded
@@ -372,9 +375,8 @@ function rockContacts(prof, C3, ss) {
   for (let k = 0; k + 1 < C3.length; k++) ropeOver(prof, C3[k], ss[k], C3[k + 1], ss[k + 1]).forEach((c) => found.push(Object.assign(c, { after: k })));
   return found;
 }
-/* How hard rope on rock holds (planned with the user, December 2026). No corner of real rock is sharp: seen close, each
-   is rounded to at least rMin, so the rope always has some rock under it. A CONTACT is the corners the rope lies on in a
-   row between the same two quickdraws. Its length L is rMin times its turn, plus the rock between and beside its
+/* How hard rope on rock holds. No corner of real rock is sharp: seen close, each is rounded to at least rMin, so the rope
+   always has some rock under it. A CONTACT is the corners the rope lies on in a row between the same two quickdraws. Its length L is rMin times its turn, plus the rock between and beside its
    corners that lies under the rope (below). Its effective radius is L ÷ (its whole turn), at least rMin, at most rMax.
    Spread over more rock the rope presses less on each part of it, and friction rises as the pressure falls, by the same
    exponent the carabiners' friction falls with the load (EXPONENT): the contact's coefficient is the rock's ×
@@ -520,23 +522,27 @@ function measure(geo, set) {
   // swings out). modelFall: what the model's survey gives, for the film while the belayer takes in.
   const freeFall = 2 * (geo.above + lens[n - 1]) + slack, modelFall = m.error ? freeFall : m.freeFall, ropeOut = m.error ? NaN : m.ropeOut;
   const pr = front ? (p) => [p[2], p[1]] : (p) => [p[0], p[1]];
-  // the belayer runs over the ground toward the point under the first quickdraw
-  const reach = Math.hypot(C3[0][0] - belay3[0], C3[0][2] - belay3[2]), hr = Math.hypot(P3[0][0] - belay3[0], P3[0][2] - belay3[2]);
+  // the belayer runs over the ground toward the point under the first bolt
+  const hr = Math.hypot(P3[0][0] - belay3[0], P3[0][2] - belay3[2]);
   const hd = hr > 1e-9 ? [(P3[0][0] - belay3[0]) / hr, 0, (P3[0][2] - belay3[2]) / hr] : [0, 0, 0];
-  const P = P3.map(pr), cf = at(prof, sc);
+  const P = P3.map(pr), cf = at(prof, sc), restY = m.error ? null : m.restY, tightY = yh - freeFall;
+  // the route's points as loaded, for the film's quickdraws (loadedDraws): the carabiners, and the rope on rock
+  const loadedPos = pts.map((p) => p.p); qIdx.forEach((q, i) => { loadedPos[q] = C3[i]; });
   rocks.forEach((k) => { k.p = pr(k.p3); });
   return { front, prof, L, lens, P3, C3, belay3, P, swing: !m.error && m.swings, sc, cf, // the climber swings, and on a slab slides down the rock
-    CL: C3.map(pr), HG: hang.map(pr), top: pr(C3[n - 1]), belay: pr(belay3), yh, start: front ? [top3[2], yh] : [startX, yh],
+    HG: hang.map(pr), top: pr(C3[n - 1]), belay: pr(belay3), yh, start: front ? [top3[2], yh] : [startX, yh],
     // what goes to the model, and which of its points are quickdraws (qIdx) and which lie on the rock (rocks)
     route: { draws: pts.map((p) => p.p), drawLengths: pts.map((p) => p.len), rock: pts.map((p) => p.rock) }, qIdx, rocks, contacts,
-    restY: m.error ? null : m.restY, // friction holds the climber on the rock at this height, before the rope comes tight
-    ropeOut, freeFall, modelFall, ff: freeFall / ropeOut, tff: Math.sqrt(2 * freeFall / G), tightY: yh - freeFall, turns, holds, drag: m.error ? 1 : m.climbingDrag, slack,
-    reach, rise: C3[0][1] - belay3[1], hd: pr(hd), hdx: hd[0],
+    restY, // friction holds the climber on the rock at this height, before the rope comes tight
+    ropeOut, freeFall, modelFall, ff: freeFall / ropeOut, tff: Math.sqrt(2 * freeFall / G), tightY, turns, holds, slack,
+    hitsGround: restY == null && tightY <= HARNESS_M, // the climber reaches the ground before the rope comes tight
+    tightAt: restY != null ? restY : Math.max(tightY, HARNESS_M), // harness height where friction holds them, or the rope comes tight (or the ground)
+    hd: pr(hd), hdx: hd[0],
     boltReach: hr, // how far the first bolt is from the belayer over the ground: one who runs in is stopped under it
     // the belayer's place, from the first bolt: level out from the wall (Side) and sideways from its plumb line (Front)
     belayOut: Math.abs(belay3[0] - P3[0][0]), belaySide: belay3[2] - P3[0][2],
     // for the film's quickdraws (stateAt): in space, how they hang, the bolt's way out of the rock, and which model point each is
-    hang3: hang, hd3: hd, N3: geo.draws.map((d) => { const nn = at(prof, d).n; return [nn[0], nn[1], 0]; }) };
+    hang3: hang, hd3: hd, loadedPos, N3: geo.draws.map((d) => { const nn = at(prof, d).n; return [nn[0], nn[1], 0]; }) };
 }
 /* The climber is between 0.4 m above the last bolt and 0.35 m below the top; the belayer clear of the rock, as the
    picture draws them; sideways within the wall. Limits hold without a word. */
@@ -547,11 +553,14 @@ function fixGeo(geo) {
   geo.belayZ = clamp(geo.belayZ, -SIDE_MAX, SIDE_MAX);
 }
 
-/* value of a stored series at time t after the rope comes tight */
-function sample(sc, key, t) {
-  const a = sc.series[key], x = clamp(t / DT, 0, a.length - 1), i = Math.min(a.length - 2, Math.floor(x));
+/* a series sampled every DT, at time t: straight between its samples, held at its ends */
+function interp(a, t) {
+  if (a.length < 2) return a[0];
+  const x = clamp(t / DT, 0, a.length - 1), i = Math.min(a.length - 2, Math.floor(x));
   return lerp(a[i], a[i + 1], x - i);
 }
+/* value of a stored series at time t after the rope comes tight */
+const sample = (sc, key, t) => interp(sc.series[key], t);
 /* where the climber is s seconds after letting go and before the rope comes tight, [out, up], on the way the model gives past
    the wall's outline (flying, then sliding down a slab); null where it gives none, and the free fall is a parabola */
 function flightAt(sc, s) {
