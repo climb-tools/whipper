@@ -73,7 +73,7 @@ function runLead(q) {
     belayerTravel: o[9], belayerLift: o[10], belayerAtLimit: o[11] > 0, deviceSlip: o[12], timeSlack: o[13], unsettled: o[14], ropeOut: o[15],
     groundHit: o[16] > 0 ? { t: o[17], speed: o[18] } : null, belayerHitSpeed: o[19] > 0 ? o[20] : null, belayerDragged: o[21], belayerRanIn: o[22], belayerHitWall: o[23],
     swings: o[24] > 0, wallHit: o[24] > 0 && o[26] > 0 ? { t: o[25], speed: o[26] } : null, // the climber meeting the wall on the swing
-    flightT: way(0), flightX: way(1), flightY: way(2),
+    flightT: way(0), flightX: way(1), flightY: way(2), slid: x[fw + 1 + 3 * nf] || 0, // and how far they slid down the rock on the way
     followed: x[0] > 0, tEnd: x[1], ledge: x[2] > 0 ? x[3] : null, // simulated past its duration to follow a sliding belayer; the ground hit was on a ledge this high
     steps: Math.round(Math.max(pace(q).end, x[1] || 0) / pace(q).dt), dt: MODEL_DT * SAMPLE_EVERY,
     drawPeaks: Array.from(o.subarray(OUT_HEADER, OUT_HEADER + nd), kN),

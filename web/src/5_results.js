@@ -14,7 +14,7 @@ const MEAS = [
   { k: 'peak_climber_kN', t: 'Peak force on the climber', s: 'Climber', u: 'kN', us: 'peak kN', d: 1 },
   { k: 'peak_climber_g', t: 'Peak g-force on the climber: the peak force ÷ their own weight', s: 'G-force', u: 'g', us: 'peak g', d: 1 }, // how hard the catch is for this climber: 70 kg and 90 kg feel the same kN differently
   { k: 'peak_belayer_kN', t: 'Peak force on the belayer', s: 'Belayer', u: 'kN', us: 'peak kN', d: 1 },
-  { k: 'wall_km_h', t: 'Impact speed into the wall', s: 'Wall impact', u: 'km/h', d: 0, get: (s) => (s.climber_wall_hit ? s.climber_wall_hit.speed_m_s * 3.6 : null), none: (s) => (s.climber_swings === false ? 'slab' : s.ground_hit ? 'ground' : 'none') }];
+  { k: 'wall_km_h', t: 'Impact speed into the wall', s: 'Wall impact', u: 'km/h', d: 0, get: (s) => (s.climber_wall_hit ? s.climber_wall_hit.speed_m_s * 3.6 : null), none: (s) => (s.climber_swings === false || s.climber_on_slab ? 'slab' : s.ground_hit ? 'ground' : 'none') }];
 const WALLM = MEAS.find((m) => m.k === 'wall_km_h'), LOADM = MEAS.find((m) => m.k === 'peak_climber_g'), ABOVE = { k: 'lowest_height_m', u: 'm', d: 1 };
 const measList = () => (ALL.some((r) => r.sc && r.sc.summary.climber_wall_hit) ? MEAS : MEAS.filter((m) => m !== WALLM)); // into the wall only when some fall gets there
 const mv = (m, r) => (m.get ? m.get(r.sc.summary) : r.sc.summary[m.k]);
@@ -85,6 +85,7 @@ const two = (long, short) => `<span class="lg">${long}</span><span class="sh">${
 const NUMS = [['total_fall_m', two('Fall distance', 'Fall'), 'm', 'Fall distance: free fall, rope stretch and what the belayer gives'], ['lowest_height_m', two('Ground clearance', 'Ground'), 'm', 'Ground clearance: the lowest height above the ground'], ['peak_climber_kN', two('Peak force, climber', 'Climber'), 'kN', 'Peak force on the climber'], ['peak_climber_g', two('Peak g-force, climber', 'G-force'), 'g', 'Peak g-force on the climber: the peak force ÷ their own weight'], ['peak_belayer_kN', two('Peak force, belayer', 'Belayer'), 'kN', 'Peak force on the belayer']];
 const WALL_T = 'Impact speed into the wall';
 const swings = (r) => r.sc.summary.climber_swings && !r.sc.summary.ground_hit;
+const hitsWall = (r) => swings(r) && !r.sc.summary.climber_on_slab; // a climber sliding down a slab has no impact speed
 /* how x differs from y as the two are shown, with d decimals; nothing when they read the same */
 const shownDelta = (x, y, d) => { const p = 10 ** d, v = (Math.round(x * p) - Math.round(y * p)) / p; return v ? signed(v, d) : ''; };
 /* the curve of a card is kept with the fall's result, and drawn again only when the scale it is on changes */
@@ -110,7 +111,7 @@ function cardsHTML(G, f) {
     if (!r.sc) return `<div class="fc wait" style="--c:${r.color}">${fh}</div><p>${r.error ? 'Not simulated' : 'Simulating'}</p></div>`;
     const s = r.sc.summary, cmp = b && r !== b;
     let rows = NUMS.map(([k, label, unit, tip]) => (k === 'lowest_height_m' && s.ground_hit ? row(label, tip, two('hits the ground', 'hits it'), '', '', 'bad') : row(label, tip, f1(s[k]), unit, cmp ? shownDelta(s[k], b.sc.summary[k], 1) : ''))).join('');
-    if (wallRow) rows += swings(r) ? row(two('Wall impact speed', 'Wall'), WALL_T, Math.round(s.climber_wall_km_h), 'km/h', cmp && swings(b) ? shownDelta(s.climber_wall_km_h, b.sc.summary.climber_wall_km_h, 0) : '', wallCls(s.climber_wall_km_h)) : row(two('Wall impact speed', 'Wall'), WALL_T, '–', '', '', 'na');
+    if (wallRow) rows += hitsWall(r) ? row(two('Wall impact speed', 'Wall'), WALL_T, Math.round(s.climber_wall_km_h), 'km/h', cmp && hitsWall(b) ? shownDelta(s.climber_wall_km_h, b.sc.summary.climber_wall_km_h, 0) : '', wallCls(s.climber_wall_km_h)) : row(two('Wall impact speed', 'Wall'), WALL_T, '–', '', '', 'na');
     return `<div class="fc${r === f ? ' on' : ''}" role="button" tabindex="0" aria-pressed="${r === f}" data-act="focus" data-v="${r.id}" style="--c:${r.color}">
       ${fh}${markHTML(r)}</div>
       <div class="fb"><svg viewBox="0 0 24 ${Hc}" width="24" height="${Hc}" aria-hidden="true">${fallBar(r, 7, y, 10)}<path d="M1 ${Hc - 2}H23" stroke="${INK}" stroke-width="2" stroke-linecap="round"/></svg><dl>${rows}</dl></div>${sparkHTML(r, fmax)}
@@ -274,8 +275,8 @@ function fallsCSV(list) {
     ['rescue_catch_reaction_s', (r) => r.sc.setup.reaction_s], ['rescue_catch_drop_m', (r) => (r.kind === 'rescue' ? r.sc.summary.ledge_m : null)]];
   const sm = (k, n) => C.push([n || k, (r) => r.sc.summary[k]]);
   sm('free_fall_m'); sm('free_fall_time_s'); sm('impact_speed_m_s', 'speed_when_rope_comes_tight_m_s'); sm('climber_start_height_m'); sm('lowest_height_m'); sm('total_fall_m', 'fall_m'); sm('rest_height_m');
-  C.push(['push_off_m_s', (r) => (r.sc.summary.climber_swings ? r.sc.summary.push_off_m_s : '')], ['into_wall_m_s', (r) => { const s = r.sc.summary; return !s.climber_swings || s.ground_hit ? '' : s.climber_wall_hit ? s.climber_wall_hit.speed_m_s : 0; }],
-    ['into_wall_km_h', (r) => { const s = r.sc.summary; return !s.climber_swings || s.ground_hit ? '' : s.climber_wall_km_h; }], ['into_wall_after_tight_s', (r) => { const w = r.sc.summary.climber_wall_hit; return w ? w.t_s : ''; }],
+  C.push(['push_off_m_s', (r) => (r.sc.summary.climber_swings ? r.sc.summary.push_off_m_s : '')], ['into_wall_m_s', (r) => { const s = r.sc.summary; return !s.climber_swings || s.ground_hit || s.climber_on_slab ? '' : s.climber_wall_hit ? s.climber_wall_hit.speed_m_s : 0; }],
+    ['into_wall_km_h', (r) => { const s = r.sc.summary; return !s.climber_swings || s.ground_hit || s.climber_on_slab ? '' : s.climber_wall_km_h; }], ['into_wall_after_tight_s', (r) => { const w = r.sc.summary.climber_wall_hit; return w ? w.t_s : ''; }],
     ['ground_fall_m_s', (r) => (r.sc.summary.ground_hit ? r.sc.summary.ground_hit.speed_m_s : '')]);
   sm('peak_climber_kN'); sm('peak_climber_g'); sm('time_of_peak_s', 'peak_after_tight_s'); sm('peak_belayer_kN'); sm('peak_top_draw_kN', 'peak_last_quickdraw_kN');
   for (let i = 0; i < nd; i++) C.push(['peak_quickdraw_' + (i + 1) + '_kN', (r) => r.sc.summary.peak_draw_loads_kN[i]]);

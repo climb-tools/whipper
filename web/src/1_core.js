@@ -189,7 +189,8 @@ function leadResult(set, kind, D, above, r) {
   const drawPeaks = D.qIdx.map((i) => r.drawPeaks[i]), rockPeaks = D.contacts.map((c) => r.drawPeaks[c.at]);
   // What can go wrong in a fall, each a warning when it does. The model ends a fall on the ground, so a series can be short.
   let ground = null, hitDraw = null, ranIn = null, hitWall = null, swung = null;
-  // the climber swinging back into the wall: a result on every fall, and a warning when it is hard
+  // the climber swinging back into the wall: a result on every fall, and a warning when it is hard. On a slab the climber
+  // starts against the rock and slides down it: that is no impact (the model counts one only where they come onto it)
   if (r.wallHit && r.wallHit.speed >= 0.3) {
     const v = r.wallHit.speed, like = v * v / (2 * G);
     swung = { level: wallLevel(v), speed_m_s: v, t_s: r.wallHit.t, like_m: like,
@@ -217,6 +218,7 @@ function leadResult(set, kind, D, above, r) {
       text: 'the belayer is pulled ' + f1(D.reach) + ' m, to below the first quickdraw, at ' + kmh(r.belayerRanIn) + ' km/h. In the model they stop there' };
   }
   // every warning of the fall with its kind, the red ones first; the fall itself is of the worst kind among them
+  const onSlab = r.swings && !swung && !ground && r.slid >= 0.05; // slides down the rock and never hits it
   const alerts = [ground, swung && swung.level && !ground ? swung : null, hitDraw, hitWall, ranIn].filter(Boolean).map((w) => ({ level: w.level, text: w.text }));
   if (r.unsettled > r.steps / 1000) alerts.push({ level: 'amber', text: 'the rope went slack again during the fall. The model is rough there, so these numbers are approximate' });
   alerts.sort((a, b) => (a.level === 'red' ? 0 : 1) - (b.level === 'red' ? 0 : 1));
@@ -238,7 +240,8 @@ function leadResult(set, kind, D, above, r) {
       climber_start_height_m: D.yh, lowest_height_m: r.lowest, total_fall_m: Math.max(0, r.totalFall), rest_height_m: r.height[r.height.length - 1],
       belayer_travel_m: r.belayerTravel, belayer_lift_m: r.belayerLift, belayer_dragged_m: r.belayerDragged, belayer_travel_min_m: Math.min(...r.belayerAlong), belayer_drop_start_m: -Math.min(0, r.belayerUp[0]), belayer_drop_m: -Math.min(0, ...r.belayerUp),
       ledge_m: kind === 'rescue' ? set.ledge : 0,
-      climber_swings: r.swings, climber_wall_hit: ground ? null : swung, climber_wall_km_h: swung && !ground ? swung.speed_m_s * 3.6 : 0, push_off_m_s: set.push,
+      climber_swings: r.swings, climber_wall_hit: ground ? null : swung, climber_wall_km_h: swung && !ground ? swung.speed_m_s * 3.6 : onSlab ? null : 0, push_off_m_s: set.push,
+      climber_slid_m: ground ? 0 : r.slid, climber_on_slab: onSlab,
       device_slip_m: r.deviceSlip, rope_out_m: r.ropeOut, ground_hit: ground, belayer_hit: hitDraw, belayer_hit_wall: hitWall, belayer_ran_in: ranIn, alerts, warning_level, warnings,
     },
     series: { dt_s: r.dt, climber_height_m: two(r.height), belayer_along_m: two(r.belayerAlong), belayer_up_m: two(r.belayerUp), climber_force_kN: two(r.climberForce),

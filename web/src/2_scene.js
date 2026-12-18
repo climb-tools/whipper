@@ -651,6 +651,8 @@ function watchLive() {
   const xb = D.start[0] + 0.95;
   h += `<path d="M${n1(X(D.start[0]) - k * 0.2)} ${n1(Y(D.yh))}H${n1(X(xb) + 5)}" stroke="${INK}" stroke-width="1.5" stroke-dasharray="1 5" stroke-linecap="round" opacity=".55"/>`;
   if (fallen > 0.15) { ov += dimV(xb, D.yh, D.yh - fallen, INK); tags.push([X(xb) + 12, Y(D.yh - fallen / 2), 'fallen ' + f1(fallen) + ' m', { anchor: 'start', bg: INK, fg: '#fff' }]); }
+  // on a slab the climber slides down the rock before the rope comes tight: how far, while they do
+  if (st.phase === 'fall' && sm.climber_slid_m >= 0.1) tags.push([X(st.H[0]) + 42, Y(st.H[1]) - 6, 'slides ' + f1(sm.climber_slid_m) + ' m down the rock', { anchor: 'start', bg: INK, fg: '#fff' }]);
   // motion lines while dropping
   if (st.phase === 'fall' && st.vy < -2.5) { const L = clamp(-st.vy * 0.05, 0.1, 0.5); [-0.3, 0, 0.3].forEach((dx, i) => { ov += `<path d="M${pt([st.H[0] + dx, st.H[1] + 1.15 + (i === 1 ? 0.12 : 0)])}v${n1(-L * k)}" stroke="${INK}" stroke-width="3" stroke-linecap="round" opacity=".28"/>`; }); }
   if (st.phase === 'caught') {

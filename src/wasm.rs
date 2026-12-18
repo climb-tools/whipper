@@ -78,6 +78,8 @@
 //!   the number of points, then for each the time since letting go in s,
 //!   how far out and how high the climber is in m, every 10 ms and at the
 //!   moment the rope comes taut (or they land on a ledge); none without one;
+//!   last, how far the climber slid down the rock before the rope came
+//!   taut, in m (0 without an outline);
 //! * after `rf_route`: 0 whether the climber swings (1 or 0), 1 how far out
 //!   from the foot of the wall their harness starts, in m (0 if they do not
 //!   swing).
@@ -440,6 +442,7 @@ fn lead_with(input: &[f64], settings: &Settings) -> Result<(Vec<f64>, Vec<f64>),
     }
     extra.push(outcome.flight.len() as f64);
     extra.extend(outcome.flight.iter().flatten());
+    extra.push(outcome.climber_slid);
     Ok((out, extra))
 }
 
@@ -546,7 +549,10 @@ mod tests {
         let flown = extra[EXTRA_LEAD + PER_PIECE * pieces] as usize;
         let way = &extra[EXTRA_LEAD + PER_PIECE * pieces + 1..];
         assert!(flown > 10 && way[0] == 0.0 && way[3] > 0.0, "{flown}");
-        assert_eq!(extra.len(), EXTRA_LEAD + PER_PIECE * pieces + 1 + 3 * flown);
+        assert_eq!(
+            extra.len(),
+            EXTRA_LEAD + PER_PIECE * pieces + 1 + 3 * flown + 1
+        );
         let piece = |i: usize, k: usize| extra[EXTRA_LEAD + PER_PIECE * i + k];
         assert!((piece(pieces - 1, 0) - out[4]).abs() < 1e-9);
         for k in [3, 4] {
