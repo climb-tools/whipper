@@ -20,6 +20,8 @@ const IC = {
   crit: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.500" fill="#dc3c3d"/><path d="M12 6.800v6.200" stroke="#fff" stroke-width="2.400" stroke-linecap="round"/><circle cx="12" cy="16.800" r="1.400" fill="#fff"/></svg>',
 };
 
+IC.vwall = '<svg viewBox="0 0 16 16"><path d="M2.500 14V2h10l-1 2.500-3 2.500-2 3.500-1 3.500zM3.7 10.5a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0M5.7 7a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0M8.5 4.2a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0" fill="currentColor" fill-rule="evenodd" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/><path d="M1.500 14h13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'; // an overhanging wall with three bends, the bends as holes
+IC.biner = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M7 1.500h1.600c1.100 0 1.900.800 1.900 1.900v.800c0 1-.800 1.800-1.800 1.800H7c-1 0-1.800-.800-1.800-1.800v-.800c0-1.100.800-1.900 1.800-1.900z" stroke-width="1.600"/><path d="M8 6v4" stroke-width="2.600"/><path d="M7 10h1.600c1.100 0 1.900.800 1.900 1.900v.800c0 1-.800 1.800-1.800 1.800H7c-1 0-1.800-.800-1.800-1.800v-.800c0-1.100.800-1.900 1.800-1.900z" stroke-width="1.600"/></svg>'; // a quickdraw: two carabiners and the sling
 IC.wheel = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="13" r="5.5"/><path d="M13 17l4.5 4.5"/><path d="M19 2.5v9M16.5 5l2.5-2.5L21.5 5M16.5 9l2.5 2.5L21.5 9"/></svg>'; // a magnifier with an up-and-down arrow: scrolling zooms
 
 /* ---------- handles ----------

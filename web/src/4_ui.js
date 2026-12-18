@@ -182,11 +182,11 @@ function renderDockBuild() {
   el.innerHTML = html; el._html = html;
   if (fk) { const again = el.querySelector(fk); if (again) again.focus({ preventScroll: true }); }
 }
-const viewSwitch = () => `<div class="viewsw" role="group" aria-label="View of the wall"><button data-act="view" data-v="side" aria-pressed="${S.view === 'side'}">${IC.vside}Side</button><button data-act="view" data-v="front" aria-pressed="${S.view === 'front'}">${IC.vfront}Front</button></div>`;
+const viewSwitch = () => `<div class="viewsw" role="group" aria-label="View of the wall"><button data-act="view" data-v="side" aria-pressed="${S.view === 'side'}">${IC.vside}<span>Side</span></button><button data-act="view" data-v="front" aria-pressed="${S.view === 'front'}">${IC.vfront}<span>Front</span></button></div>`;
 /* Scroll to zoom: while on, the wheel, two fingers and + and − zoom the picture; turned off, the whole wall comes back */
 const zoomSwitch = () => `<button class="pill zoomb ztog" data-act="zoomtog" aria-pressed="${S.zoomOn}" aria-label="Scroll to zoom: ${S.zoomOn ? 'on' : 'off'}" title="${S.zoomOn ? 'Scroll to zoom: on. The wheel or two fingers zoom the picture; turn off to go back to the whole wall.' : 'Scroll to zoom: off. Turn on to zoom the picture with the wheel or two fingers.'}">${IC.wheel}</button>`;
 /* what reacts in the side view: the wall's outline, or the quickdraws (the switch keeps its place in Front, off) */
-const toolSwitch = (gone) => `<div class="viewsw toolsw"${gone ? ' style="visibility:hidden" aria-hidden="true" inert' : ''} role="group" aria-label="What you shape in the picture"><button data-act="tool" data-v="wall" aria-pressed="${S.tool === 'wall' && S.view === 'side'}"${S.view === 'front' ? ' disabled' : ''}>Wall</button><button data-act="tool" data-v="qd" aria-pressed="${S.tool === 'qd' || S.view === 'front'}"${S.view === 'front' ? ' disabled' : ''}>Draws</button></div>`;
+const toolSwitch = (gone) => `<div class="viewsw toolsw"${gone ? ' style="visibility:hidden" aria-hidden="true" inert' : ''} role="group" aria-label="What you shape in the picture"><button data-act="tool" data-v="wall" aria-pressed="${S.tool === 'wall' && S.view === 'side'}"${S.view === 'front' ? ' disabled' : ''}>${IC.vwall}<span>Wall</span></button><button data-act="tool" data-v="qd" aria-pressed="${S.tool === 'qd' || S.view === 'front'}"${S.view === 'front' ? ' disabled' : ''}>${IC.biner}<span>Draws</span></button></div>`;
 function renderStageTop() {
   const mode = stageEl.dataset.mode, front = S.view === 'front';
   // the same row of tools while the wall is built and while the fall plays: what is not there in the fall keeps its place, so nothing moves
