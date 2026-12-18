@@ -491,8 +491,8 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   check(await shown() === '0' && await onWall() === 'Static catch, Soft catch, Hard catch' && await cardNames() === 'Static catch, Soft catch, Hard catch' && /Cobra/.test(await js(`document.querySelector('#stagetop .sstep').textContent`)), 'pressing set A in the results changes the wall');
   if (mobile) { // on a phone the set and the catch are in the top row, left of Side | Front, the catch under the set, as wide as it
     const st = await js(`(() => { const s = [...document.querySelectorAll('#stagetop .sstep')].map((e) => e.getBoundingClientRect()), v = document.querySelector('#stagetop .tools.build .viewsw:not(.toolsw)').getBoundingClientRect();
-      return [s.length, Math.round(s[0].top - v.top), Math.round(s[1].top - s[0].bottom), Math.round(s[0].width - s[1].width), Math.round(s[0].left - s[1].left), s[0].right <= v.left].join(); })()`);
-    check(/^2,-?[0-4],[2-9],0,0,true$/.test(st), `on a phone the set and the catch are in the top row on the left, one under the other, as wide as each other (${st})`);
+      return [s.length, Math.round(s[0].top - v.top), Math.round(s[0].height - v.height), Math.round(s[1].top - s[0].bottom), Math.round(s[0].width - s[1].width), Math.round(s[0].left - s[1].left), s[0].right <= v.left].join(); })()`);
+    check(/^2,0,0,[2-9],0,0,true$/.test(st), `on a phone the set and the catch are in the top row on the left, the set level with Side | Front and as high, the catch under it, as wide (${st})`);
   }
   await mid('#results .fc[data-v$="_rescue"]'); await press('#results .fc[data-v$="_rescue"]'); await frames();
   check(await shown() === '1' && await js(`document.querySelector('#results .fc.on').dataset.v.endsWith('_rescue')`), 'pressing a card selects that fall and shows its set');
