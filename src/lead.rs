@@ -1626,6 +1626,22 @@ impl Route {
         }
     }
 
+    /// How far out a climber who falls plumb is: under the last carabiner.
+    fn plumb_x(&self) -> f64 {
+        self.carabiners.last().map_or(self.belay[0], |c| c[0])
+    }
+
+    /// Where the belayer is, `along` the ground toward the first bolt and
+    /// `up` from where they stood.
+    fn belayer_at(&self, along: f64, up: f64) -> V3 {
+        let (hx, hz) = self.heading;
+        [
+            self.belay[0] + hx * along,
+            self.belay[1] + up,
+            self.belay[2] + hz * along,
+        ]
+    }
+
     /// How far the first bolt is from the belay along the ground, as
     /// [`Route::first_carabiner`].
     fn first_bolt_reach(&self) -> f64 {
@@ -2203,6 +2219,90 @@ struct BelayerBody {
 }
 
 impl BelayerBody {
+    /// The belayer as the rope comes taut. A fixed belay is a belayer who
+    /// cannot move.
+    fn new(fall: &LeadFall, route: &Route, first_span: f64, rock: Option<&Face>) -> Self {
+        let (reach, rise) = route.first_carabiner();
+        let bolt_reach = route.first_bolt_reach();
+        let wall_slope = fall.belayer_mass.and(fall.wall_overhang).map(f64::tan);
+        let mut belayer = BelayerBody {
+            inv_mass: fall.belayer_mass.map_or(0.0, |m| 1.0 / m),
+            g: fall.g,
+            ground_friction: fall.ground_friction,
+            reach,
+            rise,
+            bolt_reach,
+            // A quickdraw that starts closer than that is pushed away; a bolt
+            // without one does not move, and they are not pushed off it.
+            stop_short: if route.lengths.first().is_some_and(|&l| l > 0.0) {
+                STOP_SHORT
+            } else {
+                STOP_SHORT.min(first_span)
+            },
+            tether: fall.belayer_tether.unwrap_or(f64::INFINITY),
+            step_back: fall.belayer_step_back,
+            stepping_back: false,
+            along: if fall.belayer_mass.is_some() {
+                -fall.belayer_head_start
+            } else {
+                0.0
+            },
+            up: if fall.belayer_mass.is_some() {
+                -fall.belayer_drop
+            } else {
+                0.0
+            },
+            speed_along: 0.0,
+            speed_up: if fall.belayer_mass.is_some() {
+                -fall.belayer_fall_speed
+            } else {
+                0.0
+            },
+            floor: if fall.belayer_mass.is_some() {
+                -fall.sit_depth - fall.ledge_height
+            } else {
+                0.0
+            },
+            push: 0.0,
+            at_draw: false,
+            ran_in: None,
+            wall_slope: wall_slope.unwrap_or(0.0),
+            wall_start: (fall.belay.x, fall.belay.y),
+            wall_heading: route.heading.0,
+            // A belayer who already stands closer than the standoff, or under
+            // the lip of an overhang, is left where they are.
+            standoff: wall_slope.map_or(f64::NEG_INFINITY, |slope| {
+                WALL_STANDOFF.min(fall.belay.x - fall.belay.y * slope)
+            }),
+            // The same against an outline.
+            allow: rock
+                .and_then(|rock| rock.nearest([fall.belay.x, fall.belay.y]))
+                .map_or(0.0, |near| {
+                    let major = near.out[0].abs().max(near.out[1].abs());
+                    ((near.gap - near.clearance(WALL_STANDOFF)) / major).min(0.0)
+                }),
+            at_wall: false,
+            hit_wall: None,
+        };
+        // Already pushing when the rope comes taut.
+        let (risen, rising) = fall.early_jump();
+        belayer.up += risen;
+        belayer.speed_up += rising;
+        if fall.belayer_mass.is_some() {
+            let (_, along, up) = belayer.rope_line();
+            if fall.belayer_start_speed > 0.0 {
+                // Moving with the pull, along the rope.
+                belayer.speed_along += fall.belayer_start_speed * along;
+                belayer.speed_up += fall.belayer_start_speed * up;
+            } else if fall.belayer_start_speed < 0.0 && fall.belayer_step_back > 0.0 {
+                // A step back, along the ground.
+                belayer.speed_along = fall.belayer_start_speed;
+                belayer.stepping_back = true;
+            }
+        }
+        belayer
+    }
+
     /// The rope from the belayer to the first quickdraw: its length, and its
     /// direction as (along the ground, up).
     fn rope_line(&self) -> (f64, f64, f64) {
@@ -2584,25 +2684,14 @@ pub fn simulate(
     // Quickdraws at one point are one point to the rope.
     let mut merged = Merged::new(&route.span_lengths);
     let points = merged.points();
-    let (solver_lengths, ratios): (Vec<f64>, Vec<f64>) = if merged.active() {
-        let mut solver = merged.lengths(&route.span_lengths).to_vec();
-        solver.push(last_span);
-        let ratios = (0..points)
-            .map(|k| {
-                let (mu, angle) = merged.bend(k, &frictions, &route.turn_angles);
-                fall.capstan_ratio_for(mu, angle, 0.0)
-            })
-            .collect();
-        (solver, ratios)
-    } else {
-        let ratios = route
-            .turn_angles
-            .iter()
-            .zip(&frictions)
-            .map(|(&angle, &mu)| fall.capstan_ratio_for(mu, angle, 0.0))
-            .collect();
-        (lengths.clone(), ratios)
-    };
+    let mut solver_lengths = merged.lengths(&route.span_lengths).to_vec();
+    solver_lengths.push(last_span);
+    let ratios: Vec<f64> = (0..points)
+        .map(|k| {
+            let (mu, angle) = merged.bend(k, &frictions, &route.turn_angles);
+            fall.capstan_ratio_for(mu, angle, 0.0)
+        })
+        .collect();
     let first_span = solver_lengths[0];
     let mut rope = Spans::new(&fall.rope, &solver_lengths, &ratios, slip_force);
     merged.spread(&rope, &frictions, &route.turn_angles, &route.span_lengths);
@@ -2652,92 +2741,11 @@ pub fn simulate(
     }
     let impact_speed = speed.hypot(speed_out);
 
-    // Belayer. A fixed belay is a belayer who cannot move.
-    let (reach, rise) = route.first_carabiner();
-    let bolt_reach = route.first_bolt_reach();
-    let wall_slope = match fall.belayer_mass {
-        Some(_) => fall.wall_overhang.map(f64::tan),
-        None => None,
-    };
-    let mut belayer = BelayerBody {
-        inv_mass: fall.belayer_mass.map_or(0.0, |m| 1.0 / m),
-        g: fall.g,
-        ground_friction: fall.ground_friction,
-        reach,
-        rise,
-        bolt_reach,
-        // A quickdraw that starts closer than that is pushed away; a bolt
-        // without one does not move, and they are not pushed off it.
-        stop_short: if route.lengths.first().is_some_and(|&l| l > 0.0) {
-            STOP_SHORT
-        } else {
-            STOP_SHORT.min(first_span)
-        },
-        tether: fall.belayer_tether.unwrap_or(f64::INFINITY),
-        step_back: fall.belayer_step_back,
-        stepping_back: false,
-        along: if fall.belayer_mass.is_some() {
-            -fall.belayer_head_start
-        } else {
-            0.0
-        },
-        up: if fall.belayer_mass.is_some() {
-            -fall.belayer_drop
-        } else {
-            0.0
-        },
-        speed_along: 0.0,
-        speed_up: if fall.belayer_mass.is_some() {
-            -fall.belayer_fall_speed
-        } else {
-            0.0
-        },
-        floor: if fall.belayer_mass.is_some() {
-            -fall.sit_depth - fall.ledge_height
-        } else {
-            0.0
-        },
-        push: 0.0,
-        at_draw: false,
-        ran_in: None,
-        wall_slope: wall_slope.unwrap_or(0.0),
-        wall_start: (fall.belay.x, fall.belay.y),
-        wall_heading: route.heading.0,
-        // A belayer who already stands closer than the standoff, or under
-        // the lip of an overhang, is left where they are.
-        standoff: wall_slope.map_or(f64::NEG_INFINITY, |slope| {
-            WALL_STANDOFF.min(fall.belay.x - fall.belay.y * slope)
-        }),
-        // A belayer who already stands closer than that is left where they are.
-        allow: belayer_rock
-            .and_then(|rock| rock.nearest([fall.belay.x, fall.belay.y]))
-            .map_or(0.0, |near| {
-                let major = near.out[0].abs().max(near.out[1].abs());
-                ((near.gap - near.clearance(WALL_STANDOFF)) / major).min(0.0)
-            }),
-        at_wall: false,
-        hit_wall: None,
-    };
+    let mut belayer = BelayerBody::new(fall, &route, first_span, belayer_rock);
     // The push-off of a jump: the acceleration that reaches the take-off
     // speed in the time the legs push.
     let jumps = fall.belayer_mass.is_some() && fall.jump_height > 0.0;
     let push = (2.0 * fall.g * fall.jump_height).sqrt() / JUMP_PUSH_TIME;
-    // Already pushing when the rope comes taut.
-    let (risen, rising) = fall.early_jump();
-    belayer.up += risen;
-    belayer.speed_up += rising;
-    if fall.belayer_mass.is_some() {
-        let (_, along, up) = belayer.rope_line();
-        if fall.belayer_start_speed > 0.0 {
-            // Moving with the pull, along the rope.
-            belayer.speed_along += fall.belayer_start_speed * along;
-            belayer.speed_up += fall.belayer_start_speed * up;
-        } else if fall.belayer_start_speed < 0.0 && fall.belayer_step_back > 0.0 {
-            // A step back, along the ground.
-            belayer.speed_along = fall.belayer_start_speed;
-            belayer.stepping_back = true;
-        }
-    }
 
     let steps = (t_end / dt).round() as usize;
     let mut out = Outcome {
@@ -2784,18 +2792,18 @@ pub fn simulate(
         let (a, b) = (tensions[k], tensions[k + 1]);
         a * a + b * b - 2.0 * a * b * cosines[k]
     }
-    let sample = |t: f64,
-                  height: f64,
-                  speed: f64,
+    // Record the instant `t`: the climber `height` up and `x` out, falling
+    // at `speed`, and the tension in every piece of rope.
+    let record = |out: &mut Outcome,
+                  [t, height, speed, x]: [f64; 4],
                   rope: &Spans,
-                  tensions: &[f64],
+                  merged: &Merged,
                   belayer: &BelayerBody,
-                  route: &Route,
-                  out: f64| {
-        let cosines = &route.turn_cosines;
-        Sample {
+                  route: &Route| {
+        let tensions = merged.tensions(rope);
+        out.samples.push(Sample {
             first_carabiner: route.carabiners.first().copied().unwrap_or(route.belay),
-            climber_out: out,
+            climber_out: x,
             t,
             climber_height: height,
             climber_speed: speed,
@@ -2803,80 +2811,37 @@ pub fn simulate(
             belayer_force: tensions[0],
             top_draw_load: match draws {
                 0 => 0.0,
-                n => draw_load_squared(tensions, cosines, n - 1).sqrt(),
+                n => draw_load_squared(tensions, &route.turn_cosines, n - 1).sqrt(),
             },
             belayer_along: belayer.along,
             belayer_up: belayer.up,
             device_slip: rope.paid_out(),
-        }
+        });
+        out.span_tension_samples.extend_from_slice(tensions);
     };
 
     // A plumb fall past an outline lands on the highest ledge under it.
     let plumb_ledge = match (ledges, swings) {
-        (Some(rock), false) => rock.ledge_under(
-            route.carabiners.last().map_or(route.belay[0], |c| c[0]),
-            start_height,
-            f64::INFINITY,
-        ),
+        (Some(rock), false) => rock.ledge_under(route.plumb_x(), start_height, f64::INFINITY),
         _ => None,
     };
     let floor = plumb_ledge.map_or(HARNESS_HEIGHT, |surface| {
         (surface + HARNESS_HEIGHT).max(HARNESS_HEIGHT)
     });
-    if let Some(Rest {
-        t,
-        x: rest_out,
-        y: rest_height,
-    }) = flight.as_ref().and_then(|f| f.rest)
-    {
+    // A fall that ends before the rope comes taut: the instant it ends, and
+    // how far the climber fell.
+    let ended = if let Some(rest) = flight.as_ref().and_then(|f| f.rest) {
         // Friction holds the climber on the rock: the rope never comes
         // taut, and nothing is caught.
         out.climber_rest = true;
-        out.lowest_height = rest_height;
-        out.fall_distance = start_height - rest_height;
-        out.simulated_time = t;
-        out.samples.push(sample(
-            t,
-            rest_height,
-            0.0,
-            &rope,
-            merged.tensions(&rope),
-            &belayer,
-            &route,
-            rest_out,
-        ));
-        out.span_tension_samples
-            .extend_from_slice(merged.tensions(&rope));
-        return Ok(out);
-    }
-    if let Some(Landing {
-        hit,
-        surface,
-        x: landed_out,
-    }) = flight.as_ref().and_then(|f| f.landing)
-    {
-        // A swinging climber lands on a ledge or the ground before the rope
-        // comes taut.
+        Some(([rest.t, rest.y, 0.0, rest.x], start_height - rest.y))
+    } else if let Some(Landing { hit, surface, x }) = flight.as_ref().and_then(|f| f.landing) {
+        // A swinging climber lands on a ledge or the ground.
         out.ground_hit = Some(hit);
         out.ledge_hit = Some(surface).filter(|&s| s > 0.0);
-        out.lowest_height = surface + HARNESS_HEIGHT;
-        out.fall_distance = start_height - out.lowest_height;
-        out.simulated_time = hit.t;
-        out.samples.push(sample(
-            hit.t,
-            out.lowest_height,
-            hit.speed,
-            &rope,
-            merged.tensions(&rope),
-            &belayer,
-            &route,
-            landed_out,
-        ));
-        out.span_tension_samples
-            .extend_from_slice(merged.tensions(&rope));
-        return Ok(out);
-    }
-    if start_height - free_fall <= floor {
+        let lowest = surface + HARNESS_HEIGHT;
+        Some(([hit.t, lowest, hit.speed, x], start_height - lowest))
+    } else if start_height - free_fall <= floor {
         // The climber lands before the rope comes taut: nothing to simulate.
         let dropped = (start_height - floor).max(0.0);
         let landing_speed = (2.0 * fall.g * dropped).sqrt();
@@ -2886,38 +2851,28 @@ pub fn simulate(
             speed: landing_speed,
         });
         out.ledge_hit = plumb_ledge.filter(|_| floor > HARNESS_HEIGHT);
-        out.simulated_time = t;
-        out.fall_distance = dropped;
-        out.lowest_height = start_height - dropped;
-        out.samples.push(sample(
-            t,
-            out.lowest_height,
-            landing_speed,
-            &rope,
-            merged.tensions(&rope),
-            &belayer,
-            &route,
-            route.carabiners.last().map_or(route.belay[0], |c| c[0]),
-        ));
-        out.span_tension_samples
-            .extend_from_slice(merged.tensions(&rope));
+        let lowest = start_height - dropped;
+        Some(([t, lowest, landing_speed, route.plumb_x()], dropped))
+    } else {
+        None
+    };
+    if let Some((instant, fallen)) = ended {
+        [out.simulated_time, out.lowest_height, ..] = instant;
+        out.fall_distance = fallen;
+        record(&mut out, instant, &rope, &merged, &belayer, &route);
         return Ok(out);
     }
     if !swings {
-        out_there = route.carabiners.last().map_or(route.belay[0], |c| c[0]);
+        out_there = route.plumb_x();
     }
-    out.samples.push(sample(
-        0.0,
-        height,
-        speed,
+    record(
+        &mut out,
+        [0.0, height, speed, out_there],
         &rope,
-        merged.tensions(&rope),
+        &merged,
         &belayer,
         &route,
-        out_there,
-    ));
-    out.span_tension_samples
-        .extend_from_slice(merged.tensions(&rope));
+    );
 
     let mut belayer_was = (belayer.along, belayer.up);
     let friction = Friction::new(fall, merged.most_bends());
@@ -2966,12 +2921,7 @@ pub fn simulate(
         if draws > 0 && belayer.rope_line().0 < belayer.stop_short {
             // Into the first carabiner: they push it ahead of them as far as
             // its sling lets it, and are stopped only there.
-            let (hx, hz) = route.heading;
-            let position = [
-                route.belay[0] + hx * belayer.along,
-                route.belay[1] + belayer.up,
-                route.belay[2] + hz * belayer.along,
-            ];
+            let position = route.belayer_at(belayer.along, belayer.up);
             route.push_first(position, belayer.stop_short);
             (belayer.reach, belayer.rise) = route.first_carabiner();
         }
@@ -2985,12 +2935,7 @@ pub fn simulate(
         if moved && draws > 0 {
             // The quickdraws follow the belayer, and with them every span
             // length and every angle the rope turns through.
-            let (hx, hz) = route.heading;
-            let position = [
-                route.belay[0] + hx * belayer.along,
-                route.belay[1] + belayer.up,
-                route.belay[2] + hz * belayer.along,
-            ];
+            let position = route.belayer_at(belayer.along, belayer.up);
             // Close to the first carabiner the rope through it runs nearly
             // straight, and its pulls give it hardly a direction: the sweeps
             // would chase that to no end, so fewer are made.
@@ -3129,7 +3074,7 @@ pub fn simulate(
 
         if !swings {
             height = route.top_height - below;
-            out_there = route.carabiners.last().map_or(route.belay[0], |c| c[0]);
+            out_there = route.plumb_x();
         }
         // A ledge under the climber is ground as well.
         let ledge = ledges
@@ -3148,18 +3093,14 @@ pub fn simulate(
         steps_until_sample -= 1;
         if steps_until_sample == 0 || landed {
             steps_until_sample = sample_every;
-            out.samples.push(sample(
-                t,
-                height,
-                speed,
+            record(
+                &mut out,
+                [t, height, speed, out_there],
                 &rope,
-                merged.tensions(&rope),
+                &merged,
                 &belayer,
                 &route,
-                out_there,
-            ));
-            out.span_tension_samples
-                .extend_from_slice(merged.tensions(&rope));
+            );
         }
         if landed {
             break;
