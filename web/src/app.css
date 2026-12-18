@@ -571,14 +571,16 @@ table.t.as td:last-child{width:28%;color:var(--ink2)}
   .playb{width:50px;height:50px}
   .spd .seg.sm button{padding:0 7px}
   .card{padding:16px 14px 14px}
-  /* on a phone Reset is in the top left corner; Side | Front and Scroll to zoom are at the top right,
-     and under them, also on the right, Wall | Quickdraws. Once simulated, the set and the falls take the place of Wall | Quickdraws
-     (and the row under it), so Side | Front and Scroll to zoom stay where they are on both screens */
+  /* on a phone Reset is in the top left corner and the rest of the top row is on the right: Wall | Draws, Side | Front and
+     Scroll to zoom. Once simulated, the set and the falls come in the row under it, so nothing in the top row moves */
   .stagetop{top:8px;left:8px;right:8px;flex-direction:column;align-items:stretch}
-  .tools.build{margin-left:0;display:grid;grid-template-columns:auto auto;justify-content:end;gap:8px;padding-left:48px;width:100%}
-  .tools.build .viewsw{grid-row:1;grid-column:1}
-  .tools.build .ztog{grid-row:1;grid-column:2}
-  .tools.build .toolsw{grid-row:2;grid-column:1/-1;justify-self:end}
+  .tools.build{margin-left:0;display:grid;grid-template-columns:auto auto auto;justify-content:end;gap:6px;padding-left:44px;width:100%}
+  .tools.build .toolsw{grid-row:1;grid-column:1}
+  .tools.build .viewsw:not(.toolsw){grid-row:1;grid-column:2}
+  .tools.build .ztog{grid-row:1;grid-column:3}
+  .tools.build .viewsw{padding:3px}
+  .tools.build .viewsw button{padding:0 8px;gap:4px}
+  .tools.build .viewsw button svg{width:13px;height:13px}
   .stagetop .sstep{top:48px;left:48px;right:0}
   .stagetop .sstep.second{top:92px}
   .stagetop .sstep.cstep{right:auto} /* as wide as its names, not as the picture */
