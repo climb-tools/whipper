@@ -37,7 +37,8 @@ const rockById = (id) => ROCKS.find((r) => r.id === id) || ROCKS[0];
 const EXAMPLE_DRAWS = [3.3, 5.3, 7.3, 9.3, 11.3, 13.3, 15.3, 17.3, 19.3, 21.3]; // ten quickdraws 2 m apart; the first bolt 3.3 m along the wall, so that its carabiner, where the rope runs, is 3 m above the ground; room above the last to move the climber
 /* the example: a straight wall 25 m high leaning 10°, the quickdraws above, the climber 1.5 m above the last bolt (in height,
    as the model has it), the belayer 1.5 m out in the middle */
-function resetGeo() { Object.assign(W, { belayX: 1.5, belayZ: 0, above: 1.5, nextId: W.nextId || 1 }); loadShape('example'); }
+const EXAMPLE_GEO = { belayX: 1.5, belayZ: 0, above: 1.5 };
+function resetGeo() { Object.assign(W, EXAMPLE_GEO, { nextId: W.nextId || 1 }); loadShape('example'); }
 const sideOf = (i) => W.zs[W.ids[i]] || 0;
 const lenOf = (i) => (W.ls[W.ids[i]] == null ? null : W.ls[W.ids[i]]);
 const sides = () => W.ids.map((id) => W.zs[id] || 0), lens0 = () => W.ids.map((id) => (W.ls[id] == null ? null : W.ls[id]));
@@ -128,10 +129,11 @@ const S = {
 };
 const curSet = () => S.sets[S.cur];
 /* Has anything been changed from the example? Only decides whether "Reset" is offered. */
+const EXAMPLE_TOP = SHAPES.example()[1];
 const isChanged = () => {
-  const g = S.geo, same = (a, b) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 1e-6), a = S.sets[0], ex = SHAPES.example();
-  return !(g.ctrl.length === 2 && same(g.ctrl[1], ex[1]) && same(g.draws, EXAMPLE_DRAWS) && sides().every((z) => !z) && !lens0().some((l) => l != null) && g.belayX === 1.5 &&
-    g.belayZ === 0 && Math.abs(g.above - 1.5) < 1e-6 && S.time === TIME_DEF && S.sets.length === 1 && a.catches.join() === BASE.catches.join() && FIELDS.every((f) => a[f.k] === BASE[f.k]));
+  const g = S.geo, same = (a, b) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 1e-6), a = S.sets[0], ex = EXAMPLE_GEO;
+  return !(g.ctrl.length === 2 && same(g.ctrl[1], EXAMPLE_TOP) && same(g.draws, EXAMPLE_DRAWS) && sides().every((z) => !z) && !lens0().some((l) => l != null) && g.belayX === ex.belayX &&
+    g.belayZ === ex.belayZ && Math.abs(g.above - ex.above) < 1e-6 && S.time === TIME_DEF && S.sets.length === 1 && a.catches.join() === BASE.catches.join() && FIELDS.every((f) => a[f.k] === BASE[f.k]));
 };
 /* A set is called by its letter and by what makes it different from set A; set A, which the others are measured against,
    by its rope and belayer. The catches are part of the name on the page and not in a file, where each fall names its own. */
@@ -267,14 +269,14 @@ function leadResult(set, kind, D, above, r) {
    are worked out at once and the others between frames, so the first numbers are there without waiting for all.
    Results are kept per wall, set and catch, so a change only runs what is new. */
 let RUNS = [], ALL = [], pumpT = 0, lastPaint = 0;
-const MEMO = new Map();
+const MEMO = new Map(), MEMO_MAX = 240, MEMO_DROP = 100; // the falls simulated, the oldest MEMO_DROP dropped past MEMO_MAX
 // STAT and window.whipper are there for the test (tests/web/uitest.mjs) only: nothing on the page reads them
 const STAT = { t0: 0, busy: false, first_ms: 0, all_ms: 0, falls: 0 }; // how long the last falls took, for measuring
 window.whipper = { stat: STAT, state: () => S, all: () => ALL, derived: () => derive(S.geo), cam: () => cam, falls: () => ALL.map((r) => ({ id: r.id, name: r.full, set: r.si, catch: r.kind, pending: r.pending, error: r.error })) };
 /* what only one catch uses does not count for the others, so moving the soft catch's jump leaves the other falls as they are */
 const fallKey = (set, kind) => FIELDS.filter((f) => !f.only || f.only === kind).map((f) => set[f.k]).join('|') + '|' + kind;
 function keep(key, res) {
-  if (MEMO.size > 240) { let n = 0; for (const k of MEMO.keys()) { MEMO.delete(k); if (++n >= 100) break; } }
+  if (MEMO.size > MEMO_MAX) { let n = 0; for (const k of MEMO.keys()) { MEMO.delete(k); if (++n >= MEMO_DROP) break; } }
   MEMO.set(key, res);
 }
 function solve(r) {
@@ -357,11 +359,11 @@ function showFall(id) { const r = ALL.find((x) => x.id === id); if (r) { S.cur =
    model as they are; the model lets every quickdraw swing to where a loaded rope holds it and reads the rope's length and
    its turn at each one off that. Those are the numbers shown, so what you see is what the fall is simulated with. The
    two-number points are the same things as drawn in the current view. */
-const DERIVED = new Map();
+const DERIVED = new Map(), DERIVED_MAX = 80; // the measures of the last walls, until there are more than DERIVED_MAX
 function derive(geo, set) {
   const s = set || curSet(); // the wall as the shown set has it, unless another set is asked for
-  const key = [!!MODEL, S.view, JSON.stringify(geo.ctrl), geo.draws, sides(), lens0(), geo.belayX, geo.belayZ, geo.above, s.slack_m, s.draw_m, s.friction, s.grip, s.rock, s.push, JSON.stringify(ROCK_CONTACT)].join(';');
-  if (!DERIVED.has(key)) { if (DERIVED.size > 80) DERIVED.clear(); DERIVED.set(key, measure(geo, s)); }
+  const RC = ROCK_CONTACT, key = [!!MODEL, S.view, geo.ctrl.join(' '), geo.draws, sides(), lens0(), geo.belayX, geo.belayZ, geo.above, s.slack_m, s.draw_m, s.friction, s.grip, s.rock, s.push, RC.rMin, RC.rMax, RC.near].join(';');
+  if (!DERIVED.has(key)) { if (DERIVED.size > DERIVED_MAX) DERIVED.clear(); DERIVED.set(key, measure(geo, s)); }
   return DERIVED.get(key);
 }
 /* Rope on rock: the one place that decides where the loaded rope touches the rock. Between two neighbouring loaded
