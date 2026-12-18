@@ -29,7 +29,9 @@ function fallIn(shown) {
   if (S.tab !== 'results') return;
   if (shown) {
     if (!S.playing) { const tl = timeline(); S.s = atEnd ? tl.max : clamp(S.s, tl.min, tl.max); }
-    renderDockWatch(); renderStageTop(); renderOver(); paintPlayhead();
+    renderDockWatch(); renderStageTop(); renderOver();
+    cam.rb = resetBottom(); cam.ctl = ctlBoxes(); // the set and the catch may have come into the top row: the labels keep clear of them
+    paintPlayhead();
     if ($('#stagetop').offsetHeight !== cam.topH) renderScene(); // the falls' names have come into the top row: the picture makes room for them now, not when the film ends
   }
   const whole = !ALL.some((r) => r.pending) || (shown && !RUNS.some((r) => r.pending));

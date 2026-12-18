@@ -254,6 +254,20 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   const seen = await js(`[Math.round(document.getElementById('results').getBoundingClientRect().top), innerHeight, Math.round(scrollY)].join(' ')`).then((t) => t.split(' ').map(Number));
   check(seen[0] < seen[1] / 2 && (mobile ? seen[2] > 0 : seen[2] === 0), mobile ? `on a phone the page has moved down to the results (their top at ${seen[0]} of ${seen[1]} px)` : `side by side the results are in view and the page has not moved (their top at ${seen[0]} px)`);
   check(await js(`!document.getElementById('results').hidden && document.querySelectorAll('#results .fc').length >= 1 && /\\d\\.\\d/.test(document.querySelector('#results .fb dd b').textContent) && !document.querySelector('#results .fold').disabled`), 'then the results have their numbers, one card per fall');
+  // the film says it with numbers and their marks, no words: at its end the fall and the lift on the rule, and the forces their peaks
+  const film = await js(`(() => { const S = window.whipper.state(), f = window.whipper.all().find((r) => r.id === S.focus) || window.whipper.all()[0], s = f.sc.summary, v = (m) => parseFloat(document.querySelector('#lLive .gp[data-m="' + m + '"]')?.textContent);
+    const near = (a, b) => Math.abs(a - b) < 0.051, words = [...document.querySelectorAll('#lStatic text, #lLive text')].map((t) => t.textContent).filter((t) => !/^[\\d.]+( m| kN| km\\/h|°)?$/.test(t));
+    return [near(v('climber'), s.peak_climber_kN), near(v('belayer'), s.peak_belayer_kN), near(v('draw'), s.peak_top_draw_kN), near(v('fall'), s.total_fall_m), s.belayer_lift_m <= 0.08 || near(v('lift'), s.belayer_lift_m), !!document.querySelector('#lLive .gp[data-m="angle"]'), words.join(' | ') || 'no words'].join(); })()`);
+  check(film === 'true,true,true,true,true,true,no words', `the film at its end: the fall and the lift on the rule, the peak forces at the climber, the belayer and the last quickdraw, the wall's angle, all numbers with marks (${film})`);
+  // the i is in the film too, at the same place, and opens the key to the film's marks; Escape closes it and stays in the film
+  const sy = await js(`scrollY`); await js(`window.scrollTo(0, 0)`); await settled(); // the picture clear of the sticky bar (a phone has moved down to the results)
+  check(await infoAt() === '0,true,false,false', `in the film the i stands under Scroll to zoom too, its key closed (${await infoAt()})`);
+  await press('#stagetop .tinfo'); await frames();
+  const filmRows = await js(`[...document.querySelectorAll('#infop > div > span')].map((d) => d.textContent).join(' | ') + ' / ' + document.querySelectorAll('#infop > div > svg .gp').length`);
+  check(/^Fallen: from the start to the lowest point so far \| Belayer lifted off the ground: .* \| Force on the climber, the belayer or the last quickdraw; at the end, the peak \| .* \| or leaning back \(slab\) \/ 10$/.test(filmRows), `a tap on it opens the key to the film's marks, each as a pill with a number (${filmRows})`);
+  await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`); await frames();
+  check(await infoAt() === '0,true,false,false' && await js(`window.whipper.state().tab`) === 'results', 'Escape closes it, and the film stays');
+  await js(`window.scrollTo(0, ${sy})`); await settled();
   check(await js(`document.getElementById('bar').classList.contains('folded')`), 'running folds the settings away');
   await press('#setbtn'); await frames();
   check(await js(`!document.getElementById('bar').classList.contains('folded') && !!document.querySelector('#fbar .sset')`), 'and the Settings button brings the same row back on the results');
@@ -307,7 +321,7 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   const draws = await js(`document.querySelectorAll('#lLive circle[fill="#dfe5ff"]').length`);
   const onRock = await js(`document.querySelectorAll('#lLive .rub').length`);
   check(draws > 0 && pieces.length === draws + onRock + 1, `the caught rope is drawn in one piece more than it has quickdraws and places on the rock (${pieces.length} for ${draws} and ${onRock})`);
-  check(!(await js(`[...document.querySelectorAll('#lLive text')].some((t) => t.textContent === 'Rope tension' || /^\\d+\\.\\d kN$/.test(t.textContent))`)), 'with no scale for its colours and no tension written on its pieces');
+  check(!(await js(`[...document.querySelectorAll('#lLive text')].filter((t) => !t.closest('.gp')).some((t) => t.textContent === 'Rope tension' || /^\\d+\\.\\d kN$/.test(t.textContent))`)), 'with no scale for its colours and no tension written on its pieces (the forces are the labels at the bodies)');
   await shot(`${name}-5-results-open`);
   await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`); await frames();
   // speed: 1× unless the switch says otherwise; it changes only how fast the film plays
@@ -379,6 +393,9 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   check(await mainBtn() === 'Edit the wall | 0 | 1 | false', `on the results the one button is Edit the wall (${await mainBtn()})`);
   await press('#barRun button'); await settled();
   check(await mainBtn() === 'Simulate | 1 | 0 | true', `it goes to the wall, where the one button is Simulate (${await mainBtn()})`);
+  await press('#stagetop .tinfo'); await frames();
+  check(/^Height above the last bolt \| /.test(await keyRows()), 'there the i opens the key to the wall again');
+  await press('#infop .x'); await frames();
   await press('#barRun button'); await settled();
   check(await mainBtn() === 'Edit the wall | 0 | 1 | false' && await js(`document.getElementById('results').classList.contains('wait')`), 'and Simulate shows the results again, waiting for the fall once more');
   await toEnd();
