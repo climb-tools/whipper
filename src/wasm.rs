@@ -217,6 +217,9 @@ fn parse(input: &[f64], kept: &Settings) -> Result<(LeadFall, f64, f64, f64), St
         damping: body_damping,
     });
 
+    if !rope.is_finite() || !catch.is_finite() {
+        return Err("the rope and the catch must be numbers".into());
+    }
     let fall = LeadFall {
         rope: match rope as i64 {
             0 => Rope::cobra(),
@@ -558,6 +561,6 @@ mod tests {
     fn a_refused_setup_comes_back_as_a_message() {
         let mut input = example_input();
         input[1] = 170.0; // more than twice the belayer
-        assert!(lead(&input).unwrap_err().contains("twice"));
+        assert!(lead(&input).unwrap_err().contains("as heavy"));
     }
 }

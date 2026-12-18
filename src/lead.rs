@@ -286,6 +286,10 @@ impl Body {
 /// with their feet or hands on the wall.
 pub const WALL_STANDOFF: f64 = 0.25;
 
+/// Steepest a wall given as a plane can overhang or lean back, in radians
+/// from vertical (about 80°).
+pub const MAX_OVERHANG: f64 = 1.4;
+
 /// A climber this many times heavier than the belayer, or more, is refused.
 ///
 /// Beyond it the belayer is flung into the first quickdraw and much of the
@@ -1125,7 +1129,7 @@ impl Route {
             || fall.jump_delay.is_nan()
             || fall.jump_delay < -JUMP_PUSH_TIME
         {
-            return err("the jump height cannot be negative, and the push-off cannot start more than a quarter of a second before the rope comes tight");
+            return Err(SetupError(format!("the jump height cannot be negative, and the push-off cannot start more than {JUMP_PUSH_TIME} s before the rope comes taut")));
         }
         if !not_negative(fall.sit_depth)
             || !not_negative(fall.belayer_head_start)
@@ -1143,9 +1147,12 @@ impl Route {
         }
         if fall
             .wall_overhang
-            .is_some_and(|tilt| tilt.is_nan() || tilt.abs() >= 1.4)
+            .is_some_and(|tilt| tilt.is_nan() || tilt.abs() >= MAX_OVERHANG)
         {
-            return err("the wall's overhang must be between -80 and 80 degrees");
+            let most = MAX_OVERHANG.to_degrees();
+            return Err(SetupError(format!(
+                "the wall's overhang must be between -{most:.0} and {most:.0} degrees"
+            )));
         }
         let face = if fall.wall_profile.is_empty() {
             None
@@ -1154,7 +1161,7 @@ impl Route {
                 return err("the wall is given both as an overhang and as an outline");
             }
             let points: Vec<[f64; 2]> = fall.wall_profile.iter().map(|p| [p.x, p.y]).collect();
-            Some(Face::new(&points).map_err(|why| SetupError(why.to_string()))?)
+            Some(Face::new(&points).map_err(SetupError)?)
         };
         if [fall.climber_body, fall.belayer_body]
             .iter()
@@ -1167,7 +1174,9 @@ impl Route {
             .belayer_mass
             .is_some_and(|m| fall.climber_mass >= MAX_MASS_RATIO * m)
         {
-            return err("the climber is more than twice as heavy as the belayer");
+            return Err(SetupError(format!(
+                "the climber is {MAX_MASS_RATIO} or more times as heavy as the belayer"
+            )));
         }
         if fall.belayer_mass.is_some() && fall.draws.is_empty() {
             return err("a belayer who can move needs at least one quickdraw above them");
@@ -1175,6 +1184,13 @@ impl Route {
 
         let belay = [fall.belay.x, fall.belay.y, fall.belay.z];
         let bolts: Vec<V3> = fall.draws.iter().map(|p| [p.x, p.y, p.z]).collect();
+        if belay
+            .iter()
+            .chain(bolts.iter().flatten())
+            .any(|v| !v.is_finite())
+        {
+            return err("every point of the route and the belay needs a position in numbers");
+        }
         let mut from = belay;
         for &bolt in &bolts {
             if !positive(norm(sub(bolt, from))) {

@@ -32,6 +32,8 @@ pub const MIN_SECTION: f64 = 0.1;
 pub const MIN_HEIGHT: f64 = 10.0;
 pub const MAX_HEIGHT: f64 = 100.0;
 
+const CROSSING: &str = "the wall's outline cannot cross itself or fold back";
+
 /// Sections farther than this from a point, in m, are not looked at when
 /// looking for the rock nearest to it. Larger than any clearance.
 const NEAR: f64 = 1.0;
@@ -87,22 +89,28 @@ pub struct Face {
 
 impl Face {
     /// The rock along `points` (x, y), from the foot up, or why it cannot be.
-    pub fn new(points: &[[f64; 2]]) -> Result<Face, &'static str> {
+    pub fn new(points: &[[f64; 2]]) -> Result<Face, String> {
         if !(2..=MAX_POINTS).contains(&points.len()) {
-            return Err("the wall's outline needs from 2 to 32 points");
+            return Err(format!(
+                "the wall's outline needs from 2 to {MAX_POINTS} points"
+            ));
         }
         if points.iter().flatten().any(|v| !v.is_finite()) {
-            return Err("every point of the wall's outline needs a height and a distance out");
+            return Err(
+                "every point of the wall's outline needs a height and a distance out".into(),
+            );
         }
         if points[0][1].abs() > 1e-6 {
-            return Err("the wall's outline must start on the ground");
+            return Err("the wall's outline must start on the ground".into());
         }
         if points.iter().any(|p| p[1] < -1e-6) {
-            return Err("the wall's outline cannot go below the ground");
+            return Err("the wall's outline cannot go below the ground".into());
         }
         let top = points.iter().map(|p| p[1]).fold(0.0, f64::max);
         if !(MIN_HEIGHT - 1e-6..=MAX_HEIGHT + 1e-6).contains(&top) {
-            return Err("the wall must be from 10 to 100 m high");
+            return Err(format!(
+                "the wall must be from {MIN_HEIGHT} to {MAX_HEIGHT} m high"
+            ));
         }
         let mut sections = Vec::with_capacity(points.len() - 1);
         for pair in points.windows(2) {
@@ -110,7 +118,10 @@ impl Face {
             let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
             let length = dx.hypot(dy);
             if length < MIN_SECTION - 1e-9 {
-                return Err("every section of the wall must be at least 10 cm long");
+                return Err(format!(
+                    "every section of the wall must be at least {:.0} cm long",
+                    MIN_SECTION * 100.0
+                ));
             }
             let along = [dx / length, dy / length];
             sections.push(Section {
@@ -127,7 +138,7 @@ impl Face {
         for i in 0..n.saturating_sub(1) {
             let (u, v) = (sections[i].along, sections[i + 1].along);
             if u[0] * v[0] + u[1] * v[1] < -0.9999 {
-                return Err("the wall's outline cannot cross itself or fold back");
+                return Err(CROSSING.into());
             }
             // Turning left, toward the rock, is an edge.
             sections[i].convex_end = u[0] * v[1] - u[1] * v[0] > 0.0;
@@ -146,7 +157,7 @@ impl Face {
                     sections[j].start,
                     end(&sections[j]),
                 ) {
-                    return Err("the wall's outline cannot cross itself or fold back");
+                    return Err(CROSSING.into());
                 }
             }
         }
