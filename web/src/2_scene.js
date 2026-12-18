@@ -772,8 +772,16 @@ function buildLiveFront(D) {
 const FILM_LOOK = { fall: PILL_LOOK.ink, lift: PILL_LOOK.sun, slide: PILL_LOOK.ink, drop: PILL_LOOK.ink, angle: PILL_LOOK.rock };
 /* the warnings at a body: the summary's field, at the climber (H) or the belayer (B), for how long after it happens (s), its
    mark and, for the key, what it means (the climber hitting the ground has its own) */
-const FILM_HITS = [['climber_wall_hit', 'H', 0.8, 'hitWall', 'Climber hits the wall at this speed'],
-  ['belayer_hit_wall', 'B', 0.6, 'hitWall', 'Belayer hits the wall at this speed'], ['belayer_hit', 'B', Infinity, 'hitDraw', 'Belayer hits the first quickdraw at this speed']];
+const FILM_HITS = [['climber_wall_hit', 'H', 'hitWall', 'Climber hits the wall at this speed'],
+  ['belayer_hit_wall', 'B', 'hitWall', 'Belayer hits the wall at this speed'], ['belayer_hit', 'B', 'hitDraw', 'Belayer hits the first quickdraw at this speed']];
+/* where the climber (H) or the belayer (B) was when an impact of the fall happened, in this view: worked out once */
+const HIT_SPOTS = new WeakMap();
+function hitSpot(D, run, f, at) {
+  let m = HIT_SPOTS.get(run.sc); if (!m) HIT_SPOTS.set(run.sc, (m = new Map()));
+  const key = f + (D.front ? ' front' : ' side');
+  if (!m.has(key)) m.set(key, stateAt(D, run, run.sc.summary.free_fall_time_s + run.sc.summary[f].t_s)[at]);
+  return m.get(key);
+}
 /* the colour of a warning: red, amber, or ink when there is none */
 const lvl = (level) => (level === 'red' ? { bg: CRIT, fg: '#fff' } : level === 'amber' ? { bg: WARN, fg: INK } : PILL_LOOK.ink);
 /* a warning in the fall: a burst at p and its speed with its mark g, dx px to the right and dy px down */
@@ -842,7 +850,7 @@ function filmMarks() {
   return [['fall', '8.7', FILM_LOOK.fall, 'Fallen: from the start to the lowest point so far']]
     .concat(sm && sm.belayer_lift_m > 0.08 ? [['lift', '1.7', FILM_LOOK.lift, 'Belayer lifted off the ground: the highest so far']] : [])
     .concat(sm && ropeLoads(sm) ? [['force', '2.6 kN', {}, 'Force on the climber, the belayer or the last quickdraw; at the end, the peak']] : [])
-    .concat(...(sm ? FILM_HITS.map(([f, , , g, what]) => warn(sm[f], g, what)) : []))
+    .concat(...(sm ? FILM_HITS.map(([f, , g, what]) => warn(sm[f], g, what)) : []))
     .concat(sm ? warn(sm.ground_hit, 'hitGround', sm.ground_hit && sm.ground_hit.ledge_m != null ? 'Climber lands on a ledge at this speed' : 'Climber hits the ground at this speed') : [])
     .concat(slid != null && slid >= 0.05 ? [['slide', f1(slid) + ' m', FILM_LOOK.slide, 'Climber slides this far down the rock']] : [])
     .concat(cam.pit > 0 ? [['drop', f1(cam.pit) + ' m', FILM_LOOK.drop, 'Drop below the rescue stance']] : [])
@@ -895,8 +903,10 @@ function watchLive() {
   // the climber hits the ground (or a ledge)
   const gh = sm.ground_hit;
   if (gh && S.s >= sm.free_fall_time_s + Math.max(0, gh.t_s) - 1e-6) { const gl = gh.ledge_m || 0; ov += burst([X(st.H[0]), Y(gl + 0.1)], k, lvl(gh.level).bg); tags.push([X(st.H[0]) + off, Y(gl + 1.9), kmh(gh.speed_m_s) + ' km/h', { anchor: 'start', g: 'hitGround', m: 'hitGround', ...lvl(gh.level) }]); }
-  // on a slab the climber slides down the rock before the rope comes tight: how far, while they do (and where friction holds them, from the start)
-  const slid = (sm.climber_stops ? S.s > 0 : st.phase === 'fall') ? slideOf(sm) : null;
+  // an impact: its mark where it happened, from then to the end
+  FILM_HITS.forEach(([f, at, g]) => { const e = sm[f]; if (e && S.s >= sm.free_fall_time_s + e.t_s - 1e-6) ov += warnAt(hitSpot(D, main, f, at), off, -22, g, kmh(e.speed_m_s) + ' km/h', e.level, tags); });
+  // on a slab the climber slides down the rock before the rope comes tight: how far, from the start to the end
+  const slid = S.s > 0 ? slideOf(sm) : null;
   if (slid != null && slid >= 0.05) tags.push([X(st.H[0]) + off, Y(st.H[1]) - 6, f1(slid) + ' m', { anchor: 'start', g: 'slide', m: 'slide', ...FILM_LOOK.slide }]);
   // motion lines while dropping
   if (st.phase === 'fall' && st.vy < -2.5) { const L = clamp(-st.vy * 0.05, 0.1, 0.5); [-0.3, 0, 0.3].forEach((dx, i) => { ov += `<path d="M${pt([st.H[0] + dx, st.H[1] + 1.15 + (i === 1 ? 0.12 : 0)])}v${n1(-L * k)}" stroke="${INK}" stroke-width="3" stroke-linecap="round" opacity=".28"/>`; }); }
@@ -904,8 +914,6 @@ function watchLive() {
     const n = st.C.length, end = !S.playing && S.s >= tl.max - 1e-3; // played to its end: the peaks
     const pk = clamp(1 - Math.abs(st.t - sm.time_of_peak_s) / 0.12, 0, 1);
     if (pk > 0) { const c = P2(st.C[n - 1]); for (let i = 0; i < 5; i++) { const an = -0.3 + i * 0.42, r1_ = k * 0.34, r2 = k * (0.48 + 0.16 * pk); ov += `<path d="M${n1(c[0] + Math.cos(an) * r1_)} ${n1(c[1] - Math.sin(an) * r1_)}L${n1(c[0] + Math.cos(an) * r2)} ${n1(c[1] - Math.sin(an) * r2)}" stroke="${INK}" stroke-width="3" stroke-linecap="round" opacity="${n1(pk)}"/>`; } }
-    // a warning: its mark where it happens, for as long as it lasts (the belayer stays at the first quickdraw)
-    FILM_HITS.forEach(([f, at, last, g]) => { const e = sm[f]; if (e && st.t >= e.t_s && st.t < e.t_s + last) ov += warnAt(st[at], off, -22, g, kmh(e.speed_m_s) + ' km/h', e.level, tags); });
     if (ropeLoads(sm)) {
       const force = (kN, p, dx, dy, m, anchor) => tags.push([X(p[0]) + dx, Y(p[1]) + dy, f1(kN) + ' kN', { anchor, g: 'force', m }]);
       force(end ? sm.peak_climber_kN : st.force, st.H, off, 6, 'climber', 'start');
