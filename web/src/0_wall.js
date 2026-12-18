@@ -115,7 +115,7 @@ function validate(ctrl) {
     if (i > 0 && dot(norm(sub(a, ctrl[i - 1])), norm(sub(b, a))) < -0.985) return 'fold';
     for (let j = 0; j < i - 1; j++) if (segX(ctrl[j], ctrl[j + 1], a, b)) return 'cross';
   }
-  if (belayAt(makeProf(ctrl), ctrl[0][0] + BELAY_MIN) == null) return 'belayer'; // only a roof reaching past BELAY_MAX: there is always ground further out
+  if (belayAt(makeProf(ctrl), ctrl[0][0]) == null) return 'belayer'; // only a roof reaching past BELAY_MAX: there is always ground further out
   return null;
 }
 /* rock lying within 10° of level, or sloping down into the wall: a quickdraw there would lie on the rock */
@@ -128,12 +128,12 @@ const nextHeight = (h, dir) => clamp(dir > 0 ? Math.floor(h / 5 + 1e-6) * 5 + 5 
 const stretch = (ctrl, f) => { const t = ctrl[ctrl.length - 1], k = (t[0] - ctrl[0][0]) / t[1]; return ctrl.map((p, i) => (i ? [p[0] + p[1] * (f - 1) * k, p[1] * f] : p.slice())); };
 
 /* ---------- the belayer's place ----------
-   The belayer stands on the ground BELAY_MIN to BELAY_MAX m out from the first bolt, level (the base: its x; the foot of
-   the wall where there are no quickdraws to go by), under an overhang too, where the
-   figure as drawn is clear of the rock by BELAY_PAD. W.belayX is where they stand; a change of the wall leaves them there
+   The belayer stands on the ground anywhere from the foot of the wall out to BELAY_MAX m from the first bolt, level (the
+   base: its x; the foot of the wall where there are no quickdraws to go by), under an overhang too, wherever the figure
+   as drawn is clear of the rock by BELAY_PAD: under the first bolt as well. W.belayX is where they stand; a change of the wall leaves them there
    unless the figure would be in the rock, and then moves them the least way outwards that frees it (in steps of 10 cm),
    inwards only if nothing is free outwards. They do not go back by themselves. BELAY_MAX is a cap with no word at it. */
-const BELAY_MIN = 0.8, BELAY_MAX = 30, BELAY_PAD = 0.1;
+const BELAY_MAX = 30, BELAY_PAD = 0.1;
 function belayerClear(prof, x) {
   const B = [x, BELAY_Y], r = belayerRig(B, slackHand(B), false, 0, STILL); // as drawn, with the slack loop
   const segs = [[r.hip, r.neck], [r.neck, r.eL], [r.eL, r.hL], [r.neck, r.eR], [r.eR, r.hR], [r.hip, r.kL], [r.kL, r.fL], [r.hip, r.kR], [r.kR, r.fR]];
@@ -142,7 +142,7 @@ function belayerClear(prof, x) {
 }
 /* where the belayer stands: x if the figure is clear there, else the nearest clear place in range; null if there is none */
 function belayAt(prof, x, base) {
-  const f = base == null ? prof.foot[0] : base, lo = Math.round((f + BELAY_MIN) * 10), hi = Math.round((f + BELAY_MAX) * 10), x0 = clamp(Math.round(x * 10), lo, hi);
+  const f = base == null ? prof.foot[0] : base, lo = Math.round(Math.min(prof.foot[0], f) * 10), hi = Math.round((f + BELAY_MAX) * 10), x0 = clamp(Math.round(x * 10), lo, hi);
   for (let v = x0; v <= hi; v++) if (belayerClear(prof, v / 10)) return v / 10; // outwards first, never through the rock into a pocket
   for (let v = x0 - 1; v >= lo; v--) if (belayerClear(prof, v / 10)) return v / 10;
   return null;

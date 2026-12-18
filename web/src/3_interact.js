@@ -84,7 +84,7 @@ function placeHandles(D, info, boxes) {
   // the climber's grip right of them, at least 30 px off so that it stays clear of the wall's handles; the belayer's under the floor
   const nn = HPTS.reduce((m, q) => Math.min(m, Math.hypot(q[0] - climb[0], q[1] - climb[1])), 1e9);
   h += `<g class="hd${drag && drag.kind === 'climber' ? ' drag' : ''}" data-h="climber" data-i="0" tabindex="0" role="slider" aria-label="Climber height above the last bolt, metres" aria-valuetext="${f1(S.geo.above)} metres above the last bolt" ${tr(climb)}>${knob(Math.min(13, Math.max(7, nn / 2 - 2)), ARR_V, clamp(nn / 2, 9, 26))}</g>`;
-  h += `<g class="hd${drag && drag.kind === 'belayer' ? ' drag' : ''}" data-h="belayer" data-i="0" tabindex="0" role="slider" aria-label="${D.front ? 'Belayer from the first bolt, sideways, metres' : 'Belayer from the first bolt, out from the wall, metres'}" aria-valuetext="${D.front ? (Math.abs(D.belaySide) < 0.05 ? 'in line with the first bolt' : sideText(D.belaySide) + ' of the first bolt') : f1(D.belayOut) + ' metres out from the first bolt'}" ${tr([X(D.front ? S.geo.belayZ : S.geo.belayX), groundY()])}>${knob(13, ARR_H)}</g>`;
+  h += `<g class="hd${drag && drag.kind === 'belayer' ? ' drag' : ''}" data-h="belayer" data-i="0" tabindex="0" role="slider" aria-label="${D.front ? 'Belayer from the first bolt, sideways, metres' : 'Belayer from the first bolt, out from the wall, metres'}" aria-valuetext="${D.front ? (Math.abs(D.belaySide) < 0.05 ? 'in line with the first bolt' : sideText(D.belaySide) + ' of the first bolt') : (D.belayOut < -0.05 ? f1(-D.belayOut) + ' metres behind the first bolt, nearer the wall' : f1(D.belayOut) + ' metres out from the first bolt')}" ${tr([X(D.front ? S.geo.belayZ : S.geo.belayX), groundY()])}>${knob(13, ARR_H)}</g>`;
   if (!D.front) h += `<g class="hd${drag && drag.kind === 'slack' ? ' drag' : ''}" data-h="slack" data-i="0" tabindex="0" role="slider" aria-label="Slack in the rope, metres" aria-valuetext="${f1(D.slack)} metres of slack" ${tr([X(info.low[0]), Y(Math.max(info.low[1], 0.12))])}>${knob(11, ARR_V)}</g>`;
   if (drag && drag.detached) h += DETACHED([drag.px, drag.py]);
   lHandles.innerHTML = h;
@@ -100,7 +100,7 @@ const SLOP = (e) => (e.pointerType === 'mouse' ? 3 : 8); // less than this is a 
 const lastBoltY = () => at(wprof(), W.draws[W.draws.length - 1]).p[1];
 /* the climber's height above the last bolt, as the model has it: in height, up to 0.35 m below the top */
 const setAbove = (v) => { W.above = clamp(round(v, 0.1), ABOVE_MIN, aboveMax(wprof(), lastBoltY())); };
-/* the belayer along the ground, from BELAY_MIN out to BELAY_MAX, clear of the rock; no word at a limit */
+/* the belayer along the ground, from the foot of the wall out to BELAY_MAX, clear of the rock; no word at a limit */
 const setBelayX = (v) => { const prof = wprof(), bx = belayAt(prof, v, at(prof, W.draws[0]).p[0]); if (bx != null) W.belayX = bx; }; // out from the first bolt
 function dragStart(e, kind, i) {
   const w = world(e), D = derive(S.geo), front = D.front;
