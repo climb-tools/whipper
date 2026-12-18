@@ -39,14 +39,16 @@ function layout(D) {
   cam.dockH = Math.max(dockH($('#dockBuild')), dockH($('#dockWatch')));
   const floor = (cam.W < NARROW_W ? 134 : 150) + Math.max(0, cam.dockH - oneRow), prof = D.prof;
   const xs = prof.pts.map((p) => p[0]), minX = Math.min(...xs), maxX = Math.max(...xs), top = prof.top[1];
-  const sideR = Math.max(maxX + 1.0, W.belayX + 1.0, D.start[0] + 1.1, minX + 5.2), sideL = minX - 0.4, frontW = 2 * (WALL_HALF + 0.3);
+  const sideR = Math.max(maxX + 1.0, W.belayX + 1.0, D.startX + 1.1, minX + 5.2), sideL = minX - 0.4;
   const right = D.front ? WALL_HALF + 0.3 : sideR, left = D.front ? -WALL_HALF - 0.3 : sideL;
   // in Front the wall sits in the middle of the picture, as far in from the right edge as the height scale takes on the left;
   // in Side there is room for the labels right of the climber and the belayer
   const LpF = SCALE_W + 8, LpS = SCALE_W + 26, RpS = cam.W - 16 - (cam.W < NARROW_W ? 92 : 130);
   const Lp = D.front ? LpF : LpS, Rp = D.front ? cam.W - LpF : RpS;
-  // one scale for Side and Front, the one at which the whole wall fits in both: the wall is as high in either
-  cam.k0 = Math.min((cam.H - floor - head) / (top + 0.5 + cam.pit), (RpS - LpS) / (sideR - sideL), (cam.W - 2 * LpF) / frontW);
+  // one scale for Side and Front, so the wall is as high in either: the one at which the wall's height and its outline from the
+  // side fit. Front shows as much of the wall's width as that leaves, with the quickdraws and the belayer in it.
+  const zOut = Math.max(Math.abs(D.belay3[2]), ...D.P3.map((p) => Math.abs(p[2]))) + 1.0;
+  cam.k0 = Math.min((cam.H - floor - head) / (top + 0.5 + cam.pit), (RpS - LpS) / (sideR - sideL), (cam.W - 2 * LpF) / (2 * zOut));
   cam.box = { left, right, top, Lp, Rp, head, floor };
   const v = cam.view;
   if (!v) { // the whole wall: in the middle at first (and after Reset, a close view or a new window size); after that the foot

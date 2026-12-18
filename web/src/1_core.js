@@ -550,7 +550,7 @@ function measure(geo, set) {
   // rt: what goes to the model, which of its points are quickdraws (qIdx), and the route's points as loaded, for the
   // film's quickdraws (loadedPos: the carabiners, and the rope on rock); rocks: which points lie on the rock
   return { ...rt, front, prof, L, lens, P3, belay3, ss: geo.draws.slice(), pr, P, swing: !m.error && m.swings, sc, cf, // the climber swings, and on a slab slides down the rock
-    HG: hang.map(pr), top: pr(C3[n - 1]), belay: pr(belay3), yh, start: front ? [top3[2], yh] : [startX, yh], rocks, contacts,
+    HG: hang.map(pr), top: pr(C3[n - 1]), belay: pr(belay3), yh, start: front ? [top3[2], yh] : [startX, yh], startX, rocks, contacts,
     restY, // friction holds the climber on the rock at this height, before the rope comes tight
     ropeOut, freeFall, modelFall, ff: freeFall / ropeOut, tff: Math.sqrt(2 * freeFall / G), tightY, slack,
     hitsGround: restY == null && tightY <= HARNESS_M, // the climber reaches the ground before the rope comes tight

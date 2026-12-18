@@ -144,9 +144,10 @@ function dragMove(w) {
     if (d.pending) { const i = insertKink(d.s); if (i < 0) { d.kind = 'none'; return; } Object.assign(d, { i, pending: false, fresh: true, E: wallEdit() }); }
     d.goal = null; movePoint(d.E, d.i, frameClamp(sub(w.w, d.off))); // within the picture
   } else if (d.kind === 'tilt') turnTo(d.E, d.c0, Math.round(dgr(Math.atan2(w.px - d.F[0], d.F[1] - w.py)) + d.a0)); // whole degrees; stopped by a limit
-  else if (d.kind === 'draw' && D.front) { // sideways and along the wall; pulled off the side of the wall, it goes
+  else if (d.kind === 'draw' && D.front) { // sideways and along the wall; pulled off the side of the wall, or off the picture where that is nearer, it goes
     const x = w.x - d.off[0], y = w.y - d.off[1], prof = wprof();
-    const off = Math.abs(w.x) > WALL_HALF + (d.detached ? 0 : 0.35 / reach()) && d.base.length > 0; // the last quickdraw stays
+    const pic = zoomed() ? Infinity : ((w.x > 0 ? cam.W - cam.ox : cam.ox) - (d.detached ? 24 : 8)) / cam.k;
+    const off = Math.abs(w.x) > Math.min(WALL_HALF + (d.detached ? 0 : 0.35 / reach()), pic) && d.base.length > 0; // the last quickdraw stays
     d.detached = off;
     if (off) { drawOff(d); return; }
     drawOn(d); W.zs[d.qid] = clamp(round(x, 0.1), -SIDE_MAX, SIDE_MAX); // let go in the margin by the edge, it stays there
