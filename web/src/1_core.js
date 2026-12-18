@@ -523,20 +523,24 @@ function measure(geo, set) {
   // the belayer runs over the ground toward the point under the first bolt
   const hr = Math.hypot(P3[0][0] - belay3[0], P3[0][2] - belay3[2]);
   const hd = hr > 1e-9 ? [(P3[0][0] - belay3[0]) / hr, 0, (P3[0][2] - belay3[2]) / hr] : [0, 0, 0];
-  const P = P3.map(pr), cf = at(prof, sc);
+  const P = P3.map(pr), cf = at(prof, sc), restY = m.error ? null : m.restY, tightY = yh - freeFall;
+  // the route's points as loaded, for the film's quickdraws (loadedDraws): the carabiners, and the rope on rock
+  const loadedPos = pts.map((p) => p.p); qIdx.forEach((q, i) => { loadedPos[q] = C3[i]; });
   rocks.forEach((k) => { k.p = pr(k.p3); });
   return { front, prof, L, lens, P3, C3, belay3, P, swing: !m.error && m.swings, sc, cf, // the climber swings, and on a slab slides down the rock
     HG: hang.map(pr), top: pr(C3[n - 1]), belay: pr(belay3), yh, start: front ? [top3[2], yh] : [startX, yh],
     // what goes to the model, and which of its points are quickdraws (qIdx) and which lie on the rock (rocks)
     route: { draws: pts.map((p) => p.p), drawLengths: pts.map((p) => p.len), rock: pts.map((p) => p.rock) }, qIdx, rocks, contacts,
-    restY: m.error ? null : m.restY, // friction holds the climber on the rock at this height, before the rope comes tight
-    ropeOut, freeFall, modelFall, ff: freeFall / ropeOut, tff: Math.sqrt(2 * freeFall / G), tightY: yh - freeFall, turns, holds, slack,
+    restY, // friction holds the climber on the rock at this height, before the rope comes tight
+    ropeOut, freeFall, modelFall, ff: freeFall / ropeOut, tff: Math.sqrt(2 * freeFall / G), tightY, turns, holds, slack,
+    hitsGround: restY == null && tightY <= HARNESS_M, // the climber reaches the ground before the rope comes tight
+    tightAt: restY != null ? restY : Math.max(tightY, HARNESS_M), // harness height where friction holds them, or the rope comes tight (or the ground)
     hd: pr(hd), hdx: hd[0],
     boltReach: hr, // how far the first bolt is from the belayer over the ground: one who runs in is stopped under it
     // the belayer's place, from the first bolt: level out from the wall (Side) and sideways from its plumb line (Front)
     belayOut: Math.abs(belay3[0] - P3[0][0]), belaySide: belay3[2] - P3[0][2],
     // for the film's quickdraws (stateAt): in space, how they hang, the bolt's way out of the rock, and which model point each is
-    hang3: hang, hd3: hd, N3: geo.draws.map((d) => { const nn = at(prof, d).n; return [nn[0], nn[1], 0]; }) };
+    hang3: hang, hd3: hd, loadedPos, N3: geo.draws.map((d) => { const nn = at(prof, d).n; return [nn[0], nn[1], 0]; }) };
 }
 /* The climber is between 0.4 m above the last bolt and 0.35 m below the top; the belayer clear of the rock, as the
    picture draws them; sideways within the wall. Limits hold without a word. */

@@ -4,7 +4,12 @@
 /* the colours the drawings write out: the style sheet's own (app.css) */
 const rootCSS = getComputedStyle(document.documentElement), INK = rootCSS.getPropertyValue('--ink').trim(), SUN = rootCSS.getPropertyValue('--sun').trim(), CRIT = rootCSS.getPropertyValue('--crit').trim();
 const stageEl = $('#stage'), svg = $('#scene'), lStatic = $('#lStatic'), lLive = $('#lLive'), lHandles = $('#lHandles'), defs = $('#defs');
-const cam = { recenter: true, k: 30, k0: 30, ox: 100, gy: 700, W: 600, H: 900, frozen: false, view: null, box: null, pit: 0 };
+/* recenter: lay the whole wall out in the middle next time; k, k0: px a metre now and for the whole wall; ox, gy: the screen x
+   of x = 0 and y of the ground; W, H: the picture's size; frozen: no new layout during a drag; view: the close view or null;
+   view0: the last layout was a close view; keepK: the scale a slid close view keeps; box: the frame laid out (layout);
+   pit: the drop below a rescue stance shown, m; topH, dockH: the top row's and the docks' height, px; rb: how far down
+   the top left corner is taken (resetBottom); grow: the picture's scale while a drag grows the wall (growStart) */
+const cam = { recenter: true, k: 30, k0: 30, ox: 100, gy: 700, W: 600, H: 900, frozen: false, view: null, view0: false, keepK: null, box: null, pit: 0, topH: 0, dockH: 0, rb: null, grow: null };
 const X = (x) => cam.ox + x * cam.k, Y = (y) => cam.gy - y * cam.k;
 const P2 = (p) => [X(p[0]), Y(p[1])];
 const n1 = (v) => round(v, 0.1);
@@ -160,7 +165,7 @@ function gpill(x, y, text, o) {
    sliding down the rock and the pale one starts where they stop. Heights above the ground are the harness's. */
 const RULE = { above: '#f04a3a', free: ['#fff', INK], tight: ['#9aa6f0', '#b9c1f5'], x: 28, px: 46 };
 function ruleAt(D) {
-  const n = D.P.length, rest = D.restY != null, hit = !rest && D.tightY <= HARNESS_M, ty = rest ? D.restY : Math.max(D.tightY, HARNESS_M), lb = D.P[n - 1][1];
+  const n = D.P.length, rest = D.restY != null, hit = D.hitsGround, ty = D.tightAt, lb = D.P[n - 1][1];
   const rb = cam.rb != null ? cam.rb : -1e9, ph = 22;
   let y1 = Math.max(Y(D.yh) - 11, rb + 14);
   let y2 = Math.max(Y((D.yh + ty) / 2) + 5, y1 + ph + 2);
@@ -169,11 +174,12 @@ function ruleAt(D) {
   const yEnd = hit ? y2 : y3, lim = cam.gy - 30;
   if (yEnd > lim) { const up = Math.min(yEnd - lim, Math.max(0, y1 - (rb + 14))); y1 -= up; y2 -= up; y3 -= up; }
   const pills = [[y1, f1(S.geo.above), 'above']].concat(rest ? [[y2, f1(D.yh - D.restY), 'slide'], [y3, f1(D.restY), 'rest']] : [[y2, f1(D.freeFall), 'free']].concat(hit ? [] : [[y3, f1(D.tightY), 'tight']]));
-  D.boxes = pills.map((p) => ({ x0: RULE.px, x1: RULE.px + tw(p[1], '700 12px Figtree') + 16, y: p[0] }));
-  return { hit, ty, lb, len: D.lens[n - 1], pills, yh: D.yh, y0: Math.min(y1, Y(D.yh)) };
+  // the boxes of its numbers, for the other labels to keep clear of
+  const boxes = pills.map((p) => ({ x0: RULE.px, x1: RULE.px + tw(p[1], '700 12px Figtree') + 16, y: p[0] }));
+  return { hit, ty, lb, len: D.lens[n - 1], pills, boxes, yh: D.yh, y0: Math.min(y1, Y(D.yh)) };
 }
-function ruleSVG(D, onRock) {
-  const r = ruleAt(D), n = D.P.length, i = onRock ? 0 : 1, lc = onRock ? '#fff' : '#4b4f7d', x = RULE.x, hot = drag && drag.kind === 'climber';
+function ruleSVG(D, r, onRock) {
+  const n = D.P.length, i = onRock ? 0 : 1, lc = onRock ? '#fff' : '#4b4f7d', x = RULE.x, hot = drag && drag.kind === 'climber';
   const bar = (bx, a, b, c, w = 6) => `<rect x="${bx}" y="${n1(Y(Math.max(a, b)))}" width="${w}" height="${n1(Math.max(0, Math.abs(a - b) * cam.k))}" rx="${w / 3}" fill="${c}"/>`;
   const across = (y, to) => `<path d="M${RULE.px - 2} ${n1(Y(y))}H${n1(X(to))}" stroke="${lc}" stroke-width="1" stroke-dasharray="2 4" opacity=".6"/>`;
   let h = across(D.yh, D.start[0]) + across(r.lb, D.P[n - 1][0]) + (r.hit ? '' : across(r.ty, D.restY != null ? stopAt(D)[0] : D.top[0]));
@@ -184,8 +190,8 @@ function ruleSVG(D, onRock) {
 }
 /* where friction holds the climber on the rock before the rope comes tight: their harness by the rock at that height */
 const stopAt = (D) => [D.front ? D.start[0] : faceAt(D.prof, D.restY) + HX, D.restY];
-/* the boxes of what is written on the rock beside the scale, for the other labels to keep clear of */
-const boxHit = (D, x0, x1, y, dy) => (D.boxes || []).some((b) => x0 < b.x1 && x1 > b.x0 && Math.abs(y - b.y) < dy);
+/* does a label from x0 to x1 at y come within dy of one of the rule's numbers (boxes: ruleAt) */
+const boxHit = (boxes, x0, x1, y, dy) => boxes.some((b) => x0 < b.x1 && x1 > b.x0 && Math.abs(y - b.y) < dy);
 const shade = (hex, f) => {
   const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(f < 0 ? v * (1 + f) : v + (255 - v) * f));
   return '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('');
@@ -257,29 +263,32 @@ function renderStatic(D) {
   const rim = 'M' + prof.pts.map(pt).join('L') + `L${n1(Math.min(-80, X(Math.min(...prof.pts.map((p) => p[0])) - 5)))} ${n1(Y(prof.top[1]))}`;
   h += rockSVG(wall) + `<g clip-path="url(#wallclip)"><path d="${rim}" fill="none" stroke="#6c7fff" stroke-width="${n1(e * 2)}" stroke-linejoin="round"/></g>`;
   const build = stageEl.dataset.mode === 'build', wallTool = build && S.tool === 'wall', c = W.ctrl;
-  D.boxes = [];
-  h += scaleSVG('#dfe5ff', prof.top[1], build ? ruleAt(D) : null) + (build ? ruleSVG(D, true) : '');
+  const rule = build ? ruleAt(D) : null, boxes = rule ? rule.boxes : [];
+  h += scaleSVG('#dfe5ff', prof.top[1], rule) + (build ? ruleSVG(D, rule, true) : '');
   h += groundSVG(F[0] - k * 0.5, cam.W - F[0] + k * 0.5 + 40);
   // over the wall: the whole wall's angle, the sections' names (in Wall a press on one picks it), the kinks
-  h += bigAngle(D);
+  const big = bigAngle(D, boxes);
+  h += big.h;
   if (build) {
-    const avoid = (wallTool ? c.slice(1).map((p) => P2(p).concat(16)).concat([tiltAt(D).concat(20)]) : D.P.map((p) => P2(p).concat(16))).concat(D.bigBox ? [D.bigBox] : []);
-    if (c.length > 2) h += sectionLabels(D, runs(c, false), { sel: wallTool ? W.sel : -1, tab: wallTool, avoid }); // one section: the big figure says it
+    const avoid = (wallTool ? c.slice(1).map((p) => P2(p).concat(16)).concat([tiltAt(boxes).concat(20)]) : D.P.map((p) => P2(p).concat(16))).concat(big.box ? [big.box] : []);
+    if (c.length > 2) h += sectionLabels(runs(c, false), { sel: wallTool ? W.sel : -1, tab: wallTool, avoid, boxes }); // one section: the big figure says it
     if (!wallTool) c.slice(1, -1).forEach((p) => { const q = P2(p); h += `<circle cx="${n1(q[0])}" cy="${n1(q[1])}" r="3.5" fill="#fff" stroke="${INK}" stroke-width="1.5"/>`; }); // kinks, small and still
   }
   put(lStatic, h);
+  return boxes;
 }
-/* the turn handle: in the rock beside the top */
-function tiltAt(D) {
+/* the turn handle: in the rock beside the top, clear of the rule's numbers (boxes) */
+function tiltAt(boxes) {
   const t = P2(W.ctrl[W.ctrl.length - 1]), p = [t[0] - Math.max(1.3 * cam.k, 46), t[1] + Math.max(0.6 * cam.k, 20)];
-  for (const b of D.boxes || []) if (p[0] + 18 > b.x0 && p[0] - 18 < b.x1 && Math.abs(p[1] - b.y) < 32) p[1] = b.y + 34; // below a number of the rule, not on it
+  for (const b of boxes) if (p[0] + 18 > b.x0 && p[0] - 18 < b.x1 && Math.abs(p[1] - b.y) < 32) p[1] = b.y + 34; // below a number of the rule, not on it
   return p;
 }
-/* the whole wall's lean from foot to top, large on the rock low down where there is room, with its arc at the foot */
-function bigAngle(D) {
+/* the whole wall's lean from foot to top, large on the rock low down where there is room, with its arc at the foot; clear of
+   the rule's numbers (boxes). Returns its drawing and the circle it takes, [x, y, r] on the screen, for the names to avoid. */
+function bigAngle(D, boxes) {
   const c = W.ctrl, a = Math.round(leanOf(c)), k = cam.k, F = P2(c[0]), gy = cam.gy;
-  let h = ''; D.bigBox = null;
-  if (zoomed()) return h; // in a close view the dock says the angle; the figure would sit anywhere
+  let h = '';
+  if (zoomed()) return { h, box: null }; // in a close view the dock says the angle; the figure would sit anywhere
   if (Math.abs(a) >= 1 && gy < cam.H) {
     const u = norm(sub(c[c.length - 1], c[0])), R = Math.min(k * 2.3, 90), a2 = [F[0] + u[0] * R, gy - u[1] * R], col = a > 0 ? '#fff' : INK;
     h += `<path d="M${n1(F[0])} ${gy}V${n1(gy - R - 8)}" stroke="${col}" stroke-width="1.5" stroke-dasharray="1 6" stroke-linecap="round" opacity=".8"/><path d="M${n1(F[0])} ${n1(gy - R)}A${n1(R)} ${n1(R)} 0 0 ${a > 0 ? 1 : 0} ${n1(a2[0])} ${n1(a2[1])}" fill="none" stroke="${col}" stroke-width="2" stroke-linecap="round" opacity=".9"/>`;
@@ -293,14 +302,14 @@ function bigAngle(D) {
     if (wy0 < 0 || wy1 > c[c.length - 1][1]) continue;
     if (X(Math.min(faceX(wy0), faceX(wy1), faceX((wy0 + wy1) / 2))) - 24 < x + wd) continue;
     if (ty > cam.H - cam.box.floor) continue;
-    if ((D.boxes || []).some((b) => b.x0 < x + wd && b.x1 > x && b.y + 14 > ty - big * 0.8 && b.y - 14 < ty + 30)) continue; // clear of the rule's numbers
-    D.bigBox = [x + wd / 2, ty - big / 3, wd / 2 + 10];
-    return h + `<text class="disp" x="${n1(x)}" y="${n1(ty)}" font-size="${n1(big)}" font-weight="800" fill="#fff" letter-spacing="-2">${Math.abs(a)}°</text><text class="disp" x="${n1(x + 2)}" y="${n1(ty + 24)}" font-size="17" font-weight="700" fill="#fff" opacity=".9">${word}</text>`;
+    if (boxes.some((b) => b.x0 < x + wd && b.x1 > x && b.y + 14 > ty - big * 0.8 && b.y - 14 < ty + 30)) continue; // clear of the rule's numbers
+    return { box: [x + wd / 2, ty - big / 3, wd / 2 + 10], h: h + `<text class="disp" x="${n1(x)}" y="${n1(ty)}" font-size="${n1(big)}" font-weight="800" fill="#fff" letter-spacing="-2">${Math.abs(a)}°</text><text class="disp" x="${n1(x + 2)}" y="${n1(ty + 24)}" font-size="17" font-weight="700" fill="#fff" opacity=".9">${word}</text>` };
   }
-  return h;
+  return { h, box: null };
 }
-/* the sections of the wall, named on the rock beside them; sel is highlighted; with tab each is a button */
-function sectionLabels(D, rs, o) {
+/* the sections of the wall, named on the rock beside them; sel is highlighted; with tab each is a button; clear of the
+   rule's numbers (o.boxes) and of the handles (o.avoid) */
+function sectionLabels(rs, o) {
   o = o || {}; const k = cam.k, placed = []; let h = '';
   rs.map((r, i) => [r, i]).sort((a, b) => (b[1] === o.sel) - (a[1] === o.sel)).forEach(([r, i]) => {
     const on = o.sel === i, mid = mixp(r.a, r.b, 0.5), u = norm(sub(r.b, r.a)), nn = [u[1], -u[0]], len = dist(r.a, r.b), into = 5 / k;
@@ -312,7 +321,7 @@ function sectionLabels(D, rs, o) {
     let y = steep ? Y(mid[1]) : Y(mid[1]) + nn[1] * 22;
     const wd = tw(r.label) + 16, x0 = Math.max(SCALE_W + 4, x - wd), x1 = x0 + wd;
     // clear of the rule's numbers and the handles (o.avoid: screen circles [x, y, r]): slide along the section, else leave the name out
-    const hitsAt = (yy) => boxHit(D, x0, x1, yy, 24) || (o.avoid || []).some((c) => c[0] + c[2] > x0 && c[0] - c[2] < x1 && Math.abs(c[1] - yy) < 12 + c[2]) || (!on && placed.some((q) => x0 < q[1] && x1 > q[0] && Math.abs(yy - q[2]) < 26));
+    const hitsAt = (yy) => boxHit(o.boxes, x0, x1, yy, 24) || (o.avoid || []).some((c) => c[0] + c[2] > x0 && c[0] - c[2] < x1 && Math.abs(c[1] - yy) < 12 + c[2]) || (!on && placed.some((q) => x0 < q[1] && x1 > q[0] && Math.abs(yy - q[2]) < 26));
     const span = steep ? Math.max(0, Math.abs(Y(r.b[1]) - Y(r.a[1])) / 2 - 14) : 30;
     const tryY = [0, -28, 28, -56, 56, -84, 84].filter((d) => Math.abs(d) <= span).map((d) => y + d).find((yy) => !hitsAt(yy));
     if (tryY == null) { if (!on) return; } else y = tryY;
@@ -355,11 +364,12 @@ function renderStaticFront(D) {
     if ((b.hh < 16 && !b.thin) || Math.abs(y - last) < 18 || y < cam.box.head || y > cam.H - cam.box.floor) return;
     last = y; h += `<text x="${n1(xr - 8)}" y="${n1(y + 4)}" text-anchor="end" font-size="11.5" font-weight="700" fill="#fff" opacity=".85">${esc(b.label)}</text>`;
   });
-  const build = stageEl.dataset.mode === 'build', sky = xl > SCALE_W + 4; D.boxes = []; // the scale on the sky left of the wall, or (closed in) on the rock
-  h += scaleSVG(sky ? '#7f84ad' : '#dfe5ff', top, build ? ruleAt(D) : null) + (build ? ruleSVG(D, !sky) : '');
+  const build = stageEl.dataset.mode === 'build', sky = xl > SCALE_W + 4, rule = build ? ruleAt(D) : null; // the scale on the sky left of the wall, or (closed in) on the rock
+  h += scaleSVG(sky ? '#7f84ad' : '#dfe5ff', top, rule) + (build ? ruleSVG(D, rule, !sky) : '');
   h += groundSVG(xl - k * 0.5, xr - xl + k);
   for (let m = -10; m <= 10; m += 2) h += `<path d="M${n1(X(m))} ${n1(gy + k * GROUND_M + 3)}v${m ? 5 : 9}" stroke="#fff" stroke-width="1.5" stroke-linecap="round" opacity=".5"/>`; // every 2 m across, the middle longer; the labels say how far
   put(lStatic, h);
+  return rule ? rule.boxes : [];
 }
 
 /* ---------- where everything is at time s (seconds after letting go) ---------- */
@@ -423,7 +433,6 @@ function stateAt(D, run, s) {
    along, up: the belayer's way; y: the climber's height. */
 function loadedDraws(D, sc, t, pieces, along, up, y) {
   const n = D.P.length, nr = D.route.draws.length, P3 = D.P3, out = new Array(n);
-  if (!D.loadedPos) { D.loadedPos = D.route.draws.slice(); D.qIdx.forEach((m, i) => { D.loadedPos[m] = D.C3[i]; }); } // the route's points as loaded: the carabiners, and the rope on rock
   const pos = D.loadedPos;
   const B3 = [D.belay3[0] + D.hd3[0] * along, D.belay3[1] + up, D.belay3[2] + D.hd3[2] * along];
   const H3 = [sc.summary.climber_swings ? sample(sc, 'climber_out_m', t) : D.C3[n - 1][0], y, D.C3[n - 1][2]];
@@ -626,8 +635,8 @@ function dimV(x, y1, y2, col) { // vertical measure with end ticks, world coords
    rule at the left edge, ruleSVG); red, with a word, when they reach the ground first. When friction holds them on the
    rock before that: the line down the rock to where they stop, their shape there and a word. */
 function fallDims(D) {
-  const k = cam.k, rest = D.restY != null, hit = !rest && D.tightY <= HARNESS_M, ty = Math.max(D.tightY, HARNESS_M);
-  const P = rest ? stopAt(D) : [D.top[0], ty], from = rest ? D.start : D.top;
+  const k = cam.k, rest = D.restY != null, hit = D.hitsGround;
+  const P = rest ? stopAt(D) : [D.top[0], D.tightAt], from = rest ? D.start : D.top;
   const gr = rig(P, 0.3, -0.08, [[P[0] + 0.01, P[1] + 0.62], [P[0], P[1] + 0.46]], [[P[0] - 0.6, P[1] - 0.3], [P[0] - 0.5, P[1] - 0.54]], [1, 1, -1, -1]);
   const q = (a) => a.map((p, i) => (i ? 'L' : 'M') + pt(p)).join('');
   const h = `<g fill="none" stroke="${hit ? CRIT : INK}" stroke-width="2" stroke-dasharray="1 5.5" stroke-linecap="round" opacity=".75"><path d="M${pt(from)}L${pt(P)}"/><path d="${q([gr.neck, gr.eL, gr.hL]) + q([gr.hip, gr.kL, gr.fL]) + q([gr.neck, gr.eR, gr.hR]) + q([gr.hip, gr.kR, gr.fR]) + q([gr.hip, gr.neck])}"/><circle cx="${n1(X(gr.head[0]))}" cy="${n1(Y(gr.head[1]))}" r="${n1(k * 0.155)}"/></g>`;

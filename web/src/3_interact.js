@@ -54,7 +54,7 @@ function faceHit(prof, from, to) { // the wall's edge, as a wide invisible strok
 const PLUS = '<g id="plusmark" opacity="0" pointer-events="none"><circle r="12" fill="#ffd23f" stroke="#171a4a" stroke-width="2.500"/><path d="M-5 0h10M0 -5v10" stroke="#171a4a" stroke-width="2.500" stroke-linecap="round"/></g>';
 const DETACHED = (p) => `<g pointer-events="none" ${tr(p)}><circle r="15" fill="#fff" stroke="${CRIT}" stroke-width="3" stroke-dasharray="4 4"/><path d="M-5 -5l10 10M5 -5l-10 10" stroke="${CRIT}" stroke-width="2.600" stroke-linecap="round"/></g>`;
 const drawLabel = (D, i) => `Quickdraw ${i + 1}, ${f1(S.geo.draws[i])} m along the wall${D.front ? ', ' + sideText(sideOf(i)) + '. Arrows move it' : '. Up and down slide it'}, Delete removes it.`;
-function placeHandles(D, info) {
+function placeHandles(D, info, boxes) {
   const c = W.ctrl, k = cam.k, prof = D.prof, climb = climbKnob(D);
   HPTS = [];
   let h = '';
@@ -65,7 +65,7 @@ function placeHandles(D, info) {
   } else {
     h += faceHit(prof, 0.4, prof.L - 0.4) + PLUS;
     if (S.tool === 'wall') {
-      const tp = tiltAt(D), pts = c.slice(1).map(P2), nn = nearestPx(pts.concat([tp, climb]));
+      const tp = tiltAt(boxes), pts = c.slice(1).map(P2), nn = nearestPx(pts.concat([tp, climb]));
       h += hd('tilt', 0, tp, ARR_R, Math.min(15, Math.max(8, nn[pts.length] / 2 - 2)), `Wall angle, ${Math.round(leanOf(c))} degrees past vertical: left and right turn the whole wall`, '', hitR(nn[pts.length]));
       pts.forEach((p, j) => {
         const i = j + 1, top = i === c.length - 1, fading = drag && drag.kind === 'kink' && drag.i === i && !top && inLine(c, i, drag.fresh ? 12 / cam.k : 0);

@@ -66,7 +66,7 @@ function measHTML(D) {
   const out = card(f1(D.ropeOut), 'm', 'Rope paid out', 'belayer to climber, with slack');
   if (D.restY != null) return out + card(f1(D.yh - D.restY), 'm', 'Slides down the rock', 'then friction holds the climber; the rope does not come tight') +
     card(f1(D.restY), 'm', 'Left to the ground', 'harness height where the climber stops');
-  const hit = D.tightY <= HARNESS_M, len = D.lens[D.lens.length - 1];
+  const hit = D.hitsGround, len = D.lens[D.lens.length - 1];
   return out + card(f1(D.freeFall), 'm', 'Free fall', `straight down: twice the ${fl(S.geo.above)} m above the last bolt and the ${cm(len)} quickdraw, plus ${f1(D.slack)} m slack`) +
     card(f2(D.ff), '', 'Fall factor', 'free fall ÷ rope paid out') +
     (hit ? card(f1(HARNESS_M), 'm', 'Hits the ground', 'harness height as the climber lands, before the rope comes tight', 'bad') : card(f1(D.tightY), 'm', 'Left to the ground', 'harness height when the rope comes tight'));
@@ -244,8 +244,8 @@ function renderScene() {
   cam.rb = resetBottom(); // read before the layers are written, so that reading it does not lay the page out again
   const D = derive(S.geo);
   if (!cam.frozen) layout(D); else if (cam.grow) growLayout(D);
-  if (D.front) renderStaticFront(D); else renderStatic(D);
-  if (stageEl.dataset.mode === 'build') placeHandles(D, D.front ? buildLiveFront(D) : buildLive(D)); else watchLive();
+  const boxes = D.front ? renderStaticFront(D) : renderStatic(D); // the rule's numbers, for the handles to keep clear of
+  if (stageEl.dataset.mode === 'build') placeHandles(D, D.front ? buildLiveFront(D) : buildLive(D), boxes); else watchLive();
   stageEl.classList.toggle('panair', zoomed() && S.zoomOn);
 }
 const paintBuild = () => { renderScene(); renderMeasOnly(); renderDockBuild(); renderStageTop(); };
