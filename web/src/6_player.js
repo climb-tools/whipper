@@ -5,7 +5,7 @@ function frame(now) {
   const tl = timeline(), dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
   S.s += dt * S.speed;
   const f = focusRun(); if (f.pending) S.s = Math.min(S.s, derive(S.geo, f.set).tff); // the rope comes tight when its fall is there
-  if (S.s >= tl.max && !RUNS.some((r) => r.pending)) { S.s = tl.max; S.playing = false; renderDockWatch(); if (reveal()) toResults(); }
+  if (S.s >= tl.max && !RUNS.some((r) => r.pending)) { S.s = tl.max; S.playing = false; renderDockWatch(); reveal(); }
   paintPlayhead();
   if (S.playing) requestAnimationFrame(frame);
 }
@@ -36,13 +36,6 @@ function fallIn(shown) {
   }
   const whole = !ALL.some((r) => r.pending) || (shown && !RUNS.some((r) => r.pending));
   if ((S.shown || whole) && !resT) resT = setTimeout(() => { resT = 0; if (S.tab === 'results') renderResults(); }, S.shown ? 120 : 0);
-}
-/* On a phone the results lie below the picture: when the fall has played, the page moves down to them. Side by side, on a
-   desk, they are in view already and nothing moves. Not while the time line is dragged, which would take it out of the hand. */
-function toResults() {
-  const r = $('#results').getBoundingClientRect();
-  if (r.top < window.innerHeight / 2) return; // their top is in the upper half of the screen: in view
-  window.scrollTo({ top: window.scrollY + r.top - $('#bar').offsetHeight - 8, behavior: reduced ? 'auto' : 'smooth' });
 }
 function paintPlayhead() {
   if (stageEl.dataset.mode !== 'watch') return;

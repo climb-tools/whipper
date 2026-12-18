@@ -249,10 +249,8 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   await js(`window.scrollTo(0, 0)`); // the presses above have moved a phone's page a little: back to the picture, as someone watching the fall has it
   await toEnd();
   check(await ended(), 'the fall plays to its end');
-  if (mobile) await until(`document.getElementById('results').getBoundingClientRect().top < innerHeight / 2`, 5000);
   await settled();
-  const seen = await js(`[Math.round(document.getElementById('results').getBoundingClientRect().top), innerHeight, Math.round(scrollY)].join(' ')`).then((t) => t.split(' ').map(Number));
-  check(seen[0] < seen[1] / 2 && (mobile ? seen[2] > 0 : seen[2] === 0), mobile ? `on a phone the page has moved down to the results (their top at ${seen[0]} of ${seen[1]} px)` : `side by side the results are in view and the page has not moved (their top at ${seen[0]} px)`);
+  check(await js(`Math.round(scrollY)`) === 0, 'when the fall has played, the page stays where it is');
   check(await js(`!document.getElementById('results').hidden && document.querySelectorAll('#results .fc').length >= 1 && /\\d\\.\\d/.test(document.querySelector('#results .fb dd b').textContent) && !document.querySelector('#results .fold').disabled`), 'then the results have their numbers, one card per fall');
   // the film says it with numbers and their marks, no words: at its end the fall and the lift on the rule, and the forces their peaks
   const filmWords = `[...document.querySelectorAll('#lStatic text, #lLive text')].map((t) => t.textContent).filter((t) => !/^[\\d.]+( m| kN| km\\/h|°)?$/.test(t)).join(' | ') || 'no words'`;
@@ -742,7 +740,7 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   check(more.every((x) => parseFloat(String(x).replace('ground ', '')) <= 6.011) && Math.max(...more.map((x) => parseFloat(String(x).replace('ground ', '')))) > 4.011, `and the next simulation goes on longer, up to 6 s, a fall that lands ending there (${more.join(', ')} s)`);
   // press and hold: + repeats while held; the simulation time is only a setting, simulated with at the next play
   const holdDown = async (sel, ms) => { await js(`document.querySelector(${JSON.stringify(sel)})?.scrollIntoView({ block: 'center' })`); const c = await centre(sel); await mouse('mousePressed', c[0], c[1]); await sleep(ms); const mid_ = await js(`[window.whipper.state().time, window.whipper.stat.falls]`); await mouse('mouseReleased', c[0], c[1]); await sleep(100); return mid_; };
-  if (mobile) await until(`document.getElementById('results').getBoundingClientRect().top < innerHeight / 2`, 5000); await settled(); // on a phone the page moves down to the results once they are in: hold only after that
+  await settled();
   const ho_t0 = await js(`window.whipper.state().time`), ho_n0 = await js(`window.whipper.stat.falls`);
   const ho_held = await holdDown('#dockWatch [data-act="time"][data-d="1"]', 1300);
   await sleep(300); // time for a fall to be simulated after letting go, if one were

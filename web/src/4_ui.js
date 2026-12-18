@@ -283,7 +283,7 @@ function doRun() {
   S.tab = 'results'; S.s = -0.4; S.playing = false; S.shown = reduced; // the results wait until the fall has played
   refreshAll();
   window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
-  if (!reduced) play(); else { S.s = timeline().max; atEnd = true; refreshAll(); toResults(); }
+  if (!reduced) play(); else { S.s = timeline().max; atEnd = true; refreshAll(); }
 }
 /* Turn the wall between its two views. The picture folds flat and opens again, like a door. */
 let turning = 0;
