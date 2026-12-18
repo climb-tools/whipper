@@ -48,8 +48,10 @@ function paintPlayhead() {
   const tl = timeline(), th = $('#thumb'), cap = $('#cap'); if (!th) return;
   th.style.left = ((S.s - tl.min) / (tl.max - tl.min) * 100).toFixed(2) + '%';
   const f = focusRun(), tf = runTff(f, derive(S.geo, f.set));
-  cap.innerHTML = S.s <= 0 ? '<b>Ready</b><span>on the wall</span>' : S.s < tf ? `<b>${f2(S.s)} s</b><span>free fall</span>` : `<b>${f2(S.s - tf)} s</b><span>after the rope comes tight</span>`;
-  const trk = $('#trk'); trk.setAttribute('aria-valuenow', S.s.toFixed(2)); trk.setAttribute('aria-valuetext', S.s <= 0 ? 'Ready, on the wall' : S.s < tf ? f2(S.s) + ' s, free fall' : f2(S.s - tf) + ' s after the rope comes tight');
+  const stops = f.sc && f.sc.summary.climber_stops; // friction holds the climber on the rock: the rope never comes tight
+  const after = S.s < tf ? null : stops ? [f2(S.s) + ' s', 'on the rock'] : [f2(S.s - tf) + ' s', 'after the rope comes tight'];
+  cap.innerHTML = S.s <= 0 ? '<b>Ready</b><span>on the wall</span>' : !after ? `<b>${f2(S.s)} s</b><span>free fall</span>` : `<b>${after[0]}</b><span>${after[1]}</span>`;
+  const trk = $('#trk'); trk.setAttribute('aria-valuenow', S.s.toFixed(2)); trk.setAttribute('aria-valuetext', S.s <= 0 ? 'Ready, on the wall' : !after ? f2(S.s) + ' s, free fall' : after.join(' '));
 }
 function renderDockWatch() {
   const kept = document.activeElement && document.activeElement.id === 'trk', tl = timeline(), f = focusRun(), span = tl.max - tl.min, xs = (s) => (s - tl.min) / span * 100;

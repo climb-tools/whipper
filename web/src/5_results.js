@@ -17,9 +17,11 @@ const MEAS = [
   { k: 'wall_km_h', t: 'Impact speed into the wall', s: 'Wall impact', u: 'km/h', d: 0, get: (s) => (s.climber_wall_hit ? s.climber_wall_hit.speed_m_s * 3.6 : null), none: (s) => (s.climber_swings === false || s.climber_on_slab ? 'slab' : s.ground_hit ? 'ground' : 'none') }];
 const WALLM = MEAS.find((m) => m.k === 'wall_km_h'), LOADM = MEAS.find((m) => m.k === 'peak_climber_g'), ABOVE = { k: 'lowest_height_m', u: 'm', d: 1 };
 const measList = () => (ALL.some((r) => r.sc && r.sc.summary.climber_wall_hit) ? MEAS : MEAS.filter((m) => m !== WALLM)); // into the wall only when some fall gets there
-const mv = (m, r) => (m.get ? m.get(r.sc.summary) : r.sc.summary[m.k]);
+const caught = (k) => /_kN$|_g$/.test(k); // a number of the catch: none when friction holds the climber on the rock (climber_stops)
+const mv = (m, r) => (r.sc.summary.climber_stops && caught(m.k) ? null : m.get ? m.get(r.sc.summary) : r.sc.summary[m.k]);
+const noneOf = (m, s) => (m.none ? m.none(s) : '–');
 const fm = (m, v) => (m.d === 2 ? f2(v) : m.d === 1 ? f1(v) : String(Math.round(v)));
-const fmu = (m, r) => { const v = mv(m, r); return v == null ? m.none(r.sc.summary) : fm(m, v) + ' ' + m.u; };
+const fmu = (m, r) => { const v = mv(m, r); return v == null ? noneOf(m, r.sc.summary) : fm(m, v) + ' ' + m.u; };
 
 /* ---------- the falls in groups ----------
    The falls are put together by set, by catch, or by any setting the sets differ in, and the groups are then drawn one
@@ -85,6 +87,8 @@ const two = (long, short) => `<span class="lg">${long}</span><span class="sh">${
 const NUMS = [['total_fall_m', two('Fall distance', 'Fall'), 'm', 'Fall distance: free fall, rope stretch and what the belayer gives'], ['lowest_height_m', two('Ground clearance', 'Ground'), 'm', 'Ground clearance: the lowest height above the ground'], ['peak_climber_kN', two('Peak force, climber', 'Climber'), 'kN', 'Peak force on the climber'], ['peak_climber_g', two('Peak g-force, climber', 'G-force'), 'g', 'Peak g-force on the climber: the peak force ÷ their own weight'], ['peak_belayer_kN', two('Peak force, belayer', 'Belayer'), 'kN', 'Peak force on the belayer']];
 const WALL_T = 'Impact speed into the wall';
 const swings = (r) => r.sc.summary.climber_swings && !r.sc.summary.ground_hit;
+/* friction holds the climber on the rock before the rope comes tight */
+const stopsText = (s) => (s.climber_stops.after_m < 0.05 ? 'The rock is too flat to slide on: the climber stays put.' : 'The climber stops on the rock after ' + f1(s.climber_stops.after_m) + ' m.') + ' The rope does not come tight.';
 const hitsWall = (r) => swings(r) && !r.sc.summary.climber_on_slab; // a climber sliding down a slab has no impact speed
 /* how x differs from y as the two are shown, with d decimals; nothing when they read the same */
 const shownDelta = (x, y, d) => { const p = 10 ** d, v = (Math.round(x * p) - Math.round(y * p)) / p; return v ? signed(v, d) : ''; };
@@ -110,11 +114,11 @@ function cardsHTML(G, f) {
     const fh = `<div class="fh" title="${esc(r.title)}"><i></i>${labHTML(G.label(r))}`;
     if (!r.sc) return `<div class="fc wait" style="--c:${r.color}">${fh}</div><p>${r.error ? 'Not simulated' : 'Simulating'}</p></div>`;
     const s = r.sc.summary, cmp = b && r !== b;
-    let rows = NUMS.map(([k, label, unit, tip]) => (k === 'lowest_height_m' && s.ground_hit ? row(label, tip, two('hits the ground', 'hits it'), '', '', 'bad') : row(label, tip, f1(s[k]), unit, cmp ? shownDelta(s[k], b.sc.summary[k], 1) : ''))).join('');
+    let rows = NUMS.map(([k, label, unit, tip]) => (k === 'lowest_height_m' && s.ground_hit ? row(label, tip, two('hits the ground', 'hits it'), '', '', 'bad') : s.climber_stops && caught(k) ? row(label, tip, '–', '', '', 'na') : row(label, tip, f1(s[k]), unit, cmp && !(b.sc.summary.climber_stops && caught(k)) ? shownDelta(s[k], b.sc.summary[k], 1) : ''))).join('');
     if (wallRow) rows += hitsWall(r) ? row(two('Wall impact speed', 'Wall'), WALL_T, Math.round(s.climber_wall_km_h), 'km/h', cmp && hitsWall(b) ? shownDelta(s.climber_wall_km_h, b.sc.summary.climber_wall_km_h, 0) : '', wallCls(s.climber_wall_km_h)) : row(two('Wall impact speed', 'Wall'), WALL_T, '–', '', '', 'na');
     return `<div class="fc${r === f ? ' on' : ''}" role="button" tabindex="0" aria-pressed="${r === f}" data-act="focus" data-v="${r.id}" style="--c:${r.color}">
       ${fh}${markHTML(r)}</div>
-      <div class="fb"><svg viewBox="0 0 24 ${Hc}" width="24" height="${Hc}" aria-hidden="true">${fallBar(r, 7, y, 10)}<path d="M1 ${Hc - 2}H23" stroke="${INK}" stroke-width="2" stroke-linecap="round"/></svg><dl>${rows}</dl></div>${sparkHTML(r, fmax)}
+      <div class="fb"><svg viewBox="0 0 24 ${Hc}" width="24" height="${Hc}" aria-hidden="true">${fallBar(r, 7, y, 10)}<path d="M1 ${Hc - 2}H23" stroke="${INK}" stroke-width="2" stroke-linecap="round"/></svg><dl>${rows}</dl></div>${s.climber_stops ? `<p class="fnote">${stopsText(s)}</p>` : sparkHTML(r, fmax)}
     </div>`;
   };
   const n = clamp(Math.max(...G.groups.map((g) => g.falls.length)), 2, 4); // cards across: as many as the fullest group has, four at most
@@ -130,7 +134,7 @@ const BLOCKS = [[MEAS.find((m) => m.k === 'peak_climber_kN'), 'Peak force on the
 function lineHTML(m, what, r, lab, f, mx, mark) {
   const lb = `<span class="lb">${lab}${mark ? markHTML(r) : ''}</span>`;
   if (!r.sc) return `<div class="ln wait">${lb}<span class="bw"><em>${r.error ? 'Not simulated' : 'Simulating'}</em></span></div>`;
-  const s = r.sc.summary, v = mv(m, r), no = m === ABOVE && s.ground_hit ? 'hits it' : v == null ? m.none(s) : '';
+  const s = r.sc.summary, v = mv(m, r), no = m === ABOVE && s.ground_hit ? 'hits it' : v == null ? noneOf(m, s) : '';
   return `<button class="ln${r === f ? ' on' : ''}" data-act="focus" data-v="${r.id}" aria-pressed="${r === f}" aria-label="${esc(r.title)}: ${what.toLowerCase()} ${no || fm(m, v) + ' ' + m.u}" style="--c:${r.color}">${lb}<span class="bw">` +
     (no ? `<em${s.ground_hit ? ' class="bad"' : ''}>${no}</em>` : `<i style="--p:${(v / mx).toFixed(3)}"></i><b${m === WALLM && wallCls(v) ? ` class="${wallCls(v)}"` : ''}>${fm(m, v)}</b>`) + '</span></button>';
 }
@@ -159,7 +163,7 @@ function tableHTML(G, f) {
       if (!r.sc) { h += `<div class="tr wait${cur}" style="--c:${r.color}">${lab}<span class="w">${r.error ? 'Not simulated' : 'Simulating'}</span></div>`; return; }
       const s = r.sc.summary;
       h += `<button class="tr${cur}${r === f ? ' on' : ''}" data-act="focus" data-v="${r.id}" aria-pressed="${r === f}" aria-label="${esc(r.title + ': ' + cols.map((m) => m.s.toLowerCase() + ' ' + fmu(m, r)).join(', '))}" style="--c:${r.color}">${lab}` +
-        cols.map((m) => { const v = mv(m, r); return `<span class="n${v == null ? ' na' + (s.ground_hit ? ' bad' : '') : m === WALLM && wallCls(v) ? ' ' + wallCls(v) : ''}">${v == null ? esc(m.none(s)) : fm(m, v)}</span>`; }).join('') +
+        cols.map((m) => { const v = mv(m, r); return `<span class="n${v == null ? ' na' + (s.ground_hit ? ' bad' : '') : m === WALLM && wallCls(v) ? ' ' + wallCls(v) : ''}">${v == null ? esc(noneOf(m, s)) : fm(m, v)}</span>`; }).join('') +
         (markHTML(r) || '<span class="wi"></span>') + `<span class="bar"><i style="width:${Math.max(2, s.peak_climber_kN / mx * 100).toFixed(1)}%"></i></span></button>`;
     });
     h += '</div>';
@@ -258,7 +262,8 @@ function cmpTableHTML(list, f, b) {
   let h = '<div class="scrollx"><table class="t"><thead><tr><th>Catch</th>' + CMP.map((c) => `<th>${nb(c[1])}<span class="u">${c[2]}</span></th>`).join('') + '</tr></thead><tbody>';
   list.forEach((r) => {
     h += `<tr class="rw${r === f ? ' foc' : ''}" tabindex="0" role="button" aria-pressed="${r === f}" data-act="focus" data-v="${r.id}"><td><span class="nm" style="--c:${r.color}"><i></i><span>${esc(r.name)}</span></span></td>`;
-    CMP.forEach((c) => { const v = r.sc.summary[c[0]], bv = b.sc.summary[c[0]], d = r === b || v == null || bv == null ? '' : shownDelta(v, bv, c[3]); const hit = c[0] === 'lowest_height_m' && r.sc.summary.ground_hit, cls = hit ? 'bad' : v == null ? 'na' : c[0] === 'climber_wall_km_h' ? wallCls(v) : ''; h += `<td${cls ? ` class="${cls}"` : ''}>${hit ? 'hits it' : v == null ? '–' : fm({ d: c[3] }, v)}<span class="d">${hit ? '' : d}</span></td>`; });
+    const cv = (x, k) => (x.sc.summary.climber_stops && caught(k) ? null : x.sc.summary[k]);
+    CMP.forEach((c) => { const v = cv(r, c[0]), bv = cv(b, c[0]), d = r === b || v == null || bv == null ? '' : shownDelta(v, bv, c[3]); const hit = c[0] === 'lowest_height_m' && r.sc.summary.ground_hit, cls = hit ? 'bad' : v == null ? 'na' : c[0] === 'climber_wall_km_h' ? wallCls(v) : ''; h += `<td${cls ? ` class="${cls}"` : ''}>${hit ? 'hits it' : v == null ? '–' : fm({ d: c[3] }, v)}<span class="d">${hit ? '' : d}</span></td>`; });
     h += '</tr>';
   });
   return h + '</tbody></table></div>';

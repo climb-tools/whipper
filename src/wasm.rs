@@ -78,11 +78,13 @@
 //!   the number of points, then for each the time since letting go in s,
 //!   how far out and how high the climber is in m, every 10 ms and at the
 //!   moment the rope comes taut (or they land on a ledge); none without one;
-//!   last, how far the climber slid down the rock before the rope came
-//!   taut, in m (0 without an outline);
+//!   then how far the climber slid down the rock before the rope came
+//!   taut, in m (0 without an outline), and last whether friction held
+//!   them on the rock before it came taut (1 or 0): then nothing is caught;
 //! * after `rf_route`: 0 whether the climber swings (1 or 0), 1 how far out
 //!   from the foot of the wall their harness starts, in m (0 if they do not
-//!   swing).
+//!   swing), 2 whether friction holds them on the rock before the rope
+//!   comes taut (1 or 0), 3 at what height, in m (0 if not).
 //!
 //! Header 24 (whether the climber swings) is what the model did, so it is 0
 //! on a slab given as a plane.
@@ -111,7 +113,7 @@ const PER_POINT: usize = 8;
 const EXTRA_LEAD: usize = 4;
 /// Numbers in `rf_extra` after `rf_lead` for every piece of rope, after those.
 const PER_PIECE: usize = 5;
-const EXTRA_ROUTE: usize = 2;
+const EXTRA_ROUTE: usize = 4;
 
 /// The settings that stay between calls.
 struct Settings<'a> {
@@ -334,6 +336,8 @@ fn route_with(input: &[f64], settings: &Settings) -> Result<(Vec<f64>, Vec<f64>)
     let extra = vec![
         f64::from(u8::from(survey.climber_start_out.is_some())),
         survey.climber_start_out.unwrap_or(0.0),
+        f64::from(u8::from(survey.climber_rest_height.is_some())),
+        survey.climber_rest_height.unwrap_or(0.0),
     ];
     debug_assert_eq!(extra.len(), EXTRA_ROUTE);
     Ok((out, extra))
@@ -443,6 +447,7 @@ fn lead_with(input: &[f64], settings: &Settings) -> Result<(Vec<f64>, Vec<f64>),
     extra.push(outcome.flight.len() as f64);
     extra.extend(outcome.flight.iter().flatten());
     extra.push(outcome.climber_slid);
+    extra.push(f64::from(u8::from(outcome.climber_rest)));
     Ok((out, extra))
 }
 
@@ -551,7 +556,7 @@ mod tests {
         assert!(flown > 10 && way[0] == 0.0 && way[3] > 0.0, "{flown}");
         assert_eq!(
             extra.len(),
-            EXTRA_LEAD + PER_PIECE * pieces + 1 + 3 * flown + 1
+            EXTRA_LEAD + PER_PIECE * pieces + 1 + 3 * flown + 2
         );
         let piece = |i: usize, k: usize| extra[EXTRA_LEAD + PER_PIECE * i + k];
         assert!((piece(pieces - 1, 0) - out[4]).abs() < 1e-9);

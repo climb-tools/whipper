@@ -226,6 +226,7 @@ button.fl .sl{background:var(--haze2);color:var(--ink)}
 .fc .pk{position:absolute;width:7px;height:7px;border-radius:50%;background:var(--c);box-shadow:0 0 0 1.5px #fff;transform:translate(-50%,-50%);pointer-events:none}
 .fc.wait{cursor:default;min-height:161px;padding-bottom:10px}
 .fc.wait:hover{box-shadow:inset 0 0 0 2px transparent}
+.fc .fnote{margin:6px 0 0;font-size:12.5px;line-height:1.35;color:var(--ink2)}
 .fc.wait p{margin-top:8px;font-size:12.5px;color:var(--ink3)}
 /* a narrow results column, a phone: the row folds to two cards across */
 @container (max-width:640px){.frs.n4 .fcs{grid-template-columns:repeat(2,minmax(0,1fr))}}

@@ -281,15 +281,22 @@ impl Face {
     /// The highest rock that counts as ground under `x`, if a harness at
     /// height `y` is within `reach` above it (or just through it).
     pub fn ledge_under(&self, x: f64, y: f64, reach: f64) -> Option<f64> {
-        let mut found: Option<f64> = None;
+        self.ledge_and_out_under(x, y, reach)
+            .map(|(surface, _)| surface)
+    }
+
+    /// [`Face::ledge_under`], with the direction out of that rock (up).
+    pub fn ledge_and_out_under(&self, x: f64, y: f64, reach: f64) -> Option<(f64, [f64; 2])> {
+        let mut found: Option<(f64, [f64; 2])> = None;
         for &(left, right, height, rise) in &self.ledges {
             if x < left || x > right {
                 continue;
             }
             let surface = height + rise * (x - left);
             let above = y - surface;
-            if (-THROUGH..=reach).contains(&above) && found.is_none_or(|f| surface > f) {
-                found = Some(surface);
+            if (-THROUGH..=reach).contains(&above) && found.is_none_or(|(f, _)| surface > f) {
+                let norm = rise.hypot(1.0);
+                found = Some((surface, [-rise / norm, 1.0 / norm]));
             }
         }
         found

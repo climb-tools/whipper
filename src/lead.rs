@@ -1045,6 +1045,7 @@ struct Route {
     /// out of it), if any.
     flight_slid: f64,
     flight_on: Option<[f64; 2]>,
+    flight_rest: Option<(f64, f64, f64)>,
     /// Past an outline, the way the climber came before the rope was taut
     /// (see [`Outcome::flight`]).
     flight_path: Vec<[f64; 3]>,
@@ -1249,6 +1250,7 @@ impl Route {
             landing: None,
             flight_slid: 0.0,
             flight_on: None,
+            flight_rest: None,
             flight_path: Vec::new(),
         };
         if draws == 0 {
@@ -1325,6 +1327,7 @@ impl Route {
                 route.landing = flight.landing;
                 route.flight_slid = flight.slid;
                 route.flight_on = flight.on;
+                route.flight_rest = flight.rest;
                 route.flight_path = flight.path;
                 route.turn_to_climber(flight.x - top[0], route.free_fall - above, material);
                 return route.checked(taken_in);
@@ -1744,6 +1747,10 @@ fn meets_rock(was: Option<[f64; 2]>, now: Option<[f64; 2]>) -> bool {
     }
 }
 
+/// A climber on the rock slower than this, in m/s, is at rest: friction
+/// holds them (what is left is rounding).
+const RESTING: f64 = 1e-9;
+
 /// Two directions out of the rock closer than this cosine (about 0.8°)
 /// are the same face: see [`meets_rock`].
 const SAME_FACE: f64 = 0.9999;
@@ -1788,6 +1795,10 @@ struct Flight {
     /// the rope comes taut (the direction out of it), if any.
     slid: f64,
     on: Option<[f64; 2]>,
+    /// Where they came to rest on the rock, if friction stopped them before
+    /// the rope came taut: time (from when it would have come taut, as for
+    /// a landing), out and height.
+    rest: Option<(f64, f64, f64)>,
     /// The way they came, every [`PATH_EVERY`] s from letting go, ending
     /// where the rope comes taut (or where they land): time, out, up.
     path: Vec<[f64; 3]>,
@@ -1833,6 +1844,10 @@ fn fly(
         .filter(|n| n.gap <= n.clearance(swing.standoff) + 1e-6)
         .map(|n| n.out);
     let mut slid = 0.0;
+    // The rock they were on last, while they are off it: coming back onto
+    // it is no landing on a ledge, they slide on it again.
+    let mut last_rock = on_rock;
+    let mut rest: Option<(f64, f64, f64)> = None;
     let taut = |x: f64, y: f64| y < top[1] && (x - top[0]).hypot(top[1] - y) >= material;
     loop {
         let after = |s: f64| {
@@ -1843,7 +1858,7 @@ fn fly(
             )
         };
         let (next_x, next_y, next_up) = after(FLIGHT_STEP);
-        if landing.is_none() && next_y <= HARNESS_HEIGHT {
+        if landing.is_none() && rest.is_none() && next_y <= HARNESS_HEIGHT {
             // The ground, unless the rope comes taut first.
             let (mut early, mut late) = (0.0, FLIGHT_STEP);
             for _ in 0..50 {
@@ -1873,7 +1888,7 @@ fn fly(
             }
             let (x, y, up_speed) = after(late);
             t += late;
-            if landing.is_none() {
+            if landing.is_none() && rest.is_none() {
                 path.push([t, x, y]);
             }
             return Ok(Flight {
@@ -1886,6 +1901,7 @@ fn fly(
                     .map(|(at, speed, surface, x)| (GroundHit { t: at - t, speed }, surface, x)),
                 slid,
                 on: on_rock,
+                rest: rest.map(|(at, x, y)| (at - t, x, y)),
                 path,
             });
         }
@@ -1893,9 +1909,10 @@ fn fly(
         (x, y, up_speed) = (next_x, next_y, next_up);
         t += FLIGHT_STEP;
         step += 1;
-        if landing.is_some() {
-            // Landed: the rest only finds when the rope would have come
-            // taut, as for a plumb fall that lands, past no rock.
+        if landing.is_some() || rest.is_some() {
+            // Landed, or at rest on the rock: the rest only finds when the
+            // rope would have come taut, as for a plumb fall that lands,
+            // past no rock.
             continue;
         }
         let mut down_speed = -up_speed;
@@ -1914,6 +1931,7 @@ fn fly(
             hit = Some((t, stopped));
         }
         on_rock = on;
+        last_rock = on.or(last_rock);
         if let Some(out) = on {
             // On the rock: gravity presses them on with its part square to it.
             slide(
@@ -1923,10 +1941,13 @@ fn fly(
                 &mut out_speed,
                 &mut down_speed,
             );
-            if out_speed == 0.0 && down_speed == 0.0 {
-                return Err(SetupError(
-                    "the climber comes to rest on the rock before the rope comes tight".into(),
-                ));
+            if out_speed.hypot(down_speed) < RESTING {
+                // Friction holds them: they stay there, and the rope never
+                // comes tight.
+                rest = Some((t, x, y));
+                path.push([t, x, y]);
+                up_speed = 0.0;
+                continue;
             }
         }
         up_speed = -down_speed;
@@ -1949,12 +1970,17 @@ fn fly(
                 landing: None,
                 slid,
                 on: on_rock,
+                rest: None,
                 path,
             });
         }
-        if let Some(surface) = face.ledge_under(x, y, HARNESS_HEIGHT) {
-            landing = Some((t, -up_speed, surface, x));
-            path.push([t, x, y]);
+        if let Some((surface, out)) = face.ledge_and_out_under(x, y, HARNESS_HEIGHT) {
+            // Rock flat enough to stand on stops a fall onto it, but not a
+            // climber on it already: they slide, or friction holds them.
+            if meets_rock(last_rock, Some(out)) {
+                landing = Some((t, -up_speed, surface, x));
+                path.push([t, x, y]);
+            }
         }
         if t > 60.0 {
             return Err(SetupError(
@@ -1988,6 +2014,10 @@ pub struct Survey {
     /// For a climber who swings, how far out from the foot of the wall
     /// their harness starts, in m. `None` for one who falls plumb.
     pub climber_start_out: Option<f64>,
+    /// Past an outline, the height at which friction holds the climber on
+    /// the rock before the rope comes taut, if it does
+    /// ([`Outcome::climber_rest`]), in m.
+    pub climber_rest_height: Option<f64>,
 }
 
 /// Pull of a belayer's hand feeding rope, in N.
@@ -2007,6 +2037,7 @@ pub fn survey(fall: &LeadFall) -> Result<Survey, SetupError> {
         climbing_drag: pull / HAND_TENSION,
         rope_out: fall.rope_out(),
         climber_start_out: route.start_out,
+        climber_rest_height: route.flight_rest.map(|(_, _, height)| height),
         free_fall: route.free_fall,
         start_height: route.start_height,
         carabiners: route
@@ -2397,6 +2428,11 @@ pub struct Outcome {
     /// without meeting it, so this and not [`Outcome::climber_hit_wall`]
     /// is what happened to them there.
     pub climber_slid: f64,
+    /// Past an outline, whether friction held the climber on the rock
+    /// before the rope came taut: the rock is too flat to slide down, or
+    /// they slid and stopped. Then nothing catches them and nothing hits:
+    /// the outcome ends where they stopped ([`Outcome::lowest_height`]).
+    pub climber_rest: bool,
     /// Whether the climber swung. Asked for with [`LeadFall::climber_swing`];
     /// on a slab given as a plane it is left out (they fall plumb), past an
     /// outline they slide down a slab instead.
@@ -2633,6 +2669,7 @@ pub fn simulate(
         belayer_hit_wall: None,
         climber_hit_wall: route.flight_hit,
         climber_slid: route.flight_slid,
+        climber_rest: false,
         climber_swings: swings,
         flight: std::mem::take(&mut route.flight_path),
         ledge_hit: None,
@@ -2687,6 +2724,27 @@ pub fn simulate(
     let floor = plumb_ledge.map_or(HARNESS_HEIGHT, |surface| {
         (surface + HARNESS_HEIGHT).max(HARNESS_HEIGHT)
     });
+    if let Some((t, rest_out, rest_height)) = route.flight_rest {
+        // Friction holds the climber on the rock: the rope never comes
+        // taut, and nothing is caught.
+        out.climber_rest = true;
+        out.lowest_height = rest_height;
+        out.fall_distance = start_height - rest_height;
+        out.simulated_time = t;
+        out.samples.push(sample(
+            t,
+            rest_height,
+            0.0,
+            &rope,
+            merged.tensions(&rope),
+            &belayer,
+            &route.turn_cosines,
+            rest_out,
+        ));
+        out.span_tension_samples
+            .extend_from_slice(merged.tensions(&rope));
+        return Ok(out);
+    }
     if let Some((hit, surface, landed_out)) = route.landing {
         // A swinging climber lands on a ledge or the ground before the rope
         // comes taut.
@@ -2759,6 +2817,9 @@ pub fn simulate(
     let mut lowest_height = height;
     let mut hardest_hit = route.flight_hit.map_or(0.0, |hit| hit.speed);
     let mut climber_on = route.flight_on;
+    // The rock they were on last: rock flat enough to stand on is no
+    // ledge to land on for a climber who slides on it.
+    let mut climber_last = route.flight_on;
     let mut steps_until_sample = sample_every;
     let mut following = false;
 
@@ -2901,6 +2962,7 @@ pub fn simulate(
                     out.climber_hit_wall = Some(WallHit { t, speed: stopped });
                 }
                 climber_on = on;
+                climber_last = on.or(climber_last);
                 if let Some(rock_out) = on {
                     // On rock that leans back they slide: gravity and the
                     // rope press them onto it, and friction holds back their
@@ -2960,7 +3022,10 @@ pub fn simulate(
             out_there = route.carabiners.last().map_or(route.belay[0], |c| c[0]);
         }
         // A ledge under the climber is ground as well.
-        let ledge = ledges.and_then(|rock| rock.ledge_under(out_there, height, HARNESS_HEIGHT));
+        let ledge = ledges
+            .and_then(|rock| rock.ledge_and_out_under(out_there, height, HARNESS_HEIGHT))
+            .filter(|&(_, out)| meets_rock(climber_last, Some(out)))
+            .map(|(surface, _)| surface);
         let landed = height <= HARNESS_HEIGHT || ledge.is_some();
         out.simulated_time = t;
         if landed {
@@ -4779,6 +4844,31 @@ mod tests {
             assert!(flown > (2.0 * b.free_fall / G).sqrt(), "{lean}");
             assert!(a.impact_speed < b.impact_speed && a.peak_climber_force < b.peak_climber_force);
             assert!(a.fall_distance < b.fall_distance);
+        }
+    }
+
+    #[test]
+    fn rock_flat_enough_to_stand_on_is_no_ledge_for_a_climber_sliding_on_it() {
+        // Within 30° of level, but steeper than friction 0.4 holds: they
+        // slide down it until the rope comes taut.
+        let a = run(&on_a_slab(65.0, DEFAULT_CLIMBER_ROCK_FRICTION), 3.0);
+        assert!(a.ground_hit.is_none() && !a.climber_rest && a.peak_climber_force > 0.0);
+        assert!(a.climber_slid > 1.0 && a.climber_hit_wall.is_none_or(|hit| hit.speed < 0.3));
+        // Flatter: friction holds them where they are, or after the little
+        // hop of letting go. Nothing is caught and nothing hits.
+        for push_off in [0.0, 0.5] {
+            let mut slab = on_a_slab(75.0, DEFAULT_CLIMBER_ROCK_FRICTION);
+            slab.climber_swing = Some(Swing {
+                standoff: 0.34,
+                push_off,
+            });
+            let b = run(&slab, 3.0);
+            assert!(b.climber_rest && b.ground_hit.is_none(), "{push_off}");
+            assert!(
+                b.peak_climber_force == 0.0 && b.climber_slid < 0.5,
+                "{push_off}"
+            );
+            assert!(survey(&slab).unwrap().climber_rest_height.is_some());
         }
     }
 

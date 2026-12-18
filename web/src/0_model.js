@@ -53,7 +53,7 @@ function runRoute(q) {
   if (MODEL.rf_route() !== 0) return { error: modelMessage() };
   const o = modelOutput(), x = modelExtra(), n = o[3], carabiners = [], turns = [], holds = [];
   for (let i = 0; i < n; i++) { const j = 5 + 5 * i; carabiners.push([o[j], o[j + 1], o[j + 2]]); turns.push(o[j + 3] * 180 / Math.PI); holds.push(o[j + 4]); }
-  return { ropeOut: o[0], freeFall: o[1], startHeight: o[2], climbingDrag: o[4], carabiners, turns, holds, swings: x[0] > 0, startX: x[1] }; // swings and startX: the climber swings, from their harness this far out
+  return { ropeOut: o[0], freeFall: o[1], startHeight: o[2], climbingDrag: o[4], carabiners, turns, holds, swings: x[0] > 0, startX: x[1], restY: x[2] > 0 ? x[3] : null }; // swings and startX: the climber swings, from their harness this far out; restY: friction holds them on the rock at this height before the rope comes tight
 }
 /* Runs one fall. Returns { error } if the model refuses the setup, otherwise forces in kN and lengths in m. */
 function runLead(q) {
@@ -73,7 +73,7 @@ function runLead(q) {
     belayerTravel: o[9], belayerLift: o[10], belayerAtLimit: o[11] > 0, deviceSlip: o[12], timeSlack: o[13], unsettled: o[14], ropeOut: o[15],
     groundHit: o[16] > 0 ? { t: o[17], speed: o[18] } : null, belayerHitSpeed: o[19] > 0 ? o[20] : null, belayerDragged: o[21], belayerRanIn: o[22], belayerHitWall: o[23],
     swings: o[24] > 0, wallHit: o[24] > 0 && o[26] > 0 ? { t: o[25], speed: o[26] } : null, // the climber meeting the wall on the swing
-    flightT: way(0), flightX: way(1), flightY: way(2), slid: x[fw + 1 + 3 * nf] || 0, // and how far they slid down the rock on the way
+    flightT: way(0), flightX: way(1), flightY: way(2), slid: x[fw + 1 + 3 * nf] || 0, rests: x[fw + 2 + 3 * nf] > 0, // and how far they slid down the rock on the way; friction held them on it before the rope came tight
     followed: x[0] > 0, tEnd: x[1], ledge: x[2] > 0 ? x[3] : null, // simulated past its duration to follow a sliding belayer; the ground hit was on a ledge this high
     steps: Math.round(Math.max(pace(q).end, x[1] || 0) / pace(q).dt), dt: MODEL_DT * SAMPLE_EVERY,
     drawPeaks: Array.from(o.subarray(OUT_HEADER, OUT_HEADER + nd), kN),

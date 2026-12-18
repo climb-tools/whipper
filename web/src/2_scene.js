@@ -316,7 +316,7 @@ function stateAt(D, run, s) {
   const Ltop = dist(top, D.start);
   let H, along = 0, up = 0, takenIn = 0, phase = 'ready', t = 0, tau = 0, force = 0, vy = 0, vb = 0, pieces = null;
   if (s <= 0) H = D.start.slice();
-  else if (s < tff || !sc) {
+  else if (s < tff || !sc || sc.summary.climber_stops) { // friction holds the climber on the rock: they stay where they stopped
     const ss = Math.min(s, tff), way = flightAt(sc, ss), y = way ? way[1] : D.yh - 0.5 * G * ss * ss;
     // the way the model gives: flying off the rock, and sliding down a slab; without one a climber who swings drifts out at the
     // speed they left the wall with, and one who falls plumb is eased under the last carabiner
@@ -652,7 +652,8 @@ function watchLive() {
   h += `<path d="M${n1(X(D.start[0]) - k * 0.2)} ${n1(Y(D.yh))}H${n1(X(xb) + 5)}" stroke="${INK}" stroke-width="1.5" stroke-dasharray="1 5" stroke-linecap="round" opacity=".55"/>`;
   if (fallen > 0.15) { ov += dimV(xb, D.yh, D.yh - fallen, INK); tags.push([X(xb) + 12, Y(D.yh - fallen / 2), 'fallen ' + f1(fallen) + ' m', { anchor: 'start', bg: INK, fg: '#fff' }]); }
   // on a slab the climber slides down the rock before the rope comes tight: how far, while they do
-  if (st.phase === 'fall' && sm.climber_slid_m >= 0.1) tags.push([X(st.H[0]) + 42, Y(st.H[1]) - 6, 'slides ' + f1(sm.climber_slid_m) + ' m down the rock', { anchor: 'start', bg: INK, fg: '#fff' }]);
+  if (sm.climber_stops && S.s > 0) tags.push([X(st.H[0]) + 42, Y(st.H[1]) - 6, sm.climber_stops.after_m < 0.05 ? 'stays on the rock: too flat to slide' : st.phase === 'fall' ? 'slides ' + f1(sm.climber_stops.after_m) + ' m down the rock' : 'stops on the rock after ' + f1(sm.climber_stops.after_m) + ' m', { anchor: 'start', bg: INK, fg: '#fff' }]);
+  else if (st.phase === 'fall' && sm.climber_slid_m >= 0.1) tags.push([X(st.H[0]) + 42, Y(st.H[1]) - 6, 'slides ' + f1(sm.climber_slid_m) + ' m down the rock', { anchor: 'start', bg: INK, fg: '#fff' }]);
   // motion lines while dropping
   if (st.phase === 'fall' && st.vy < -2.5) { const L = clamp(-st.vy * 0.05, 0.1, 0.5); [-0.3, 0, 0.3].forEach((dx, i) => { ov += `<path d="M${pt([st.H[0] + dx, st.H[1] + 1.15 + (i === 1 ? 0.12 : 0)])}v${n1(-L * k)}" stroke="${INK}" stroke-width="3" stroke-linecap="round" opacity=".28"/>`; }); }
   if (st.phase === 'caught') {
