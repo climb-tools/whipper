@@ -499,6 +499,16 @@ table.t.as td:last-child{width:28%;color:var(--ink2)}
 .stagetop .treset{position:absolute;left:0;top:0} /* the top row starts in the picture's top left corner, as far in from the side as from the top: Reset while the wall is built, the set and the falls once it is simulated (over the height scale, which gives way) */
 .viewsw button:disabled{opacity:.5;cursor:default}
 .pill.ztog[aria-pressed="true"]{background:var(--ink);color:#fff}
+/* the i under Scroll to zoom, and the key to the picture's marks it opens */
+.stagetop .tinfo{position:absolute;right:0;top:48px}
+.tinfo span{font:italic 800 18px/1 Georgia,serif}
+.tinfo[aria-expanded="true"]{background:var(--ink);color:#fff}
+.infop{position:absolute;right:0;top:96px;width:min(330px,100%);background:#fff;border-radius:16px;box-shadow:0 6px 24px rgba(23,26,74,.25);padding:10px 44px 8px 12px;font:600 13.5px/1.3 var(--body);color:var(--ink);cursor:pointer}
+.infop>div{display:flex;align-items:center;gap:9px;padding:3px 0}
+.infop i{display:inline-block;width:14px;height:14px;border-radius:4px;flex:none;margin:0 1px}
+.infop svg{flex:none}
+.infop .x{position:absolute;right:8px;top:8px;width:28px;height:28px;border-radius:50%;background:var(--haze2);display:grid;place-items:center;color:var(--ink)}
+.infop .x svg{width:11px;height:11px}
 .stage.panair svg.scene{touch-action:none;cursor:grab}
 .stage.panair.dragging svg.scene{cursor:grabbing}
 .hd.lbl{cursor:pointer}
@@ -587,6 +597,8 @@ table.t.as td:last-child{width:28%;color:var(--ink2)}
   .stagetop .sstep{top:48px;left:48px;right:0}
   .stagetop .sstep.second{top:92px}
   .stagetop .sstep.cstep{right:auto} /* as wide as its names, not as the picture */
+  .stagetop .tinfo{top:46px}
+  .infop{top:92px;left:0;width:auto}
   .lrow,.ldials .lrow{grid-template-columns:minmax(0,1fr);gap:6px}
   .ltick{gap:2px;padding:10px 0}
   .ltick .lnote{padding-left:32px}
