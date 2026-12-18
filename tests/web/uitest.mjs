@@ -128,6 +128,23 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   const handles = await handleList();
   console.log('     handles:', handles.map((x) => x[0]).join(' | '));
   check(['tilt0', 'kink1', 'climber0', 'belayer0', 'slack0'].every((k) => handles.some((h) => h[0] === k)) && !handles.some((h) => h[0].startsWith('draw')), 'in Wall the turn handle, the top, the climber, the belayer and the slack have grips, the quickdraws none');
+  // the heights of the fall are numbers on the rule at the left edge; the rope's turn, the slack and the belayer's distance are numbers with a line mark; no words for them in the picture
+  const rule = await js(`(() => { const d = window.whipper.derived(), f = (v) => (Math.round(v * 10) / 10).toFixed(1), got = [...document.querySelectorAll('#scene .hrule .gp')].map((g) => g.dataset.m + ' ' + g.textContent).join(' | '); return [got, ['above ' + f(window.whipper.state().geo.above), 'free ' + f(d.freeFall), 'tight ' + f(d.tightY)].join(' | ')]; })()`);
+  check(rule[0] === rule[1], `the rule gives the height above the last quickdraw, the free fall and where the rope comes tight (${rule[0]})`);
+  const marks = () => js(`[...document.querySelectorAll('#lLive .gp')].map((g) => g.dataset.m + ' ' + g.textContent).join(' | ')`);
+  const words = () => js(`[...document.querySelectorAll('#scene text')].map((t) => t.textContent).filter((t) => /above the bolt|free fall|comes tight|slack|from the wall|in the middle|rope turns|belayer/.test(t)).join(' | ')`);
+  const sideMarks = await marks();
+  check(/^turn \d+° \| dist \d+\.\d m \| slack \d+\.\d m$/.test(sideMarks) && await words() === '', `the turn, the belayer's distance and the slack are numbers with a mark, with no words in the picture (${sideMarks})`);
+  // the i under Scroll to zoom opens a key to the marks; a tap on the key closes it
+  const infoAt = () => js(`(() => { const i = document.querySelector('#stagetop .tinfo').getBoundingClientRect(), z = document.querySelector('#stagetop .ztog').getBoundingClientRect(); return [Math.round(i.left - z.left), Math.round(i.top - z.bottom) >= 4, document.querySelector('#stagetop .tinfo').getAttribute('aria-expanded'), !!document.getElementById('infop')].join(','); })()`);
+  check(await infoAt() === '0,true,false,false', `the i stands under Scroll to zoom, and its key is closed (${await infoAt()})`);
+  const keyRows = () => js(`[...document.querySelectorAll('#infop > div')].map((d) => d.textContent).join(' | ')`);
+  await press('#stagetop .tinfo'); await frames();
+  check(await keyRows() === 'Height above the last quickdraw | Free fall | Where the rope comes tight: height above the ground | How much the rope turns at a quickdraw | Slack | Belayer from the wall', `a tap on it opens the key, one line for each mark (${await keyRows()})`);
+  await press('#infop'); await frames();
+  check(await infoAt() === '0,true,false,false', 'a tap on the key closes it');
+  await press('#stagetop .tinfo'); await frames(); await press('[data-act="view"][data-v="front"]'); await frames();
+  check(await infoAt() === '0,true,false,false' && await js(`window.whipper.state().view`) === 'side', 'a tap outside the open key only closes it: Front is not chosen');
   const geo0 = await js(`document.getElementById('meas').textContent`);
   const esc = async () => { await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`); await frames(); };
   await group('gear'); await slide('slack_m', 0.6); await esc();
@@ -207,6 +224,13 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   const resetSide = await resetAt();
   await press('[data-act="view"][data-v="front"]'); await turned('front');
   check(resetSide === await resetAt() && /,true,true$/.test(resetSide), `Reset is the leftmost control at the top, in the corner (left inset equals top inset), at the same place in Side and Front (${resetSide})`);
+  // in Front the slack is not set: no grip and no number for it; the belayer's number is how far from the middle
+  const frontMarks = await marks();
+  check(/^(turn \d+° \| )*dist \d+\.\d m$/.test(frontMarks) && await words() === '' && !(await js(`!!document.querySelector('#lHandles .hd[data-h="slack"]')`)) && /^above \S+ \| free \S+ \| tight \S+$/.test(await js(`[...document.querySelectorAll('#scene .hrule .gp')].map((g) => g.dataset.m + ' ' + g.textContent).join(' | ')`)), `front view: the rule as in Side, the turn and the belayer's distance with a mark, no slack (${frontMarks})`);
+  await press('#stagetop .tinfo'); await frames();
+  check(/ \| Belayer from the middle$/.test(await keyRows()) && !/Slack/.test(await keyRows()), 'front view: the key says the belayer is measured from the middle, and has no slack');
+  await press('#infop .x'); await frames();
+  check(await infoAt() === '0,true,false,false', 'and its ✕ closes it');
   const fh = await js(`[...document.querySelectorAll('#lHandles .hd[data-h="draw"]')].map((e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })`);
   check(fh.length > 0, 'front view has quickdraw handles');
   if (fh.length) { const q0 = await js(`document.getElementById('qd').textContent`); await drag(fh[1], [fh[1][0] + 40, fh[1][1]]); check(q0 !== await js(`document.getElementById('qd').textContent`), 'front view: dragging a quickdraw sideways changes the table'); }
