@@ -66,7 +66,7 @@ function measHTML(D) {
   const out = card(f1(D.ropeOut), 'm', 'Rope paid out', 'belayer to climber, with slack');
   if (D.restY != null) return out + card(f1(D.yh - D.restY), 'm', 'Slides down the rock', 'then friction holds the climber; the rope does not come tight') +
     card(f1(D.restY), 'm', 'Left to the ground', 'harness height where the climber stops');
-  const hit = D.tightY <= HARNESS_M, len = D.lens[D.lens.length - 1];
+  const hit = D.hitsGround, len = D.lens[D.lens.length - 1];
   return out + card(f1(D.freeFall), 'm', 'Free fall', `straight down: twice the ${fl(S.geo.above)} m above the last bolt and the ${cm(len)} quickdraw, plus ${f1(D.slack)} m slack`) +
     card(f2(D.ff), '', 'Fall factor', 'free fall ÷ rope paid out') +
     (hit ? card(f1(HARNESS_M), 'm', 'Hits the ground', 'harness height as the climber lands, before the rope comes tight', 'bad') : card(f1(D.tightY), 'm', 'Left to the ground', 'harness height when the rope comes tight'));
@@ -107,16 +107,6 @@ function catchesHTML() {
     return `<div class="lcatch${on ? ' on' : ''}" style="--c:${COL[c.v]}"><button class="lrow ltick" data-act="catch" data-v="${c.v}" aria-pressed="${on}"><span class="llab"><span class="box">${IC.check}</span><b>${c.name}</b></span><span class="lctl lnote">${c.note}</span></button>` +
       (on && dials.length ? `<div class="ldials" role="group" aria-label="${c.name}">${dials.map((f) => fieldHTML(f, true)).join('')}</div>` : '') + '</div>';
   }).join('')}</div>`;
-}
-/* Put new HTML into an element only when it differs, and keep the keyboard focus on the same control across it. */
-function patch(el, html) {
-  if (el._html === html) return;
-  const a = document.activeElement, inside = a && el.contains(a);
-  const sel = !inside ? null : a.id ? '#' + a.id : a.dataset.act ? `[data-act="${a.dataset.act}"]` + ['k', 'v', 'd', 'i'].map((k) => (a.dataset[k] != null ? `[data-${k}="${a.dataset[k]}"]` : '')).join('') : null;
-  const top = el.scrollTop, left = el.scrollLeft;
-  el.innerHTML = html; el._html = html;
-  el.scrollTop = top; el.scrollLeft = left;
-  if (sel) { const again = el.querySelector(sel); if (again) again.focus({ preventScroll: true }); }
 }
 function renderBar() {
   const n = ALL.length, L = LETTER[S.cur], open = S.bar && S.facet, full = S.sets.length >= MAX_SETS;
@@ -183,10 +173,7 @@ function renderDockBuild() {
   else { const a = Math.round(leanOf(c)); first = dockStepper('Wall angle', 'lean', a + '°', '', off(() => leanBy(-1)), off(() => leanBy(1)), ['Lean the whole wall back', 'Lean the whole wall out']); }
   const html = first + dockStepper('Wall height', 'wall', Math.round(h), 'm', h <= H_MIN + 1e-6 || off(() => setHeight(-1)), h >= H_MAX - 1e-6 || off(() => setHeight(1)), ['Lower the wall', 'Raise the wall']) +
     dockStepper('Quickdraws', 'qd', n, '', n <= 1, n >= MAX_DRAWS || !freeStretches(wprof(), W.draws).length, ['Remove a quickdraw', 'Add a quickdraw']) + simControls();
-  const el = $('#dockBuild'); if (el._html === html) return;
-  const a = document.activeElement, fk = a && el.contains(a) ? `[data-act="${a.dataset.act}"]` + (a.dataset.v != null ? `[data-v="${a.dataset.v}"]` : `[data-d="${a.dataset.d}"]`) : null;
-  el.innerHTML = html; el._html = html;
-  if (fk) { const again = el.querySelector(fk); if (again) again.focus({ preventScroll: true }); }
+  patch($('#dockBuild'), html, true);
 }
 const viewSwitch = () => `<div class="viewsw" role="group" aria-label="View of the wall"><button data-act="view" data-v="side" aria-pressed="${S.view === 'side'}">${IC.vside}<span>Side</span></button><button data-act="view" data-v="front" aria-pressed="${S.view === 'front'}">${IC.vfront}<span>Front</span></button></div>`;
 /* Scroll to zoom: while on, the wheel, two fingers and + and − zoom the picture; turned off, the whole wall comes back */
@@ -227,7 +214,7 @@ function renderStageTop() {
     h = (many ? `<div class="sstep" role="group" aria-label="Set on the wall"><button data-act="step" data-d="-1" aria-label="Previous set">${IC.prev}</button><b class="sl">${LETTER[S.cur]}</b><span title="${esc(setName(S.cur))}">${esc(setName(S.cur))}</span><button data-act="step" data-d="1" aria-label="Next set">${IC.next}</button></div>` : '') +
       (rd.length > 1 ? `<div class="sstep cstep${many ? ' second' : ''}" role="group" aria-label="Catch drawn solid"><button data-act="stepf" data-d="-1" aria-label="Previous catch">${IC.prev}</button><i class="cdot" style="background:${f.color}"></i><span>${esc(f.name)}</span><button data-act="stepf" data-d="1" aria-label="Next catch">${IC.next}</button></div>` : '') + tools;
   }
-  const top = $('#stagetop'); if (top._html === h) return; top.innerHTML = h; top._html = h;
+  const top = $('#stagetop'); if (!put(top, h)) return;
   const tb = top.querySelector('.tools.build'), wide = tb && tb.offsetTop < 4 && tb.offsetLeft > 0; // the steps stop short of the buttons on the right, when they share their row
   top.querySelectorAll('.sstep').forEach((step) => { step.style.maxWidth = (wide ? Math.max(120, tb.offsetLeft - 10) : Math.max(120, top.clientWidth)) + 'px'; });
   svg.setAttribute('aria-label', (front ? 'Front' : 'Side') + ' view of the climbing wall with the climber, the quickdraws, the rope and the belayer');
@@ -244,8 +231,8 @@ function renderScene() {
   cam.rb = resetBottom(); // read before the layers are written, so that reading it does not lay the page out again
   const D = derive(S.geo);
   if (!cam.frozen) layout(D); else if (cam.grow) growLayout(D);
-  if (D.front) renderStaticFront(D); else renderStatic(D);
-  if (stageEl.dataset.mode === 'build') placeHandles(D, D.front ? buildLiveFront(D) : buildLive(D)); else watchLive();
+  const boxes = D.front ? renderStaticFront(D) : renderStatic(D); // the rule's numbers, for the handles to keep clear of
+  if (stageEl.dataset.mode === 'build') placeHandles(D, D.front ? buildLiveFront(D) : buildLive(D), boxes); else watchLive();
   stageEl.classList.toggle('panair', zoomed() && S.zoomOn);
 }
 const paintBuild = () => { renderScene(); renderMeasOnly(); renderDockBuild(); renderStageTop(); };
@@ -356,10 +343,7 @@ const ACTS = {
   depth: (b) => { S.depth = b.dataset.v; refreshAll(); },
   csv: (b) => downloadCSV(b.dataset.v),
   play: () => { if (S.playing) pause(); else if (S.time !== S.simTime) { S.simTime = S.time; atEnd = false; STAT.busy = false; S.s = -0.4; refreshAll(); play(); } else play(); }, // a changed simulation time: simulated again first
-  // The one setting that does not go back to the wall (the owner's wish): on the results the shown falls are simulated
-  // again for the new time at once, in the worker as with Simulate, and the film keeps its place if it still fits.
-  // On the wall it is just the time of the next Simulate.
-  // only a setting, on either screen: the falls shown stay as they are; Simulate, or play when it differs, simulates with it
+  // the one setting that does not go back to the wall: the falls shown stay as they are; Simulate, or play when it differs, simulates with it
   time: (b, d) => { const t = clamp(S.time + d, TIME_MIN, TIME_MAX); if (t === S.time) return; S.time = t; if (S.tab === 'results') renderDockWatch(); else refreshAll(); },
   speed: (b) => { S.speed = +b.dataset.v; if (S.tab === 'setup') renderDockBuild(); else { renderDockWatch(); $(`#dockWatch [data-act="speed"][data-v="${S.speed}"]`).focus({ preventScroll: true }); } }, // only how fast the film plays: nothing is simulated again
   about: (b) => { // a link in the page's footer shows its section below the links, one at a time; again hides it

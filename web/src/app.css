@@ -22,7 +22,7 @@ h1,h2,h3,p{margin:0}
 .col{padding:22px clamp(20px,3.2vw,48px) 70px;min-width:0}
 .colin{max-width:700px;margin:0 auto}
 
-/* ---------- top bar: brand, run, settings, tabs. One bar, the same on every screen ---------- */
+/* ---------- top bar: brand, the main button, settings. One bar, the same on every screen ---------- */
 .bar{position:sticky;top:0;z-index:30;background:rgba(255,255,255,.94);backdrop-filter:saturate(1.4) blur(10px);-webkit-backdrop-filter:saturate(1.4) blur(10px);box-shadow:0 1px 0 var(--line)}
 .bar1{display:flex;align-items:center;gap:10px;padding:9px 16px}
 .bar .grow{flex:1}

@@ -1,11 +1,8 @@
 // Corner cases through the WebAssembly build, one line each: peaks, distances, warnings and how many
 // steps the rope solver could not settle (uns). Read it for jumps between neighbours, NaN and large uns.
 //   node tests/web/sweep.js
-const fs = require('fs'), path = require('path');
-const root = path.join(__dirname, '../..');
-const wasm = fs.readFileSync(path.join(root, 'out/whipper.wasm')).toString('base64');
-const src = fs.readFileSync(path.join(root, 'web/src/0_model.js'), 'utf8').replace('/*__WASM__*/', wasm);
-const api = new Function(src + '; return { loadModel, runLead, runRoute };')();
+const loadPage = require('./pagecore');
+let api; // the page's model code: loadModel, runLead, runRoute
 const rad = (d) => d * Math.PI / 180;
 const base = { bodyK: 10000, bodyC: 800, rope: 0, climberKg: 75, belayerKg: 85, catch: 0, slipN: 0, above: 1.5, slack: 0.5, friction: 0.17, exponent: 0.22, groundFriction: 0.6, drawLength: 0.25, jumpHeight: 0.5, jumpDelay: 0, reaction: 0.5, ledge: 3 };
 const wall = (angle, draws, side, belayX, belayZ) => ({ wallDeg: angle, belay: [belayX, 1, belayZ || 0], draws: draws.map((d, i) => [d * Math.sin(rad(angle)), d * Math.cos(rad(angle)), (side && side[i]) || 0]) });
@@ -16,7 +13,8 @@ const show = (name, q) => {
   const bad = [r.peakClimber, r.peakBelayer, r.totalFall, r.lowest, ...r.drawPeaks].some((x) => !Number.isFinite(x));
   console.log(name.padEnd(44), `cl ${r.peakClimber.toFixed(2)} be ${r.peakBelayer.toFixed(2)} top ${r.drawPeaks.at(-1).toFixed(2)} kN  ratio ${(r.peakClimber / r.peakBelayer).toFixed(2)}  fall ${r.totalFall.toFixed(1)} low ${r.lowest.toFixed(1)}  lift ${r.belayerLift.toFixed(2)} drag ${r.belayerDragged.toFixed(2)}  ff ${(rt.freeFall).toFixed(2)}/${rt.ropeOut.toFixed(1)}  uns ${r.unsettled}${r.belayerHitWall >= 2.5 ? '  WALL ' + r.belayerHitWall.toFixed(1) + ' m/s' : ''}${r.swings ? '  SWING into the wall ' + (r.wallHit ? (r.wallHit.speed * 3.6).toFixed(1) + ' km/h at ' + r.wallHit.t.toFixed(2) + ' s' : 'no') : ''}${r.groundHit ? '  GROUND ' + r.groundHit.speed.toFixed(1) + 'm/s' : ''}${r.belayerHitSpeed != null ? '  HITDRAW ' + r.belayerHitSpeed.toFixed(1) : ''}${r.belayerRanIn ? '  RANIN ' + r.belayerRanIn.toFixed(1) : ''}${bad ? '  NaN!' : ''}  turns ${rt.turns.map((a) => a.toFixed(0)).join(' ')}`);
 };
-api.loadModel().then(() => {
+loadPage({ model: true }).then((page) => {
+  api = page;
   console.log('--- friction coefficient, default wall (10 deg, straight line)');
   for (const mu of [0.05, 0.10, 0.17, 0.25, 0.35]) show('mu ' + mu, { ...base, ...wall(10, std, null, 1.5), friction: mu });
   console.log('--- load exponent');
@@ -59,13 +57,13 @@ api.loadModel().then(() => {
   for (const a of [-10, 0, 10, 25]) show('rigid, angle ' + a, { ...base, ...wall(a, std, null, 1.5), bodyK: 0, bodyC: 0 });
   for (const a of [-10, 0, 10]) show('no wall, angle ' + a, { ...base, ...wall(a, std, null, 1.5), wallDeg: 90 });
   for (const c of [0, 1, 2, 3]) show('light belayer, catch ' + ['braced', 'soft', 'hard', 'rescue'][c], { ...base, ...wall(10, std, null, 1.5), climberKg: 90, belayerKg: 50, catch: c });
-  console.log('--- tall walls: quickdraws evenly up to the top, the coarser step and longer run of the page (see pace in 0_model.js)');
+  console.log('--- tall walls: quickdraws evenly up to the top, the coarser step of the page (see pace in 0_model.js) and its 4 s');
   const evenly = (n, top) => Array.from({ length: n }, (_, i) => 3.5 + (top - 3.5) * i / (n - 1));
-  for (const [n, top] of [[8, 17.5], [11, 23.5], [14, 28.5], [19, 38.5], [24, 48.5], [28, 58.5], [30, 78.5], [30, 97.4]]) for (const c of [0, 1, 2]) show(`${n} quickdraws to ${top} m, ${['braced', 'soft', 'hard'][c]}`, { ...base, ...wall(10, evenly(n, top), null, 1.5), standoff: 0.34, pushOff: 0.5, catch: c });
-  for (const a of [-10, 0, 25, 45]) show('30 quickdraws to 97.4 m along, angle ' + a, { ...base, ...wall(a, evenly(30, 97.4), null, a === 45 ? 2.6 : 1.5), standoff: 0.34, pushOff: 0.5 });
-  show('100 m, 12 m runout, 3 m slack', { ...base, ...wall(10, evenly(30, 86), null, 1.5), standoff: 0.34, pushOff: 0.5, above: 12, slack: 3 });
-  show('100 m, light belayer', { ...base, ...wall(10, evenly(30, 97.4), null, 1.5), standoff: 0.34, pushOff: 0.5, climberKg: 90, belayerKg: 50 });
-  show('100 m, zigzag', { ...base, ...wall(10, evenly(30, 97.4), evenly(30, 97.4).map((_, i) => (i % 2 ? 0.5 : -0.5)), 1.5), standoff: 0.34, pushOff: 0.5 });
+  for (const [n, top] of [[8, 17.5], [11, 23.5], [14, 28.5], [19, 38.5], [24, 48.5], [28, 58.5], [30, 78.5], [30, 97.4]]) for (const c of [0, 1, 2]) show(`${n} quickdraws to ${top} m, ${['braced', 'soft', 'hard'][c]}`, { ...base, ...wall(10, evenly(n, top), null, 1.5), standoff: 0.34, pushOff: 0.5, catch: c, time: 4 });
+  for (const a of [-10, 0, 25, 45]) show('30 quickdraws to 97.4 m along, angle ' + a, { ...base, ...wall(a, evenly(30, 97.4), null, a === 45 ? 2.6 : 1.5), standoff: 0.34, pushOff: 0.5, time: 4 });
+  show('100 m, 12 m runout, 3 m slack', { ...base, ...wall(10, evenly(30, 86), null, 1.5), standoff: 0.34, pushOff: 0.5, above: 12, slack: 3, time: 4 });
+  show('100 m, light belayer', { ...base, ...wall(10, evenly(30, 97.4), null, 1.5), standoff: 0.34, pushOff: 0.5, climberKg: 90, belayerKg: 50, time: 4 });
+  show('100 m, zigzag', { ...base, ...wall(10, evenly(30, 97.4), evenly(30, 97.4).map((_, i) => (i % 2 ? 0.5 : -0.5)), 1.5), standoff: 0.34, pushOff: 0.5, time: 4 });
   console.log('--- the climber swings: 0.34 m off the rock, by wall angle, by how they leave the wall, by catch');
   const names = ['braced', 'soft', 'hard', 'rescue'];
   for (const a of [0, 5, 10, 25, 45]) for (const push of [0, 0.5, 1.5]) for (const c of [0, 1, 2]) show(`swing, ${a} deg, off at ${push} m/s, ${names[c]}`, { ...base, ...wall(a, std, null, a === 45 ? 2.6 : 1.5), standoff: 0.34, pushOff: push, catch: c });
@@ -75,7 +73,7 @@ api.loadModel().then(() => {
   show('swing, 10 deg, rescue catch', { ...base, ...wall(10, std, null, 1.5), standoff: 0.34, pushOff: 0.5, catch: 3 });
   show('swing asked for on a slab: left out', { ...base, ...wall(-10, std, null, 1.5), standoff: 0.34, pushOff: 0.5 });
   show('swing, zigzag route', { ...base, ...wall(10, std, std.map((_, i) => (i % 2 ? 1 : -1)), 1.5), standoff: 0.34, pushOff: 0.5 });
-  return require('./pagecore')().then(ropeOnRock);
+  return loadPage().then(ropeOnRock);
 });
 /* Rope on rock through the page's own code: where it finds contacts and what they hold (ROCK_CONTACT in 1_core.js). The
    walls are those of tests/web/friction-study.js, which prints the whole comparison. One line per check, ok or FAIL. */
