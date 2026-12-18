@@ -32,13 +32,15 @@ function layout(D) {
   const floor = (cam.W < 560 ? 134 : 150) + Math.max(0, cam.dockH - oneRow), prof = D.prof;
   const xs = prof.pts.map((p) => p[0]), minX = Math.min(...xs), maxX = Math.max(...xs), top = prof.top[1];
   const right = D.front ? WALL_HALF + 0.3 : Math.max(maxX + 1.0, W.belayX + 1.0, D.start[0] + 1.1, minX + 5.2), left = D.front ? -WALL_HALF - 0.3 : minX - 0.4;
-  const Lp = SCALE_W + 26, Rp = cam.W - 16 - (D.front ? 0 : cam.W < 560 ? 92 : 130); // room for the labels right of the climber and the belayer
+  // in Front the wall sits in the middle of the picture, as far in from the right edge as the height scale takes on the left;
+  // in Side there is room for the labels right of the climber and the belayer
+  const Lp = SCALE_W + (D.front ? 8 : 26), Rp = cam.W - (D.front ? Lp : 16 + (cam.W < 560 ? 92 : 130));
   cam.k0 = Math.min((cam.H - floor - head) / (top + 0.5 + cam.pit), (Rp - Lp) / (right - left));
   cam.box = { left, right, top, Lp, Rp, head, floor };
   const v = cam.view;
   if (!v) { // the whole wall: in the middle at first (and after Reset, a close view or a new window size); after that the foot
     // keeps its place on the screen, moved sideways only as far as the outline needs to fit (no sideways jump when a drag ends)
-    const fx = cam.ox + prof.foot[0] * cam.k, fresh = cam.recenter || cam.view0 || !isFinite(fx);
+    const fx = cam.ox + prof.foot[0] * cam.k, fresh = D.front || cam.recenter || cam.view0 || !isFinite(fx); // Front: always in the middle
     cam.k = cam.k0; cam.gy = cam.H - floor - cam.pit * cam.k;
     cam.ox = fresh ? (Lp + Rp) / 2 - cam.k * (left + right) / 2 : clamp(fx - prof.foot[0] * cam.k, Lp - cam.k * left, Math.max(Lp - cam.k * left, Rp - cam.k * right));
     cam.recenter = false; cam.view0 = false; return;
