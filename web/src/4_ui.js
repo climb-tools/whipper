@@ -202,7 +202,7 @@ const infoKey = (front, rest) => `<div class="infop" id="infop" data-act="info" 
   (rest ? keyRow(swatch(INK), 'Slide down the rock') + keyRow(swatch(RULE.tight[0]), 'Where the climber stops: harness height above the ground') // friction holds the climber on the rock: no free fall
     : keyRow(swatch(INK), 'Free fall, straight down') + keyRow(swatch(RULE.tight[0]), 'Where the rope comes tight: harness height above the ground')) +
   keyRow(glyphIcon('turn'), 'How much the rope turns at a quickdraw') + (front ? '' : keyRow(glyphIcon('slack'), 'Slack')) +
-  keyRow(glyphIcon('dist'), front ? 'Belayer from the middle' : 'Belayer from the first bolt') + '</div>';
+  keyRow(glyphIcon('dist'), front ? 'Belayer from the first bolt: sideways' : 'Belayer from the first bolt: out from the wall') + '</div>';
 /* A press anywhere outside the open key only closes it: the press and the click after it reach nothing else (no drag, no switch) */
 let eatClick = 0;
 document.addEventListener('pointerdown', (e) => {

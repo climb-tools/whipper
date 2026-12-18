@@ -278,7 +278,7 @@ function fallsCSV(list) {
   const nd = Math.max(...list.map((r) => r.sc.summary.peak_draw_loads_kN.length));
   const C = [['fall', (r) => r.full], ['set', (r) => LETTER[r.si]], ['rope', (r) => r.sc.setup.rope], ['belay_device', (r) => r.sc.setup.device], ['catch', (r) => r.sc.setup.catch], ['based_on_guesses', (r) => (r.prov ? 'yes' : 'no')],
     ['climber_kg', (r) => r.sc.setup.climber_kg], ['belayer_kg', (r) => r.sc.setup.belayer_kg], ['slack_m', (r) => r.sc.setup.slack_m], ['above_last_bolt_m', (r) => r.sc.setup.above_last_bolt_m], ['last_quickdraw_m', (r) => r.sc.setup.draw_lengths_m[r.sc.setup.draw_lengths_m.length - 1]],
-    ['belayer_from_first_bolt_m', (r) => r.sc.setup.belayer_from_first_bolt_m],
+    ['belayer_from_first_bolt_out_m', (r) => r.sc.setup.belayer_out_m], ['belayer_from_first_bolt_sideways_m', (r) => r.sc.setup.belayer_sideways_m],
     ['bodies', (r) => r.sc.setup.bodies], ['carabiner_friction', (r) => r.sc.setup.carabiner_friction], ['grip_on_the_ground', (r) => r.sc.setup.grip], ['soft_catch_jump_m', (r) => r.sc.setup.jump_m], ['soft_catch_jump_after_tight_s', (r) => r.sc.setup.jump_delay_s],
     ['rescue_catch_reaction_s', (r) => r.sc.setup.reaction_s], ['rescue_catch_drop_m', (r) => (r.kind === 'rescue' ? r.sc.summary.ledge_m : null)]];
   for (let i = 0; i < nd; i++) C.push(['quickdraw_' + (i + 1) + '_m', (r) => r.sc.setup.draw_lengths_m[i]]); // each quickdraw's length, from the ground up

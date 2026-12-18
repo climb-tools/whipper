@@ -138,12 +138,14 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   const words = () => js(`[...document.querySelectorAll('#scene text')].map((t) => t.textContent).filter((t) => /above the bolt|free fall|comes tight|slack|from the wall|in the middle|rope turns|belayer/.test(t)).join(' | ')`);
   const sideMarks = await marks();
   check(/^turn \d+° \| dist \d+\.\d m \| slack \d+\.\d m$/.test(sideMarks) && await words() === '', `the turn, the belayer's distance and the slack are numbers with a mark, with no words in the picture (${sideMarks})`);
+  const outB = await js(`(() => { const d = window.whipper.derived(); return [d.belayOut, Math.abs(window.whipper.state().geo.belayX - d.P3[0][0])].map((v) => (Math.round(v * 10) / 10).toFixed(1)).join(); })()`);
+  check(sideMarks.includes('dist ' + outB.split(',')[0] + ' m') && outB.split(',')[0] === outB.split(',')[1], `the belayer's distance is level, out from the wall, from the first bolt (${outB})`);
   // the i under Scroll to zoom opens a key to the marks; a tap on the key closes it
   const infoAt = () => js(`(() => { const i = document.querySelector('#stagetop .tinfo').getBoundingClientRect(), z = document.querySelector('#stagetop .ztog').getBoundingClientRect(); return [Math.round(i.left - z.left), Math.round(i.top - z.bottom) >= 4, document.querySelector('#stagetop .tinfo').getAttribute('aria-expanded'), !!document.getElementById('infop')].join(','); })()`);
   check(await infoAt() === '0,true,false,false', `the i stands under Scroll to zoom, and its key is closed (${await infoAt()})`);
   const keyRows = () => js(`[...document.querySelectorAll('#infop > div')].map((d) => d.textContent).join(' | ')`);
   await press('#stagetop .tinfo'); await frames();
-  check(await keyRows() === 'Height above the last bolt | Last quickdraw | Free fall, straight down | Where the rope comes tight: harness height above the ground | How much the rope turns at a quickdraw | Slack | Belayer from the first bolt', `a tap on it opens the key, one line for each mark (${await keyRows()})`);
+  check(await keyRows() === 'Height above the last bolt | Last quickdraw | Free fall, straight down | Where the rope comes tight: harness height above the ground | How much the rope turns at a quickdraw | Slack | Belayer from the first bolt: out from the wall', `a tap on it opens the key, one line for each mark (${await keyRows()})`);
   await press('#infop'); await frames();
   check(await infoAt() === '0,true,false,false', 'a tap on the key closes it');
   await press('#stagetop .tinfo'); await frames(); await press('[data-act="view"][data-v="front"]'); await frames();
@@ -231,7 +233,7 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   const frontMarks = await marks();
   check(/^(turn \d+° \| )*dist \d+\.\d m$/.test(frontMarks) && await words() === '' && !(await js(`!!document.querySelector('#lHandles .hd[data-h="slack"]')`)) && /^above \S+ \| free \S+ \| tight \S+$/.test(await js(`[...document.querySelectorAll('#scene .hrule .gp')].map((g) => g.dataset.m + ' ' + g.textContent).join(' | ')`)), `front view: the rule as in Side, the turn and the belayer's distance with a mark, no slack (${frontMarks})`);
   await press('#stagetop .tinfo'); await frames();
-  check(/ \| Belayer from the middle$/.test(await keyRows()) && !/Slack/.test(await keyRows()), 'front view: the key says the belayer is measured from the middle, and has no slack');
+  check(/ \| Belayer from the first bolt: sideways$/.test(await keyRows()) && !/Slack/.test(await keyRows()), 'front view: the key says the belayer is measured sideways from the first bolt, and has no slack');
   await press('#infop .x'); await frames();
   check(await infoAt() === '0,true,false,false', 'and its ✕ closes it');
   const fh = await js(`[...document.querySelectorAll('#lHandles .hd[data-h="draw"]')].map((e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })`);
