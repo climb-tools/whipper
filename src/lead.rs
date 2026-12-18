@@ -23,9 +23,9 @@
 //!   the part that points along the ground makes them run toward the wall
 //!   once it exceeds the grip of their shoes, which shrinks as their feet
 //!   unload, and they brake with part of that grip as they run;
-//! * the two ways a fall goes wrong: the climber reaching the ground, which
-//!   ends the simulation there, and the belayer being pulled into the first
-//!   quickdraw, after which the belay acts as a fixed point;
+//! * the climber reaching the ground or a ledge, which ends the simulation
+//!   there, and the belayer being pulled into the first quickdraw, which
+//!   they push up its sling until it is taut and stops them;
 //! * on request ([`Swing`]), a climber who starts out from the rock, swings
 //!   on the rope and meets the wall again. How fast they meet it tells the
 //!   catches and the belayers apart far more than the rope's pull does;
@@ -270,10 +270,9 @@ impl Body {
     /// the rope, and the thinner of the two ropes, they come out within
     /// 0.3 kN, which is what the measurements are good to. Anything from
     /// 8 to 10 kN/m with 400 to 1000 N·s/m fits about as well; this is the
-    /// stiff end of that range. It stands for
-    /// everything that gives besides the rope: the body folding, the
-    /// harness sliding and tightening, the knot pulling tight. See
-    /// `examples/petzl.rs`.
+    /// stiff end of that range. It stands for everything that gives besides
+    /// the rope: the body folding, the harness sliding and tightening, the
+    /// knot pulling tight. See `examples/petzl.rs`.
     pub fn person() -> Self {
         Body {
             stiffness: BODY_STIFFNESS,
@@ -2628,15 +2627,15 @@ pub struct Outcome {
     /// quickdraw, or to the end of their tether.
     pub belayer_reached_limit: bool,
     /// Speed at which the belayer ran into the first quickdraw, in m/s, if
-    /// they did. From then on the belay acts as a fixed point.
+    /// they did: where its sling, pushed up, came taut and stopped them.
     pub belayer_hit_draw: Option<f64>,
     /// Speed over the ground, in m/s, at which the belayer arrived under the
     /// first quickdraw, if they were pulled that far. The model stops them
     /// there.
     pub belayer_ran_in: Option<f64>,
-    /// Speed, in m/s, at which the belayer ran into the rock face, if the
-    /// fall has a wall ([`LeadFall::wall_overhang`]) and they were dragged or
-    /// lifted into it.
+    /// Speed, in m/s, at which the belayer ran into the rock, if the fall
+    /// has a wall ([`LeadFall::wall_overhang`] or
+    /// [`LeadFall::wall_profile`]) and they were dragged or lifted into it.
     pub belayer_hit_wall: Option<f64>,
     /// A swinging climber meeting the wall: the hardest such meeting. Past
     /// an outline it can come before the rope is taut (negative time).
@@ -2651,9 +2650,8 @@ pub struct Outcome {
     /// they slid and stopped. Then nothing catches them and nothing hits:
     /// the outcome ends where they stopped ([`Outcome::lowest_height`]).
     pub climber_rest: bool,
-    /// Whether the climber swung. Asked for with [`LeadFall::climber_swing`];
-    /// on a slab given as a plane it is left out (they fall plumb), past an
-    /// outline they slide down a slab instead.
+    /// Whether the climber swung ([`LeadFall::climber_swing`]); past an
+    /// outline that includes sliding down a slab.
     pub climber_swings: bool,
     /// Past an outline, the climber's way from letting go to the moment
     /// the rope came taut (or they landed on a ledge first): time since
@@ -4814,8 +4812,8 @@ mod tests {
                 assert!(near.gap >= near.clearance(CLIMBER_STANDOFF) - 1e-6, "{s:?}");
             }
         }
-        // Since the quickdraws above the roof hang on the face and no longer
-        // in the rock, the swing back meets it gently.
+        // The quickdraws above the roof hang on the face, not in the rock,
+        // so the swing back meets it gently.
         assert!(o
             .climber_hit_wall
             .is_some_and(|hit| hit.t > 0.0 && hit.speed > 0.1));
@@ -5142,8 +5140,8 @@ mod tests {
     fn a_rescue_run_stops_at_the_rock_behind_the_belayer() {
         // On a 30 degree overhang the first quickdraw is farther out than a
         // belayer 1 m out, so running back from it is running into the rock.
-        // They used to be put inside it, pushed out, and the rope could not
-        // be solved for the rest of the fall: about no pull at all.
+        // Put inside it, they would be pushed out and the rope could not be
+        // solved for the rest of the fall.
         let tilt = 30.0_f64.to_radians();
         let fall = LeadFall {
             climber_mass: 50.0,

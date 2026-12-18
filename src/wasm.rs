@@ -58,11 +58,12 @@
 //!
 //! After every call, `rf_extra()` / `rf_extra_len()` give a few more
 //! numbers (`EXTRA_LEAD` after `rf_lead`, `EXTRA_ROUTE` after `rf_route`,
-//! none after a refusal), the main output staying exactly as it was:
+//! none after a refusal):
 //!
 //! * after `rf_lead`: 0 always 0 (a slot kept so the rest stay where they
-//!   are), 1 the time of the last step simulated in s, 2 whether the ground hit (header 16) was on a ledge of the outline
-//!   (1 or 0), 3 that ledge's height in m (0 if not); then `PER_PIECE`
+//!   are), 1 the time of the last step simulated in s, 2 whether the ground
+//!   hit (header 16) was on a ledge of the outline (1 or 0), 3 that
+//!   ledge's height in m (0 if not); then `PER_PIECE`
 //!   numbers for every piece of rope, belayer to climber: its tension in N
 //!   and its strain at the climber's peak force, and the unstretched rope
 //!   it holds in m when the rope came taut, at that peak and at the end
@@ -261,8 +262,8 @@ fn parse(input: &[f64], kept: &Settings) -> Result<(LeadFall, f64, f64, f64), St
         wall_overhang: (!outline && wall_degrees.abs() < 90.0).then(|| wall_degrees.to_radians()),
         climber_body: body,
         belayer_body: body,
-        // On a slab given as a plane the climber falls straight down as
-        // before; past an outline they slide down it.
+        // On a slab given as a plane the climber falls straight down; past
+        // an outline they slide down it.
         climber_swing: (standoff >= 0.0 && (outline || wall_degrees >= 0.0))
             .then_some(Swing { standoff, push_off }),
         climber_rock_friction: rock_friction,
@@ -315,8 +316,7 @@ fn route_with(input: &[f64], settings: &Settings) -> Result<(Vec<f64>, Vec<f64>)
     Ok((out, extra))
 }
 
-/// `rf_lead` with neither an outline nor following, as the page of before
-/// called it.
+/// `rf_lead` without an outline.
 #[cfg(test)]
 fn lead(input: &[f64]) -> Result<Vec<f64>, String> {
     lead_with(input, &PLAIN).map(|(out, _)| out)

@@ -39,7 +39,8 @@
 //!
 //! The friction switch Φ of the paper is applied per span: internal friction
 //! acts on a span while it contracts and does not resist a stretch, the
-//! paper's `Φ(-y')` (but see [`TURN_RATE`]). With no quickdraws this is exactly the paper's rule.
+//! paper's `Φ(-y')` (but see [`TURN_RATE`]). With no quickdraws this is
+//! exactly the paper's rule.
 //! Every stretch therefore follows the same elastic curve, the first one
 //! and any later one, as when a belayer who was lifted is stopped at the
 //! first quickdraw and the rope is loaded a second time.
@@ -94,8 +95,7 @@ const LONGEST_STEP: f64 = 0.05;
 /// stiff against letting rope in and soft against letting it out, and
 /// Newton's method, which works from the slope at the point where it
 /// stands, would be standing on the corner at every step. Moved up by a
-/// hair, the corner leaves a resting span stiff both ways, as it was before
-/// friction came to depend on direction. The price is that a stretching
+/// hair, the corner leaves a resting span stiff both ways. The price is that a stretching
 /// rope carries the friction of this strain rate: a hundredth of a newton.
 const TURN_RATE: f64 = 1e-6;
 
