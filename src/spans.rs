@@ -329,6 +329,87 @@ impl Spans {
         self.length[i] = length;
     }
 
+    /// Contacts `c` and `c + 1` come together, as two carabiners that touch
+    /// do: span `c` between them goes, and its rope joins the span below.
+    /// Set the length of that span and the contact's ratio afterwards.
+    pub(crate) fn join(&mut self, c: usize) {
+        let (m, n) = (self.material[c - 1], self.material[c]);
+        if m + n > 0.0 {
+            self.strain[c - 1] = (m * self.strain[c - 1] + n * self.strain[c]) / (m + n);
+        }
+        self.material[c - 1] = m + n;
+        for v in [
+            &mut self.length,
+            &mut self.material,
+            &mut self.strain,
+            &mut self.tension,
+            &mut self.trial_tension,
+            &mut self.trial_strain,
+            &mut self.stiffness,
+            &mut self.lower,
+            &mut self.diag,
+            &mut self.upper,
+            &mut self.rhs,
+            &mut self.slack_at,
+            &mut self.turn_at,
+            &mut self.ratio,
+            &mut self.flow,
+            &mut self.saved_flow,
+            &mut self.swept_flow,
+            &mut self.held_tolerance,
+        ] {
+            v.remove(c);
+        }
+        self.contracting.remove(c);
+        self.slip.remove(c);
+        self.saved_slip.remove(c);
+    }
+
+    /// Contact `c` parts in two, as two carabiners that touched do: a span
+    /// `length` long between them, at the strain of the span below, takes
+    /// its rope from that span. Set the contacts' ratios afterwards.
+    pub(crate) fn part(&mut self, c: usize, length: f64) {
+        let below = c - 1;
+        let material = (length / (1.0 + self.strain[below])).min(self.material[below]);
+        self.material[below] -= material;
+        let copy = |v: &mut Vec<f64>| {
+            let value = v[below];
+            v.insert(c, value);
+        };
+        for v in [
+            &mut self.strain,
+            &mut self.tension,
+            &mut self.trial_tension,
+            &mut self.trial_strain,
+            &mut self.stiffness,
+            &mut self.lower,
+            &mut self.diag,
+            &mut self.upper,
+            &mut self.rhs,
+            &mut self.slack_at,
+            &mut self.turn_at,
+        ] {
+            copy(v);
+        }
+        self.length.insert(c, length);
+        self.material.insert(c, material);
+        self.contracting.insert(c, self.contracting[below]);
+        // The new contact is as the one it parted from was.
+        for v in [
+            &mut self.ratio,
+            &mut self.flow,
+            &mut self.saved_flow,
+            &mut self.swept_flow,
+            &mut self.held_tolerance,
+        ] {
+            let value = v[c];
+            v.insert(c, value);
+        }
+        let (slip, saved) = (self.slip[c], self.saved_slip[c]);
+        self.slip.insert(c, slip);
+        self.saved_slip.insert(c, saved);
+    }
+
     /// Tension in each span, in N.
     pub(crate) fn tensions(&self) -> &[f64] {
         &self.tension

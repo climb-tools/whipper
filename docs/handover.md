@@ -23,7 +23,8 @@ make fuzz       # random setups through the page's code
 
 - `rope.rs` Leuthäusser's rope law; `spans.rs` the rope chain (friction at each contact,
   Newton solve; unsettled steps are counted and count in the peaks); `lead.rs`/`wall.rs`
-  the fall, quickdraws that stop at the rock, points under 1 cm merged, the wall outline.
+  the fall, quickdraws that stop at the rock, touching carabiners merged, the wall outline;
+  `draws.rs` where the quickdraws hang (an exact active-set solve).
 - `wasm.rs` ↔ `web/src/0_model.js`: `rf_*` exports, layouts documented in `wasm.rs`;
   changing one means changing both and the test vector together. Falls run in a Web
   Worker.

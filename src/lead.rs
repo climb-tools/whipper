@@ -64,12 +64,12 @@
 //! them at a slant).
 
 use crate::bisect;
+use crate::draws::Chain;
 use crate::rope::{Rope, G};
 pub use crate::spans::SolverStats;
 use crate::spans::Spans;
 pub use crate::wall::LEDGE_SLOPE_DEGREES;
 use crate::wall::{Face, Mount};
-use std::f64::consts::PI;
 use std::fmt;
 
 /// A point of the route, in metres.
@@ -223,18 +223,6 @@ const LONGEST_FLIGHT: f64 = 60.0;
 /// Halvings of a time bracket: when the rope comes taut, or the ground is
 /// reached.
 const TIME_BISECTIONS: usize = 50;
-
-/// Most sweeps, and the largest move in m below which they stop, when the
-/// quickdraws settle under a taut rope before the fall.
-const SETTLE_SWEEPS: usize = 500;
-const SETTLE_TOLERANCE: f64 = 1e-12;
-
-/// Sweeps per step, and the move in m below which they stop, as the
-/// quickdraws follow the belayer during the fall; fewer sweeps near the
-/// first carabiner ([`NEAR_DRAW`]).
-const FOLLOW_SWEEPS: usize = 8;
-const NEAR_SWEEPS: usize = 2;
-const FOLLOW_TOLERANCE: f64 = 1e-8;
 
 /// Looks at the rock nearest a point that is kept off it: a second and a
 /// third find an inside corner, where two faces meet.
@@ -476,10 +464,6 @@ pub const HARNESS_HEIGHT: f64 = 1.0;
 
 /// The belayer cannot come closer to the first quickdraw than this, in m.
 const STOP_SHORT: f64 = 0.3;
-
-/// How close to the first carabiner a belayer makes the quickdraws follow
-/// them with fewer sweeps, in m ([`Route::follow`]).
-const NEAR_DRAW: f64 = 0.6;
 
 impl LeadFall {
     /// A six-bolt sport route: belayer one metre out from the wall, bolts
@@ -852,22 +836,24 @@ impl Friction {
     }
 }
 
-/// Route points closer than this, in m, are one point to the rope.
+/// Route points closer than this, in m, are one point to the rope: the
+/// rope's solver cannot settle a span that short, whose stiffness is that of
+/// a few millimetres of rope.
 const MERGE_DISTANCE: f64 = 0.01;
 
-/// Quickdraws that have come to one point, as two long ones on bolts close
-/// together do: to the rope they are one point, whose turn is the sum of
-/// theirs. A span between them would be stiffer than the solver can settle.
-/// Under the friction law each bend raises the tension to the power `q` by
+/// Quickdraws whose carabiners have come together, as two long ones on
+/// bolts close together do ([`Chain`]), or as close as [`MERGE_DISTANCE`]:
+/// to the rope they are one point, whose turn is the sum of theirs. Under
+/// the friction law each bend raises the tension to the power `q` by
 /// `q μ θ` times the reference's, so one point with the summed `μ θ` holds
 /// exactly what the bends in a row do, whatever their coefficients.
 ///
-/// Which quickdraws are one point is decided as the rope comes taut. The
-/// results are spread back over the quickdraws: each gets the tension on
-/// either side of its own bend, read off the summed friction between them.
+/// Which quickdraws are one point follows the carabiners during the fall
+/// ([`Merged::regroup`]). The results are spread back over the quickdraws:
+/// each gets the tension on either side of its own bend, read off the
+/// summed friction between them.
 struct Merged {
-    /// The first quickdraw of each point, and one past the last; empty if
-    /// every quickdraw is a point of its own.
+    /// The first quickdraw of each point, and one past the last.
     starts: Vec<usize>,
     draws: usize,
     /// The spans of the rope as the solver sees them, without the last.
@@ -879,41 +865,69 @@ struct Merged {
 }
 
 impl Merged {
-    /// From the span lengths of the route, belayer to last quickdraw.
-    fn new(spans: &[f64]) -> Merged {
-        let mut starts: Vec<usize> = (0..spans.len())
-            .filter(|&i| i == 0 || spans[i] >= MERGE_DISTANCE)
-            .collect();
-        if starts.len() == spans.len() {
-            starts.clear();
-        } else {
-            starts.push(spans.len());
-        }
-        let n = if starts.is_empty() {
-            0
-        } else {
-            spans.len() + 1
+    /// For `draws` quickdraws, those `joined` to the one below, or closer to
+    /// it than [`MERGE_DISTANCE`] along the route's `spans`, one point with
+    /// it.
+    fn new(draws: usize, joined: &[bool], spans: &[f64]) -> Merged {
+        let mut merged = Merged {
+            starts: Vec::with_capacity(draws + 1),
+            draws,
+            lengths: Vec::with_capacity(draws),
+            tensions: vec![0.0; draws + 1],
+            strains: vec![0.0; draws + 1],
+            materials: vec![0.0; draws + 1],
         };
-        Merged {
-            lengths: Vec::with_capacity(starts.len()),
-            starts,
-            draws: spans.len(),
-            tensions: vec![0.0; n],
-            strains: vec![0.0; n],
-            materials: vec![0.0; n],
+        merged.group(joined, spans);
+        merged
+    }
+
+    fn one(joined: &[bool], spans: &[f64], i: usize) -> bool {
+        joined[i] || spans[i] < MERGE_DISTANCE
+    }
+
+    fn group(&mut self, joined: &[bool], spans: &[f64]) {
+        self.starts.clear();
+        self.starts
+            .extend((0..self.draws).filter(|&i| i == 0 || !Merged::one(joined, spans, i)));
+        self.starts.push(self.draws);
+    }
+
+    /// Follow the quickdraws that have come together or parted, with the
+    /// rope in `rope`, the route's span lengths `spans`. Whether any have.
+    fn regroup(&mut self, joined: &[bool], rope: &mut Spans, spans: &[f64]) -> bool {
+        let mut changed = false;
+        // From the top down, so that the solver's spans below a change are
+        // where they were.
+        for i in (1..self.draws).rev() {
+            let was = self.starts.binary_search(&i);
+            let one = Merged::one(joined, spans, i);
+            if was.is_ok() != one {
+                continue;
+            }
+            // The solver's span `c` leads to the point that starts at `i`.
+            let c = match was {
+                Ok(c) | Err(c) => c,
+            };
+            if one {
+                rope.join(c);
+            } else {
+                rope.part(c, spans[i]);
+            }
+            changed = true;
         }
+        if changed {
+            self.group(joined, spans);
+        }
+        changed
     }
 
     fn active(&self) -> bool {
-        !self.starts.is_empty()
+        self.starts.len() <= self.draws
     }
 
     /// Points the rope bends at.
     fn points(&self) -> usize {
-        match self.starts.len() {
-            0 => self.draws,
-            n => n - 1,
-        }
+        self.starts.len() - 1
     }
 
     /// The most quickdraws at one point.
@@ -938,8 +952,10 @@ impl Merged {
         &self.lengths
     }
 
-    /// The friction coefficient and the turn at point `k`.
-    fn bend(&self, k: usize, frictions: &[f64], angles: &[f64]) -> (f64, f64) {
+    /// The friction coefficient and the turn at point `k`. Where carabiners
+    /// have come together, the rope runs over each by its `shares` of the
+    /// turn.
+    fn bend(&self, k: usize, frictions: &[f64], angles: &[f64], shares: &[f64]) -> (f64, f64) {
         if !self.active() {
             return (frictions[k], angles[k]);
         }
@@ -947,7 +963,9 @@ impl Merged {
         if b - a == 1 {
             return (frictions[a], angles[a]);
         }
-        (1.0, (a..b).map(|i| frictions[i] * angles[i]).sum())
+        let turn: f64 = angles[a..b].iter().sum();
+        let mu: f64 = (a..b).map(|i| frictions[i] * shares[i]).sum();
+        (1.0, mu * turn)
     }
 
     /// Spread what the solver has on its spans over the route's.
@@ -1090,12 +1108,8 @@ struct Route {
     face: Option<Face>,
     /// Past an outline, the rock around each bolt; empty without one.
     mounts: Vec<Mount>,
-    /// Whether a quickdraw rests on the rock.
-    resting: bool,
-    /// Room for the carabiners as they were, while they follow the belayer,
-    /// and for the limits of a quickdraw's swing.
-    spare: Vec<V3>,
-    limits: Vec<f64>,
+    /// The quickdraws as the rope holds them ([`Chain`]).
+    chain: Chain,
     /// How far out from the foot of the wall a climber who swings starts.
     start_out: Option<f64>,
     /// Past an outline, the swinging climber's free fall.
@@ -1322,6 +1336,7 @@ impl Route {
                 .map(|(b, &length)| face.mount([b[0], b[1]], length))
                 .collect()
         });
+        let chain = Chain::new(&bolts, &lengths, DRAW_WEIGHT);
         let mut route = Route {
             belay,
             bolts,
@@ -1348,11 +1363,9 @@ impl Route {
             free_fall: 2.0 * fall.height_above_last_draw + fall.slack,
             last_incoming: DOWN,
             taut: None,
+            chain,
             face,
             mounts,
-            resting: false,
-            spare: Vec::new(),
-            limits: Vec::new(),
             start_out: None,
             flight: None,
         };
@@ -1487,233 +1500,37 @@ impl Route {
         Ok(self)
     }
 
-    /// Let the quickdraws swing to where the rope holds them, with the rope
-    /// starting at `from` (the belayer) and leaving the last one straight
-    /// down to the climber.
-    ///
-    /// Each quickdraw ends up pointing along the sum of the two unit vectors
-    /// of the rope through it, that is, along the bisector of the bend: the
-    /// balance of two equal pulls. The tensions on the two sides differ by
-    /// the friction, which would tilt it a few degrees further; that is left
-    /// out. One quickdraw at a time is moved by the pull across it, divided
-    /// by how stiffly rope and sling resist a sideways push, and the sweep is
-    /// repeated, up to [`SETTLE_SWEEPS`] times, until nothing moves by more
-    /// than [`SETTLE_TOLERANCE`].
-    ///
-    /// Past an outline no quickdraw ends in the rock: where its swing would
-    /// take it in, it stops at the rock ([`stop_at_rock`]). Swinging freely
-    /// is tried first, and only if that leaves a quickdraw in the rock is the
-    /// swing done again from the start with the stops, so that a route whose
-    /// quickdraws stay clear of the rock comes out exactly as without them.
+    /// Let the quickdraws come to where a taut rope holds them, with the
+    /// belayer at `from`, before the fall.
     fn settle(&mut self, from: V3) {
+        self.follow(from, STOP_SHORT);
+    }
+
+    /// The quickdraws where the rope holds them with the belayer at `from`,
+    /// whose device stays `stop_short` short of the first carabiner along
+    /// the rope and pushes it ahead as far as its sling lets it: see
+    /// [`Chain`].
+    fn follow(&mut self, from: V3, stop_short: f64) {
         if !self.swings {
             return;
         }
-        let Some(face) = self.face.take() else {
-            self.swing::<false>(from, SETTLE_SWEEPS, SETTLE_TOLERANCE, None);
-            return;
-        };
-        let start = self.carabiners.clone();
-        self.swing::<false>(from, SETTLE_SWEEPS, SETTLE_TOLERANCE, None);
-        self.resting = false;
-        if self.in_rock(&face) {
-            self.carabiners = start;
-            self.resting = self.swing::<true>(from, SETTLE_SWEEPS, SETTLE_TOLERANCE, Some(&face));
-        }
-        self.face = Some(face);
+        let push = self.push(stop_short);
+        let rock = self.face.as_ref().map(|face| (face, &self.mounts[..]));
+        self.chain.solve(from, self.belay_target, push, rock);
+        self.carabiners.copy_from_slice(&self.chain.at);
     }
 
-    /// The quickdraws following a belayer at `from` during the fall, a few
-    /// sweeps from where they are, stopped by the rock as they go.
-    ///
-    /// As in [`Route::settle`], quickdraws clear of the rock swing freely
-    /// and are looked at once afterwards; only while one rests on the rock
-    /// is every sweep stopped by it.
-    fn follow(&mut self, from: V3, sweeps: usize) {
-        if !self.swings {
-            return;
-        }
-        let Some(face) = self.face.take() else {
-            self.swing::<false>(from, sweeps, FOLLOW_TOLERANCE, None);
-            return;
-        };
-        if !self.resting {
-            let mut start = std::mem::take(&mut self.spare);
-            start.clear();
-            start.extend_from_slice(&self.carabiners);
-            self.swing::<false>(from, sweeps, FOLLOW_TOLERANCE, None);
-            if self.in_rock(&face) {
-                self.carabiners.copy_from_slice(&start);
-                self.resting = true;
-            }
-            self.spare = start;
-        }
-        if self.resting {
-            self.resting = self.swing::<true>(from, sweeps, FOLLOW_TOLERANCE, Some(&face));
-        }
-        self.face = Some(face);
-    }
-
-    /// A belayer at `from` who comes closer than `stop_short` to the first
-    /// carabiner pushes it ahead of them with their belay device, along the
-    /// rope toward the second carabiner: a quickdraw is a sling, which only
-    /// pulls. It goes as far as its sling lets it, its length from the
-    /// bolt, and there it stops them ([`BelayerBody::constrain`]). So with a
-    /// long quickdraw a belayer hauled straight up is stopped up to its
-    /// length above the bolt, `stop_short` below the carabiner. Not into the
-    /// rock: there it stays where it was.
-    fn push_first(&mut self, from: V3, stop_short: f64) {
+    /// The belay device, for a belayer whose rope runs straight to the
+    /// first quickdraw: it stays `stop_short` from the carabiner in the
+    /// plane the belayer moves in, as [`BelayerBody::constrain`] measures it
+    /// (the direction across that plane, and that distance).
+    fn push(&self, stop_short: f64) -> Option<(V3, f64)> {
         let first = self.first_draw;
-        let (Some(&bolt), Some(&length)) = (self.bolts.get(first), self.lengths.get(first)) else {
-            return;
-        };
-        let here = self.carabiners[first];
-        if length == 0.0 || norm(sub(here, from)) >= stop_short {
-            return;
-        }
-        let next = match self.carabiners.get(first + 1) {
-            Some(&c) => c,
-            None => along(here, DOWN, -1.0),
-        };
-        let ahead = sub(next, from);
-        let ahead_length = norm(ahead);
-        if ahead_length < 1e-9 {
-            return;
-        }
-        let mut there = along(from, ahead, stop_short / ahead_length);
-        let sling = sub(there, bolt);
-        let sling_length = norm(sling);
-        if sling_length > length {
-            there = along(bolt, sling, length / sling_length);
-        }
-        if let Some(face) = &self.face {
-            if face.holds_back(&self.mounts[first], [there[0], there[1]]) {
-                return;
-            }
-        }
-        self.carabiners[first] = there;
-    }
-
-    /// Where the first carabiner goes while its sling is slack, after a
-    /// belayer pushed it up ([`Route::push_first`]): the rope from the
-    /// belayer at `from` runs straight through it, and it rides on the rope
-    /// where it is nearest, until it is the sling's length from the bolt
-    /// and swings again. `None` while the sling is taut.
-    fn slack_first(&self, from: V3) -> Option<V3> {
-        let first = self.first_draw;
-        let (bolt, length, here) = (
-            self.bolts[first],
-            self.lengths[first],
-            self.carabiners[first],
-        );
-        if norm(sub(here, bolt)) >= length * (1.0 - 1e-9) {
+        if self.belay_target != first || self.lengths.get(first).is_none_or(|&l| l == 0.0) {
             return None;
         }
-        let next = match self.carabiners.get(first + 1) {
-            Some(&c) => c,
-            None => along(here, DOWN, -1.0),
-        };
-        let line = sub(next, from);
-        let t = (dot(sub(here, from), line) / dot(line, line).max(1e-18)).clamp(0.0, 1.0);
-        let mut there = along(from, line, t);
-        let sling = sub(there, bolt);
-        let sling_length = norm(sling);
-        if sling_length > length {
-            there = along(bolt, sling, length / sling_length);
-        }
-        if let Some(face) = &self.face {
-            if face.holds_back(&self.mounts[first], [there[0], there[1]]) {
-                return Some(here);
-            }
-        }
-        Some(there)
-    }
-
-    /// Whether any quickdraw lies in the rock of `face`.
-    fn in_rock(&self, face: &Face) -> bool {
-        self.mounts
-            .iter()
-            .zip(&self.carabiners)
-            .zip(&self.lengths)
-            .any(|((mount, c), &length)| length > 0.0 && face.holds_back(mount, [c[0], c[1]]))
-    }
-
-    /// The sweeps of [`Route::settle`], stopped by the rock of `face` if
-    /// `STOPS`. Whether the rock stopped a quickdraw in the last sweep.
-    fn swing<const STOPS: bool>(
-        &mut self,
-        from: V3,
-        sweeps: usize,
-        tolerance: f64,
-        face: Option<&Face>,
-    ) -> bool {
-        let draws = self.bolts.len();
-        let mut stopped = false;
-        for _ in 0..sweeps {
-            stopped = false;
-            let mut largest_move = 0.0_f64;
-            for i in 0..draws {
-                let length = self.lengths[i];
-                if length == 0.0 {
-                    continue;
-                }
-                let here = self.carabiners[i];
-                // The rope comes to it from the belayer, or from the point below.
-                let from_belayer = i <= self.belay_target;
-                if from_belayer && i == self.first_draw {
-                    if let Some(slack) = self.slack_first(from) {
-                        largest_move = largest_move.max(norm(sub(slack, here)));
-                        self.carabiners[i] = slack;
-                        continue;
-                    }
-                }
-                let below = sub(
-                    if from_belayer {
-                        from
-                    } else {
-                        self.carabiners[i - 1]
-                    },
-                    here,
-                );
-                let below_length = norm(below).max(1e-9);
-                // Unit pulls of the two strands, plus the quickdraw's own weight.
-                let mut pull = along([0.0; 3], below, 1.0 / below_length);
-                let mut stiffness = 1.0 / below_length;
-                if i + 1 < draws {
-                    let above = sub(self.carabiners[i + 1], here);
-                    let above_length = norm(above).max(1e-9);
-                    pull = along(pull, above, 1.0 / above_length);
-                    stiffness += 1.0 / above_length;
-                } else {
-                    pull = along(pull, DOWN, 1.0);
-                }
-                pull = along(pull, DOWN, DRAW_WEIGHT);
-
-                let sling = sub(here, self.bolts[i]);
-                let direction = [sling[0] / length, sling[1] / length, sling[2] / length];
-                let outward = dot(pull, direction);
-                let sideways = along(pull, direction, -outward);
-                stiffness += outward.max(0.0) / length;
-                let moved = along(sling, sideways, 1.0 / stiffness);
-                let scale = length / norm(moved).max(1e-12);
-                let mut there = along(self.bolts[i], moved, scale);
-                if let (true, Some(face)) = (STOPS, face) {
-                    let mount = &self.mounts[i];
-                    if let Some(stop) =
-                        stop_at_rock(face, mount, self.bolts[i], here, there, &mut self.limits)
-                    {
-                        there = stop;
-                        stopped = true;
-                    }
-                }
-                largest_move = largest_move.max(norm(sub(there, here)));
-                self.carabiners[i] = there;
-            }
-            if largest_move < tolerance {
-                break;
-            }
-        }
-        stopped
+        let (hx, hz) = self.heading;
+        Some(([-hz, 0.0, hx], stop_short))
     }
 
     /// Read span lengths and turns off the carabiner positions, with the
@@ -1913,122 +1730,6 @@ impl Route {
         }
     }
 }
-
-/// Where a quickdraw that swings about `bolt` from `here` toward `there`
-/// (both its length from the bolt) stops against the rock of `face`: at the
-/// first angle where it meets the rock, or `None` if it meets none. The
-/// rock is the same at every distance along the wall, so only the swing in
-/// the side view is stopped; the quickdraw keeps the sideways reach it has
-/// at `there`. One that is in the rock already (hanging down a slab) is
-/// turned to the nearest angle that is not.
-fn stop_at_rock(
-    face: &Face,
-    mount: &Mount,
-    bolt: V3,
-    here: V3,
-    there: V3,
-    limits: &mut Vec<f64>,
-) -> Option<V3> {
-    let blocked = |c: V3| face.holds_back(mount, [c[0], c[1]]);
-    if !blocked(there) {
-        return None;
-    }
-    let reach = (there[0] - bolt[0]).hypot(there[1] - bolt[1]);
-    if reach < 1e-9 {
-        return None;
-    }
-    let at = |angle: f64| {
-        [
-            bolt[0] + reach * angle.cos(),
-            bolt[1] + reach * angle.sin(),
-            there[2],
-        ]
-    };
-    let to = (there[1] - bolt[1]).atan2(there[0] - bolt[0]);
-    let (hx, hy) = (here[0] - bolt[0], here[1] - bolt[1]);
-    let from = hy.atan2(hx);
-    // `free` is an angle out of the rock, `stopped` one in it.
-    let (mut free, mut stopped) = if hx.hypot(hy) > 1e-9 && !blocked(at(from)) {
-        // The short way round, as a sweep turns a quickdraw by less than a
-        // right angle. Whether it lies in the rock changes only at the
-        // limits of its swing: the first limit on the way after which it
-        // does is where it stops.
-        let mut turn = to - from;
-        if turn > PI {
-            turn -= 2.0 * PI;
-        } else if turn < -PI {
-            turn += 2.0 * PI;
-        }
-        let progress = |angle: f64| {
-            let mut p = (angle - from) * turn.signum();
-            while p <= 0.0 {
-                p += 2.0 * PI;
-            }
-            while p > 2.0 * PI {
-                p -= 2.0 * PI;
-            }
-            p
-        };
-        limits.clear();
-        face.swing_limits(mount, reach, limits);
-        for p in limits.iter_mut() {
-            *p = progress(*p);
-        }
-        limits.retain(|&p| p < turn.abs());
-        limits.push(turn.abs());
-        limits.sort_by(f64::total_cmp);
-        let ahead = &limits[..];
-        let angle = |p: f64| from + p * turn.signum();
-        let mut last = 0.0;
-        let mut found = (from, to);
-        for &p in ahead {
-            if p - last < 1e-15 {
-                continue;
-            }
-            if blocked(at(angle(0.5 * (last + p)))) {
-                found = (angle(last), angle(0.5 * (last + p)));
-                break;
-            }
-            last = p;
-        }
-        // At the limit itself it touches the rock; rounding may put it a
-        // hair inside, which the halving below takes out.
-        if !blocked(at(found.0)) {
-            return Some(at(found.0));
-        }
-        (from, found.1)
-    } else {
-        let step = PI / 90.0;
-        let mut found = None;
-        'search: for k in 1..=90 {
-            for sign in [1.0, -1.0] {
-                let angle = to + sign * step * k as f64;
-                if !blocked(at(angle)) {
-                    found = Some((angle, angle - sign * step));
-                    break 'search;
-                }
-            }
-        }
-        found?
-    };
-    for _ in 0..SWING_BISECTIONS {
-        if (stopped - free).abs() * reach < SWING_TOLERANCE {
-            break;
-        }
-        let middle = 0.5 * (free + stopped);
-        if blocked(at(middle)) {
-            stopped = middle;
-        } else {
-            free = middle;
-        }
-    }
-    Some(at(free))
-}
-
-/// Halvings that find where a quickdraw meets the rock where its limits
-/// do not tell, to within a tolerance in m.
-const SWING_BISECTIONS: usize = 60;
-const SWING_TOLERANCE: f64 = 1e-12;
 
 /// Keep a swinging climber at (`x`, `y`) their `standoff` clear of an
 /// outline of rock, as the plane of [`LeadFall::wall_overhang`] does: the
@@ -2924,13 +2625,13 @@ pub fn simulate(
     let slip_force = fall.device_slip_force.unwrap_or(f64::INFINITY);
     let frictions: Vec<f64> = (0..draws).map(|i| fall.friction_at(i)).collect();
     // Quickdraws at one point are one point to the rope.
-    let mut merged = Merged::new(&route.span_lengths);
+    let mut merged = Merged::new(draws, &route.chain.joined, &route.span_lengths);
     let points = merged.points();
     let mut solver_lengths = merged.lengths(&route.span_lengths).to_vec();
     solver_lengths.push(last_span);
     let ratios: Vec<f64> = (0..points)
         .map(|k| {
-            let (mu, angle) = merged.bend(k, &frictions, &route.turn_angles);
+            let (mu, angle) = merged.bend(k, &frictions, &route.turn_angles, &route.chain.shares);
             fall.capstan_ratio_for(mu, angle, 0.0)
         })
         .collect();
@@ -3030,10 +2731,18 @@ pub fn simulate(
     };
 
     // The load on a quickdraw is the vector sum of the two rope tensions
-    // pulling on it, which meet at the angle the rope turns through.
-    fn draw_load_squared(tensions: &[f64], cosines: &[f64], k: usize) -> f64 {
-        let (a, b) = (tensions[k], tensions[k + 1]);
-        a * a + b * b - 2.0 * a * b * cosines[k]
+    // pulling on it, which meet at the angle the rope turns through. Where
+    // carabiners have come together the rope turns once, at the last of
+    // them, and each quickdraw holds its share of that load.
+    fn draw_load_squared(tensions: &[f64], route: &Route, k: usize) -> f64 {
+        let joined = &route.chain.joined;
+        let mut last = k;
+        while joined.get(last + 1) == Some(&true) {
+            last += 1;
+        }
+        let (a, b) = (tensions[last], tensions[last + 1]);
+        let share = route.chain.shares[k];
+        share * share * (a * a + b * b - 2.0 * a * b * route.turn_cosines[last])
     }
     // Record the instant `t`: the climber `height` up and `x` out, falling
     // at `speed`, the tension in every piece of rope, and where every point
@@ -3054,7 +2763,7 @@ pub fn simulate(
             belayer_force: tensions[0],
             top_draw_load: match draws {
                 0 => 0.0,
-                _ => draw_load_squared(tensions, &route.turn_cosines, route.last_draw).sqrt(),
+                _ => draw_load_squared(tensions, route, route.last_draw).sqrt(),
             },
             belayer_along: belayer.along,
             belayer_up: belayer.up,
@@ -3119,7 +2828,9 @@ pub fn simulate(
     );
 
     let mut belayer_was = (belayer.along, belayer.up);
-    let friction = Friction::new(fall, merged.most_bends());
+    let mut bends = merged.most_bends();
+    let mut friction = Friction::new(fall, bends);
+    let climber_pull = |rope: &Spans| *rope.tensions().last().unwrap_or(&0.0);
     // Largest squared load on each quickdraw; the root is taken at the end.
     let mut peak_loads_squared = vec![0.0_f64; draws];
     let mut lowest_height = height;
@@ -3138,10 +2849,10 @@ pub fn simulate(
         // A climber who swings is pulled along the rope, toward the last
         // carabiner; one who does not, straight up.
         let (mut climber_accel, mut accel_out) =
-            (fall.g - rope.tensions()[points] * inv_climber_mass, 0.0);
+            (fall.g - climber_pull(&rope) * inv_climber_mass, 0.0);
         if swings {
             let (top, skipped) = route.pivot(out_there, height);
-            let pull = rope.tensions()[points] * inv_climber_mass / (below + skipped);
+            let pull = climber_pull(&rope) * inv_climber_mass / (below + skipped);
             climber_accel = fall.g - pull * (top[1] - height);
             accel_out = -pull * (out_there - top[0]);
             out_there += speed_out * dt + 0.5 * accel_out * dt * dt;
@@ -3166,28 +2877,31 @@ pub fn simulate(
             // and from now on the ground's grip brakes them.
             belayer.stepping_back = false;
         }
-        if draws > 0 && !belayer.to_rock && belayer.rope_line().0 < belayer.stop_short {
+        let pushing = draws > 0 && !belayer.to_rock && belayer.rope_line().0 < belayer.stop_short;
+        if pushing {
             // Into the first carabiner: they push it ahead of them as far as
             // its sling lets it, and are stopped only there.
             let position = route.belayer_at(belayer.along, belayer.up);
-            route.push_first(position, belayer.stop_short);
+            route.follow(position, belayer.stop_short);
             belayer.aim(&route);
         }
         if let Some(hit) = belayer.constrain(&mut out.belayer_reached_limit, belayer_rock) {
             out.belayer_hit_draw.get_or_insert(hit);
         }
-        let moved = (belayer.along, belayer.up) != belayer_was;
+        let moved = (belayer.along, belayer.up) != belayer_was || pushing;
         belayer_was = (belayer.along, belayer.up);
         if moved && draws > 0 {
             // The quickdraws follow the belayer, and with them every span
             // length and every angle the rope turns through.
             let position = route.belayer_at(belayer.along, belayer.up);
-            // Close to the first carabiner the rope through it runs nearly
-            // straight, and its pulls give it hardly a direction: the sweeps
-            // would chase that to no end, so fewer are made.
-            let near = belayer.rope_line().0 < belayer.stop_short + NEAR_DRAW;
-            route.follow(position, if near { NEAR_SWEEPS } else { FOLLOW_SWEEPS });
+            route.follow(position, belayer.stop_short);
             route.measure(position);
+            if merged.regroup(&route.chain.joined, &mut rope, &route.span_lengths)
+                && merged.most_bends() > bends
+            {
+                bends = merged.most_bends();
+                friction = Friction::new(fall, bends);
+            }
             let spans = merged.lengths(&route.span_lengths);
             for (i, &length) in spans.iter().enumerate().skip(1) {
                 rope.set_length(i, length);
@@ -3213,10 +2927,11 @@ pub fn simulate(
         if draws > 0 && (moved || friction_follows_load || swings) {
             // What each quickdraw can hold follows the angle there and the
             // load on the rope.
-            for k in 0..points {
+            for k in 0..merged.points() {
                 let tensions = rope.tensions();
                 let slacker = tensions[k].min(tensions[k + 1]);
-                let (mu, angle) = merged.bend(k, &frictions, &route.turn_angles);
+                let (mu, angle) =
+                    merged.bend(k, &frictions, &route.turn_angles, &route.chain.shares);
                 rope.set_ratio(k + 1, friction.ratio(mu, angle, slacker));
             }
         }
@@ -3316,7 +3031,7 @@ pub fn simulate(
         }
         out.peak_belayer_force = out.peak_belayer_force.max(belayer_force);
         for (k, peak) in peak_loads_squared.iter_mut().enumerate() {
-            *peak = peak.max(draw_load_squared(tensions, &route.turn_cosines, k));
+            *peak = peak.max(draw_load_squared(tensions, &route, k));
         }
         out.belayer_travel = out.belayer_travel.max(belayer.along.hypot(belayer.up));
         out.belayer_lift = out.belayer_lift.max(belayer.up);
@@ -3370,6 +3085,9 @@ pub fn simulate(
     out.span_materials_at_end
         .copy_from_slice(merged.materials(&rope));
     out.solver = rope.stats();
+    // A search for the quickdraws' places that ended short of balance is a
+    // step not settled either.
+    out.solver.unsettled_steps += route.chain.stats.unbalanced;
     Ok(out)
 }
 
@@ -3568,22 +3286,52 @@ mod tests {
         assert!(close(carried, 80.0 * fall.g, 0.03), "{carried}");
     }
 
-    /// A belayer who stands nearly under the first bolt is lifted toward the
-    /// first carabiner, which the rope holds out over them toward the second
-    /// quickdraw: they swing out past where they stood.
+    /// A belayer hauled up into a long first quickdraw pushes its carabiner
+    /// up until the sling is taut. There the device pins it, and they are
+    /// held as by a bolt: they stay at the device's distance from it, it
+    /// stays, and the climber's force goes on rising as the rope stretches.
     #[test]
-    fn a_belayer_is_not_held_where_they_stood() {
+    fn a_belayer_pulled_into_the_first_quickdraw_is_held_there_while_the_rope_stretches() {
         let fall = LeadFall {
-            belay: Point::new(0.1, 1.0),
+            belay: Point::new(0.3, 1.0),
+            climber_mass: 100.0,
+            belayer_mass: Some(55.0),
+            draws: (0..5)
+                .map(|i| Point::new(0.0, 2.0 + 2.0 * i as f64))
+                .collect(),
+            draw_length: 0.25,
+            draw_lengths: vec![1.0, 0.25, 0.25, 0.25, 0.25],
+            rock: Vec::new(),
             ..LeadFall::example()
         };
-        let o = run(&fall, 4.0);
-        let back = o
-            .samples
-            .iter()
-            .map(|s| s.belayer_along)
-            .fold(f64::INFINITY, f64::min);
-        assert!(back < -0.03 && o.belayer_lift > 1.5, "{back}");
+        let o = simulate(&fall, DT, 3.0, 1).unwrap();
+        assert!(o.belayer_hit_draw.is_some());
+        let gap = |i: usize| {
+            let (s, c) = (&o.samples[i], first_carabiner(&o, i));
+            (c[0] - (0.3 - s.belayer_along)).hypot(c[1] - (1.0 + s.belayer_up))
+        };
+        let taut = |i: usize| {
+            let c = first_carabiner(&o, i);
+            c[0].hypot(c[1] - 2.0) > 1.0 - 1e-9
+        };
+        let hit = (0..o.samples.len())
+            .find(|&i| taut(i) && gap(i) < STOP_SHORT + 1e-9)
+            .expect("they reach the carabiner on its taut sling");
+        let held = first_carabiner(&o, hit);
+        let end = (hit..o.samples.len())
+            .find(|&i| gap(i) > STOP_SHORT + 1e-6)
+            .unwrap_or(o.samples.len());
+        for i in hit..end {
+            assert!(norm(sub(first_carabiner(&o, i), held)) < 1e-9, "{i}");
+        }
+        let force = |i: usize| o.samples[i].climber_force;
+        let rising = (hit + 1..end)
+            .take_while(|&i| force(i) > force(i - 1))
+            .count();
+        assert!(
+            rising > 20 && force(hit + rising) > force(hit) + 500.0,
+            "{rising}"
+        );
     }
 
     #[test]
@@ -4170,11 +3918,21 @@ mod tests {
                 .map(|s| s.belayer_up)
                 .fold(f64::NEG_INFINITY, f64::max)
                 - 1.0;
-            // The rope runs straight up from them to the second quickdraw.
-            assert!(
-                (top - (length - STOP_SHORT)).abs() < 0.02,
-                "{length} {belay_x}: {top}"
-            );
+            // A long quickdraw: the carabiner goes up the rope ahead of them
+            // until its sling is taut nearly above the bolt. A short one is
+            // taut at once: the device pins it where it meets it, off to
+            // their side, and they stop lower.
+            if length > STOP_SHORT {
+                assert!(
+                    (top - (length - STOP_SHORT)).abs() < 0.02,
+                    "{length} {belay_x}: {top}"
+                );
+            } else {
+                assert!(
+                    top < length - STOP_SHORT && top > -length - STOP_SHORT,
+                    "{length} {belay_x}: {top}"
+                );
+            }
         }
     }
 
@@ -5372,8 +5130,8 @@ mod tests {
         let (mut stopped, mut swung) = (route, free);
         for k in 1..=40 {
             let at = [1.5 - 0.03 * k as f64, 1.0 + 0.02 * k as f64, 0.0];
-            stopped.follow(at, 8);
-            swung.follow(at, 8);
+            stopped.follow(at, STOP_SHORT);
+            swung.follow(at, STOP_SHORT);
             assert!(!quickdraws_in_rock(&stopped, &rock), "{k}");
         }
         assert!(quickdraws_in_rock(&swung, &rock));

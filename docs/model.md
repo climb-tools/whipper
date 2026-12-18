@@ -43,9 +43,16 @@ slip exactly; there is no numerical creep.
 
 The model is given the bolts, the belayer and the length of the quickdraws
 (`--draw-length`, 0.25 m by default: a 12 cm sling and two carabiners). It lets every
-quickdraw swing to where a loaded rope holds it, pointing along the bisector of the
-bend, and reads two numbers per quickdraw off the result: the length of the span below
-it and the angle the rope turns through. Those are all the rope ever sees. Quickdraws
+quickdraw come to where a loaded rope holds it and reads two numbers per quickdraw off
+the result: the length of the span below it and the angle the rope turns through.
+Those are all the rope ever sees. Where the quickdraws hang is solved exactly, for all
+of them at once: the taut rope takes the shortest way through the carabiners, each
+carabiner within its sling's length of its bolt (a sling only pulls, so a carabiner
+can ride slack on the rope), outside the rock and out of the belay device's reach.
+Carabiners never pass each other: a lower one that meets a higher one pushes it along,
+the two are one bend while they touch, and they part again when the pulls on them do.
+The belay device pushes the first carabiner straight ahead of it; one it pushes as far
+as its sling lets it is pinned there, and the belayer is held at it. Quickdraws
 straighten the rope: with bolts 0.3 m left and right of the line, 25 cm quickdraws take
 out most of the bend, and 75 cm slings all of it. As the belayer is pulled in or
 lifted, the quickdraws follow and lengths and angles are updated on every step.
@@ -293,13 +300,12 @@ Nothing is allocated inside the time loop.
   coefficient. No legs, no swing sideways, no tumbling or knocks on a slab, and the
   wall they meet is the flat face, without the page's bulges and dimples. The last quickdraw is taken to
   hang as if the climber were straight below it (a few centimetres off at most).
-- A quickdraw is taken to point along the bisector of the rope's bend, as if both
-  strands pulled equally. Friction makes them unequal and tilts it a few degrees more.
+- The quickdraws are placed as if both strands at each carabiner pulled equally.
+  Friction makes them unequal and tilts each quickdraw a few degrees more.
 - A step that nothing settles is taken with the rope held still. That happens where a
   span would have to give up more than half its rope in one step (spans that shrink to
-  nothing), and on long chains of nearly frictionless quickdraws, where the sweeps are
-  too slow. Such steps count toward the peaks like any other, and their number is
-  reported.
+  nothing). Such steps count toward the peaks like any other, and their number is
+  reported. Route points closer than 1 cm are one point to the rope.
 - The belayer is one point that slides or flies. They do not lean, stem against the
   wall or run in any real sense: the grip of 0.6 and the running share of 0.5 are
   placeholders. A climber twice the belayer's weight or more is refused.

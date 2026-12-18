@@ -86,10 +86,15 @@ struct Con {
     node: usize,
     /// Rock: which of the node's lines.
     index: usize,
-    /// Sling: its bolt. Rock and push: the unit normal toward the free side.
+    /// Sling: its bolt. Rock: the unit normal toward the free side. Device:
+    /// where it is.
     point: V3,
-    /// Sling: its length. Rock and push: the free side is `point · c >= size`.
+    /// Sling: its length. Rock: the free side is `point · c >= size`.
+    /// Device: how far it stays from the carabiner.
     size: f64,
+    /// Device: the direction across the plane the belayer moves in, which
+    /// it measures nothing along.
+    axis: V3,
     /// Whether it holds the carabiner: touching it, and pushing back.
     active: bool,
     /// The force it holds the carabiner with, per unit of rope tension.
@@ -101,8 +106,15 @@ impl Con {
     fn excess(&self, p: V3) -> f64 {
         match self.kind {
             Kind::Sling => norm(sub(p, self.point)) - self.size,
-            _ => self.size - dot(self.point, p),
+            Kind::Rock => self.size - dot(self.point, p),
+            Kind::Push => self.size - norm(self.across(p)),
         }
+    }
+
+    /// Device: from it to `p`, in the plane the belayer moves in.
+    fn across(&self, p: V3) -> V3 {
+        let w = sub(p, self.point);
+        along(w, self.axis, -dot(w, self.axis))
     }
 
     /// The unit normal at `p` pointing out of the free side.
@@ -117,7 +129,16 @@ impl Con {
                     UP
                 }
             }
-            _ => scale(self.point, -1.0),
+            Kind::Rock => scale(self.point, -1.0),
+            Kind::Push => {
+                let w = self.across(p);
+                let l = norm(w);
+                if l > 0.0 {
+                    scale(w, -1.0 / l)
+                } else {
+                    DOWN
+                }
+            }
         }
     }
 }
@@ -162,6 +183,10 @@ pub(crate) struct Chain {
     /// others, by the pull of its sling: one for a carabiner on its own.
     pub(crate) shares: Vec<f64>,
     lines: Vec<Vec<Line>>,
+    /// Whether the device had pushed the first carabiner as far as its
+    /// sling lets it at the end of the last solve. Pressed together, they
+    /// do not slide on each other: it stays until the device lets go.
+    pinned: bool,
     pub(crate) stats: ChainStats,
 
     // One solve.
@@ -221,6 +246,7 @@ impl Chain {
             joined: vec![false; n],
             shares: vec![1.0; n],
             lines: vec![Vec::new(); n],
+            pinned: false,
             stats: ChainStats::default(),
             from: [0.0; 3],
             skip: 0,
@@ -259,11 +285,11 @@ impl Chain {
     /// Put the carabiners where the rope holds them, with the rope coming
     /// from the belay device at `from` straight to point `skip` (rock below
     /// that it lifts off from takes no part). `push`, for a first quickdraw
-    /// the device can reach, is the device's half-space: the unit direction
-    /// from the device along the rope and the least its product with the
-    /// carabiner may be. `rock` is the outline with the rock around every
-    /// bolt. Returns whether the device has pushed the first carabiner as
-    /// far as it goes, short of where it should be.
+    /// the device can reach: the direction across the plane the belayer
+    /// moves in, and how far in that plane the device stays from the
+    /// carabiner. `rock` is the outline with the rock around every bolt.
+    /// Returns whether the device has reached the first carabiner and it
+    /// goes no farther.
     pub(crate) fn solve(
         &mut self,
         from: V3,
@@ -276,6 +302,10 @@ impl Chain {
         self.skip = skip;
         self.push = push.filter(|_| self.lengths.get(skip).is_some_and(|&l| l > 0.0));
         self.start.copy_from_slice(&self.at);
+        // Rock the rope runs straight past is apart from what is above it.
+        for joined in self.joined.iter_mut().take(skip + 1) {
+            *joined = false;
+        }
         self.parted.fill(false);
         self.let_go.clear();
         self.build();
@@ -298,6 +328,9 @@ impl Chain {
         for lines in &mut self.lines {
             lines.retain(|line| line.active);
         }
+        // The device has pushed the first carabiner as far as its sling
+        // lets it: pinned between the two.
+        self.pinned = pushed;
         pushed
     }
 
@@ -334,6 +367,7 @@ impl Chain {
                     index,
                     point,
                     size,
+                    axis: [0.0; 3],
                     active,
                     force: 0.0,
                 };
@@ -345,8 +379,9 @@ impl Chain {
                     self.cons
                         .push(con(Kind::Rock, k, normal, line.stop.offset, line.active));
                 }
-                if let (true, Some((e, h))) = (i == self.skip, self.push) {
-                    self.cons.push(con(Kind::Push, 0, e, h, false));
+                if let (true, Some((axis, short))) = (i == self.skip, self.push) {
+                    let device = con(Kind::Push, 0, self.from, short, false);
+                    self.cons.push(Con { axis, ..device });
                 }
             }
             self.hold.push(hold);
@@ -421,126 +456,135 @@ impl Chain {
         (self.len, self.dir) = (len, dir);
     }
 
-    /// The first carabiner, if the device reaches past it, goes ahead of
-    /// the device along the rope, as far as its limits let it. Whether that
-    /// is short of where the device is.
+    /// The first carabiner, if the device reaches past it, is pushed
+    /// straight ahead of it, out of its reach or as far as its other limits
+    /// let it: pressed together, they do not slide on each other. One the
+    /// device cannot push out of its reach is pinned between them and stays
+    /// until the device lets go. Whether the device has reached it and it
+    /// goes no farther.
     fn meet_push(&mut self) -> bool {
-        let Some((e, h)) = self.push else {
+        let was_pinned = std::mem::take(&mut self.pinned);
+        let range = self.con_first[0]..self.con_first[1];
+        let Some(c) = range.clone().find(|&c| self.cons[c].kind == Kind::Push) else {
             return false;
         };
         let p = self.pos[0];
-        if h - dot(e, p) <= TOUCH {
+        let device = self.cons[c];
+        let reach = device.excess(p);
+        if reach < -TOUCH || !was_pinned && reach <= TOUCH && self.hold[0] == Hold::Free {
             return false;
         }
-        if self.hold[0] != Hold::Free {
-            return true;
-        }
-        let far = self.farthest(0, e);
-        let (here, there) = (dot(e, p), dot(e, far));
-        if there < h - TOUCH {
-            self.pos[0] = far;
+        if was_pinned || self.hold[0] != Hold::Free {
             self.hold[0] = Hold::Pushed;
             return true;
         }
-        // Between two places within all limits lies a third: on the way to
-        // the farthest, where the device stops it.
-        let q = along(
-            p,
-            sub(far, p),
-            ((h - here) / (there - here)).clamp(0.0, 1.0),
-        );
-        let range = self.con_first[0]..self.con_first[1];
-        self.pos[0] = self.feasible(range, q, true);
+        // How far ahead its other limits let it go.
+        let e = scale(device.outward(p), -1.0);
+        let mut room = reach;
+        for con in &self.cons[range] {
+            let at = match con.kind {
+                Kind::Push => continue,
+                Kind::Sling => {
+                    let w = sub(p, con.point);
+                    let (half, c0) = (dot(w, e), dot(w, w) - con.size * con.size);
+                    -half + (half * half - c0).max(0.0).sqrt()
+                }
+                Kind::Rock => {
+                    let out = dot(con.outward(p), e);
+                    if out <= 0.0 {
+                        continue;
+                    }
+                    -con.excess(p) / out
+                }
+            };
+            room = room.min(at.max(0.0));
+        }
+        self.pos[0] = along(p, e, room);
+        if room < reach {
+            self.hold[0] = Hold::Pushed;
+            return true;
+        }
         false
     }
 
-    /// The place of group `g` farthest along `e` within its limits, the
-    /// device's aside: Newton's method on the linear objective, whose
-    /// curvature is the slings'.
-    fn farthest(&mut self, g: usize, e: V3) -> V3 {
-        let range = self.con_first[g]..self.con_first[g + 1];
-        let objective = scale(e, -1.0);
-        let mut p = self.pos[g];
-        loop {
-            let (basis, k, curve, worst) = self.reduce(g, p, objective, false);
-            if worst <= BALANCE {
-                return p;
-            }
-            let mut d = [0.0; 3];
-            for q in &basis[..k] {
-                d = along(d, *q, dot(*q, e) / (curve + FLOOR));
-            }
-            let mut alpha = 1.0;
-            loop {
-                let q = self.feasible(range.clone(), along(p, d, alpha), false);
-                if dot(e, q) > dot(e, p) {
-                    p = q;
-                    break;
-                }
-                alpha *= 0.5;
-                if alpha * norm(d) < TOUCH {
-                    return p;
-                }
-            }
-        }
-    }
-
-    /// For group `g` at `p` pulled along `-gradient`: which limits hold it
-    /// (those it touches, but none that would have to pull) and their
-    /// forces by least squares; then a basis of the directions it can move
-    /// in, their number, the curvature its slings add along them, and how
-    /// far it is from balance. With `device` false the device takes no part.
+    /// For group `g` at `p` pulled along `-gradient`, held by the limits
+    /// that hold it now: their forces by least squares; a basis of the
+    /// directions it can move in and their number; the curvature its slings
+    /// add along them; how far it is from balance; and the first of them,
+    /// in their order, that pulls instead of pushing.
     fn reduce(
         &mut self,
         g: usize,
         p: V3,
         gradient: V3,
-        device: bool,
-    ) -> ([V3; 3], usize, f64, f64) {
-        let range = self.con_first[g]..self.con_first[g + 1];
-        for c in range.clone() {
-            let con = &mut self.cons[c];
-            con.active = (device || con.kind != Kind::Push) && con.excess(p) > -TOUCH;
-            con.force = 0.0;
+    ) -> ([V3; 3], usize, f64, f64, Option<usize>) {
+        let mut normals = [[0.0; 3]; 6];
+        let mut ids = [0usize; 6];
+        let mut count = 0;
+        for c in self.con_first[g]..self.con_first[g + 1] {
+            self.cons[c].force = 0.0;
+            if self.cons[c].active && count < 6 {
+                normals[count] = self.cons[c].outward(p);
+                ids[count] = c;
+                count += 1;
+            }
         }
-        loop {
-            let mut normals = [[0.0; 3]; 6];
-            let mut ids = [0usize; 6];
-            let mut count = 0;
-            for c in range.clone() {
-                if self.cons[c].active && count < 6 {
-                    normals[count] = self.cons[c].outward(p);
-                    ids[count] = c;
-                    count += 1;
-                }
-            }
-            let forces = multipliers(&normals[..count], gradient);
-            let weakest = (0..count).min_by(|&a, &b| forces[a].total_cmp(&forces[b]));
-            if let Some(j) = weakest.filter(|&j| forces[j] < -BALANCE) {
-                self.cons[ids[j]].active = false;
-                continue;
-            }
-            let (basis, k) = complement(&normals[..count]);
-            let mut residual = 0.0_f64;
-            for q in &basis[..k] {
-                residual = residual.max(dot(*q, gradient).abs());
-            }
-            let mut curve = 0.0;
-            for j in 0..count {
-                let con = &mut self.cons[ids[j]];
-                con.force = forces[j];
-                if con.kind == Kind::Sling {
-                    curve += forces[j].max(0.0) / con.size;
-                }
-            }
-            return (basis, k, curve, residual);
+        let forces = multipliers(&normals[..count], gradient);
+        let (basis, k) = complement(&normals[..count]);
+        let mut residual = 0.0_f64;
+        for q in &basis[..k] {
+            residual = residual.max(dot(*q, gradient).abs());
         }
+        let mut curve = 0.0;
+        let mut pulling = None;
+        for j in 0..count {
+            let con = &mut self.cons[ids[j]];
+            con.force = forces[j];
+            if con.kind == Kind::Sling {
+                curve += forces[j].max(0.0) / con.size;
+            }
+            if forces[j] < -BALANCE && pulling.is_none() {
+                pulling = Some(ids[j]);
+            }
+        }
+        (basis, k, curve, residual, pulling)
     }
 
-    /// Newton's method on the groups as they are, until the pulls balance
-    /// or no step shortens the rope.
+    /// Newton's method on the groups as they are, held by the limits they
+    /// touch (an active set): until the pulls balance on those, then let go
+    /// of one that pulls, if any does, and on again. Ends when they balance
+    /// and every limit pushes, or no step shortens the rope.
+    ///
+    /// Between changes of the limits that hold, the rope gets shorter, so no
+    /// set of them comes back, except where a step is stopped at once by a
+    /// limit it already touches (a carabiner on its sling and on the device
+    /// at once). Against cycling there, the limit let go of and the limit
+    /// met are always the first in their order (Bland's rule). And a step
+    /// after letting go of a limit leads away from it, by its pull (the
+    /// gradient times the step is that pull times the step's way out of
+    /// it); one that is stopped by it at once shows its pull to be rounding:
+    /// the pulls balance.
     fn newton(&mut self) {
+        for g in 0..self.groups() {
+            let range = self.con_first[g]..self.con_first[g + 1];
+            let free = self.hold[g] == Hold::Free;
+            if free {
+                // Within every limit: a carabiner parted from another, or
+                // stopped at the rock, is put back onto the limits it
+                // crossed by a hair. Where that fails it is out of them,
+                // which counts against the search ([`ChainStats`]).
+                match self.feasible(range.clone(), self.pos[g], true) {
+                    Some(p) => self.pos[g] = p,
+                    None => self.stats.unbalanced += 1,
+                }
+            }
+            let p = self.pos[g];
+            for con in &mut self.cons[range] {
+                con.active = free && con.excess(p) > -TOUCH;
+            }
+        }
         self.remeasure();
+        let mut let_go = None;
         loop {
             self.stats.iterations += 1;
             // Carabiners at one place are one.
@@ -551,15 +595,23 @@ impl Chain {
                 }
             }
             let mut worst = 0.0_f64;
+            let mut pulling = None;
             for g in 0..self.groups() {
                 if self.hold[g] == Hold::Free {
-                    worst = worst.max(self.prepare(g));
+                    let (residual, pulls) = self.prepare(g);
+                    worst = worst.max(residual);
+                    pulling = pulling.or(pulls);
                 } else {
                     self.dof[g] = 0;
                 }
             }
             if worst <= BALANCE {
-                return;
+                let Some(c) = pulling else {
+                    return;
+                };
+                self.cons[c].active = false;
+                let_go = Some(c);
+                continue;
             }
             let mut damping = FLOOR;
             let slope = loop {
@@ -568,16 +620,21 @@ impl Chain {
                 }
                 damping *= 1e3;
             };
-            if !self.line_search(slope) && !self.join_shortest() {
-                self.stats.unbalanced += 1;
-                return;
+            match self.line_search(slope) {
+                Some(met) if met.is_some() && met == let_go => return,
+                Some(_) => let_go = None,
+                None if self.join_shortest() => let_go = None,
+                None => {
+                    self.stats.unbalanced += 1;
+                    return;
+                }
             }
         }
     }
 
-    /// Gradient, limits, basis and right-hand side of group `g`; returns
-    /// how far it is from balance.
-    fn prepare(&mut self, g: usize) -> f64 {
+    /// Gradient, basis and right-hand side of group `g`; returns how far it
+    /// is from balance and its first limit that pulls ([`Chain::reduce`]).
+    fn prepare(&mut self, g: usize) -> (f64, Option<usize>) {
         let last = g + 1 == self.groups();
         let mut gradient = along(self.dir[g], UP, self.weights[g]);
         gradient = if last {
@@ -586,7 +643,7 @@ impl Chain {
             sub(gradient, self.dir[g + 1])
         };
         self.grad[g] = gradient;
-        let (basis, k, curve, residual) = self.reduce(g, self.pos[g], gradient, true);
+        let (basis, k, curve, residual, pulling) = self.reduce(g, self.pos[g], gradient);
         self.basis[g] = basis;
         self.dof[g] = k;
         self.curve[g] = curve;
@@ -599,7 +656,7 @@ impl Chain {
                 dot(basis[j], self.dir[g + 1])
             };
         }
-        residual
+        (residual, pulling)
     }
 
     /// One block-tridiagonal solve for the Newton step of every group, with
@@ -707,13 +764,68 @@ impl Chain {
         off
     }
 
-    /// Take as much of the Newton step, kept within the limits, as shortens
-    /// the rope enough; no further than where it brings two carabiners
-    /// together, and those it brings close enough become one. Whether any
-    /// step did.
-    fn line_search(&mut self, slope: f64) -> bool {
+    /// Take as much of the Newton step as shortens the rope enough: no
+    /// further than the first limit it meets, which then holds, and than
+    /// where it brings two carabiners together, which become one if close
+    /// enough. `None` if no step did; else the limit it was stopped by at
+    /// once, if it was.
+    fn line_search(&mut self, slope: f64) -> Option<Option<usize>> {
         let groups = self.groups();
         let mut alpha = 1.0_f64;
+        let mut meets = None;
+        for g in 0..groups {
+            if self.dof[g] == 0 {
+                continue;
+            }
+            let (p, d) = (self.pos[g], self.step[g]);
+            let range = self.con_first[g]..self.con_first[g + 1];
+            for (c, con) in self
+                .cons
+                .iter()
+                .enumerate()
+                .take(range.end)
+                .skip(range.start)
+            {
+                if con.active {
+                    continue;
+                }
+                // Where the step meets it; at once if it touches it and
+                // the step leads out.
+                let out = dot(con.outward(p), d);
+                let at = if con.excess(p) > -TOUCH {
+                    if out <= 0.0 {
+                        continue;
+                    }
+                    0.0
+                } else if con.kind == Kind::Sling {
+                    let w = sub(p, con.point);
+                    let (a, half) = (dot(d, d), dot(w, d));
+                    let c0 = dot(w, w) - con.size * con.size;
+                    (-half + (half * half - a * c0).max(0.0).sqrt()) / a
+                } else if con.kind == Kind::Push {
+                    // Into the device's reach from outside it.
+                    let w = con.across(p);
+                    let v = along(d, con.axis, -dot(d, con.axis));
+                    let (a, half) = (dot(v, v), dot(w, v));
+                    let c0 = dot(w, w) - con.size * con.size;
+                    let root = half * half - a * c0;
+                    if half >= 0.0 || root < 0.0 {
+                        continue;
+                    }
+                    (-half - root.sqrt()) / a
+                } else {
+                    if out <= 0.0 {
+                        continue;
+                    }
+                    -con.excess(p) / out
+                };
+                // The first in their order of those met first.
+                if at < alpha {
+                    alpha = at;
+                    meets = Some(c);
+                }
+            }
+        }
         let mut closes = None;
         for s in 1..groups {
             let delta = sub(self.step[s], self.step[s - 1]);
@@ -730,6 +842,7 @@ impl Chain {
                 let meet =
                     left.sqrt() <= MEETING * self.len[s] || self.len[s] <= MEETING * squared.sqrt();
                 alpha = at;
+                meets = None;
                 closes = Some((s, meet));
             }
         }
@@ -741,24 +854,22 @@ impl Chain {
             std::mem::take(&mut self.trial_dir),
         );
         let found = loop {
+            let mut within = true;
             for g in 0..groups {
-                trial[g] = if self.dof[g] == 0 {
-                    self.pos[g]
-                } else {
-                    let range = self.con_first[g]..self.con_first[g + 1];
-                    self.feasible(range, along(self.pos[g], self.step[g], alpha), true)
-                };
+                trial[g] = self.pos[g];
+                if self.dof[g] > 0 {
+                    match self.retract(g, along(self.pos[g], self.step[g], alpha), meets) {
+                        Some(q) => trial[g] = q,
+                        None => within = false,
+                    }
+                }
             }
             let phi = self.measure(&trial, &mut trial_len, &mut trial_dir);
-            let mut moved = 0.0;
-            for g in 0..groups {
-                moved += dot(self.grad[g], sub(trial[g], self.pos[g]));
-            }
-            if phi <= self.phi + ARMIJO * moved.min(alpha * slope).min(0.0) + noise {
+            if within && phi <= self.phi + ARMIJO * alpha * slope + noise {
                 break true;
             }
             alpha *= 0.5;
-            closes = None;
+            (meets, closes) = (None, None);
             if alpha * longest <= f64::EPSILON * (1.0 + self.phi.abs()) {
                 break false;
             }
@@ -768,6 +879,9 @@ impl Chain {
             std::mem::swap(&mut self.len, &mut trial_len);
             std::mem::swap(&mut self.dir, &mut trial_dir);
             self.phi = self.measure(&self.pos, &mut trial_len, &mut trial_dir);
+            if let Some(c) = meets {
+                self.cons[c].active = true;
+            }
         }
         (self.trial, self.trial_len, self.trial_dir) = (trial, trial_len, trial_dir);
         if let Some((s, true)) = closes {
@@ -775,13 +889,36 @@ impl Chain {
                 self.remeasure();
             }
         }
-        found
+        found.then_some(meets.filter(|_| alpha == 0.0))
+    }
+
+    /// Group `g` at `q`, put back onto the limits that hold it and onto
+    /// `meets` if that is one of its own; `None` if that breaks another.
+    fn retract(&self, g: usize, q: V3, meets: Option<usize>) -> Option<V3> {
+        let range = self.con_first[g]..self.con_first[g + 1];
+        let mut on = [0usize; 6];
+        let mut count = 0;
+        for c in range.clone() {
+            if (self.cons[c].active || meets == Some(c)) && count < 6 {
+                on[count] = c;
+                count += 1;
+            }
+        }
+        let q = if count > 0 {
+            self.onto(&on[..count], q)?
+        } else {
+            q
+        };
+        range
+            .clone()
+            .all(|c| on[..count].contains(&c) || self.cons[c].excess(q) <= TOUCH)
+            .then_some(q)
     }
 
     /// The place nearest `p` within the limits `range`, the device's only if
     /// `device`: onto the most broken limit, then onto it and the next most
     /// broken, and so on until none is broken.
-    fn feasible(&self, range: std::ops::Range<usize>, p: V3, device: bool) -> V3 {
+    fn feasible(&self, range: std::ops::Range<usize>, p: V3, device: bool) -> Option<V3> {
         let mut on = [0usize; 6];
         let mut count = 0;
         let mut q = p;
@@ -792,26 +929,27 @@ impl Chain {
                     (device || self.cons[c].kind != Kind::Push) && !on[..count].contains(&c)
                 })
                 .map(|c| (c, self.cons[c].excess(q)))
-                .filter(|&(_, excess)| excess > TOUCH)
+                .filter(|&(_, excess)| excess > 0.0)
                 .max_by(|a, b| a.1.total_cmp(&b.1));
             let Some((c, _)) = broken else {
-                return q;
+                return Some(q);
             };
             if count == 6 {
-                return q;
+                return None;
             }
             on[count] = c;
             count += 1;
-            q = self.onto(&on[..count], p);
+            q = self.onto(&on[..count], p)?;
         }
     }
 
     /// The place nearest `p` on all the limits `on` at once: Gauss-Newton,
-    /// for as long as that brings it closer.
-    fn onto(&self, on: &[usize], p: V3) -> V3 {
+    /// for as long as that brings it closer; `None` if that is not onto
+    /// them. (From nearer, it is.)
+    fn onto(&self, on: &[usize], p: V3) -> Option<V3> {
         if let [c] = on {
             let con = &self.cons[*c];
-            return match con.kind {
+            return Some(match con.kind {
                 Kind::Sling => {
                     let d = sub(p, con.point);
                     let l = norm(d);
@@ -821,8 +959,17 @@ impl Chain {
                         p
                     }
                 }
-                _ => along(p, con.point, con.size - dot(con.point, p)),
-            };
+                Kind::Rock => along(p, con.point, con.size - dot(con.point, p)),
+                Kind::Push => {
+                    let w = con.across(p);
+                    let l = norm(w);
+                    if l > 0.0 {
+                        along(p, w, con.size / l - 1.0)
+                    } else {
+                        p
+                    }
+                }
+            });
         }
         let mut q = p;
         let mut last = f64::INFINITY;
@@ -836,7 +983,7 @@ impl Chain {
                 worst = worst.max(excess[j].abs());
             }
             if worst <= 0.01 * TOUCH || worst >= last {
-                return q;
+                return (worst <= TOUCH).then_some(q);
             }
             last = worst;
             let lambda = solve_gram(&normals[..on.len()], &excess[..on.len()]);
@@ -873,7 +1020,7 @@ impl Chain {
         let q = match (self.hold[g0], self.hold[g1]) {
             (Hold::Free, Hold::Free) => {
                 let middle = scale(along(self.pos[g0], self.pos[g1], 1.0), 0.5);
-                self.feasible(range.clone(), middle, true)
+                self.feasible(range.clone(), middle, true)?
             }
             (Hold::Free, _) => self.pos[g1],
             _ => self.pos[g0],
@@ -1018,12 +1165,6 @@ impl Chain {
         }
         if changed {
             self.build();
-            for g in 0..self.groups() {
-                if self.hold[g] == Hold::Free {
-                    let range = self.con_first[g]..self.con_first[g + 1];
-                    self.pos[g] = self.feasible(range, self.pos[g], true);
-                }
-            }
         }
         changed
     }
@@ -1034,13 +1175,8 @@ impl Chain {
         for g in 0..self.groups() {
             let (a, b) = (self.first[g], self.first[g + 1]);
             let bolts = (a..b).filter(|&i| self.lengths[i] == 0.0).count();
-            let mut total = 0.0;
-            for i in a..b {
-                self.shares[i] = if bolts > 0 {
-                    (self.lengths[i] == 0.0) as u8 as f64
-                } else {
-                    0.0
-                };
+            for (share, &length) in self.shares[a..b].iter_mut().zip(&self.lengths[a..b]) {
+                *share = if bolts > 0 && length == 0.0 { 1.0 } else { 0.0 };
             }
             if bolts == 0 {
                 for c in self.con_first[g]..self.con_first[g + 1] {
@@ -1050,12 +1186,10 @@ impl Chain {
                     }
                 }
             }
-            for i in a..b {
-                total += self.shares[i];
-            }
-            for i in a..b {
-                self.shares[i] = if total > 0.0 {
-                    self.shares[i] / total
+            let total: f64 = self.shares[a..b].iter().sum();
+            for share in &mut self.shares[a..b] {
+                *share = if total > 0.0 {
+                    *share / total
                 } else {
                     1.0 / (b - a) as f64
                 };
@@ -1389,12 +1523,8 @@ mod tests {
         (bolts, lengths)
     }
 
-    /// The belay device 0.3 m short of the first carabiner, along the rope.
-    fn device(chain: &Chain, from: V3) -> Option<(V3, f64)> {
-        let e = sub(chain.at[0], from);
-        let e = scale(e, 1.0 / norm(e));
-        Some((e, dot(e, from) + 0.3))
-    }
+    /// The belay device, 0.3 m from the first carabiner in the plane z = 0.
+    const DEVICE: Option<(V3, f64)> = Some(([0.0, 0.0, 1.0], 0.3));
 
     /// The largest force, per unit of rope tension, that no limit at hand
     /// balances on any free group of carabiners, and the most any limit is
@@ -1412,8 +1542,9 @@ mod tests {
                 assert_eq!(chain.at[i], p);
                 broken = broken.max(norm(sub(p, chain.bolts[i])) - chain.lengths[i]);
             }
-            if let (0, Some((e, h))) = (a, push) {
-                broken = broken.max(h - dot(e, p));
+            let across = |p: V3| [p[0] - from[0], p[1] - from[1], 0.0];
+            if let (0, Some((_, short))) = (a, push) {
+                broken = broken.max(short - norm(across(p)));
             }
             if (a..b).any(|i| chain.lengths[i] == 0.0) {
                 continue;
@@ -1437,9 +1568,9 @@ mod tests {
                     normals.push(unit(d));
                 }
             }
-            if let (0, Some((e, h))) = (a, push) {
-                if dot(e, p) <= h + 1e-9 {
-                    normals.push(scale(e, -1.0));
+            if let (0, Some((_, short))) = (a, push) {
+                if norm(across(p)) <= short + 1e-9 {
+                    normals.push(scale(across(p), -1.0 / norm(across(p))));
                 }
             }
             worst = worst.max(norm(held_rest(&normals, pull)));
@@ -1453,7 +1584,7 @@ mod tests {
             let (bolts, lengths) = wandering(seed, 30, 1.2);
             let mut chain = Chain::new(&bolts, &lengths, 0.002);
             let from = [0.5, 1.0, 0.0];
-            let push = device(&chain, from);
+            let push = DEVICE;
             chain.solve(from, 0, push, None);
             let (worst, broken) = imbalance(&chain, from, push);
             assert!(worst < 1e-8, "seed {seed}: unbalanced by {worst:e}");
@@ -1467,9 +1598,10 @@ mod tests {
 
     #[test]
     fn there_is_one_place_for_the_carabiners_whatever_the_start() {
-        // Quickdraws that cannot reach each other: with no two touching, the
-        // least length of rope is the only balance. (Touching ones keep
-        // their order, which depends on where they came from.)
+        // With no two carabiners touching, the least length of rope is the
+        // only balance. (Touching ones keep their order, which depends on
+        // where they came from: a start that brings two together may end
+        // with them together.)
         for seed in 1..=20 {
             let (bolts, lengths) = wandering(seed, 12, 0.3);
             let from = [0.5, 1.0, 0.0];
@@ -1486,6 +1618,9 @@ mod tests {
                 thrown.at[i] = add(bolts[i], scale(d, lengths[i] * r.next() / norm(d)));
             }
             thrown.solve(from, 0, None, None);
+            if thrown.joined.iter().any(|&j| j) {
+                continue;
+            }
             for i in 0..bolts.len() {
                 let apart = norm(sub(hanging.at[i], thrown.at[i]));
                 assert!(
@@ -1520,23 +1655,68 @@ mod tests {
         let bolts = [[0.0, 3.0, 0.0], [0.4, 6.0, 0.0]];
         let mut chain = Chain::new(&bolts, &[1.0, 0.0], 0.002);
         let from = [0.0, 2.5, 0.0];
-        let e = [0.0, 1.0, 0.0];
-        let push = Some((e, 2.5 + 0.3));
+        let push = DEVICE;
         assert!(!chain.solve(from, 0, push, None));
+        // 0.3 m from the device, on the straight rope to the bolt above.
         let c = chain.at[0];
-        assert!((c[1] - 2.8).abs() < 1e-9, "{c:?}");
+        let up = sub(bolts[1], from);
+        let expected = along(from, up, 0.3 / norm(up));
+        assert!(norm(sub(c, expected)) < 1e-3, "{c:?}");
         assert!(norm(sub(c, bolts[0])) < 1.0 - 1e-3, "the sling is slack");
         let (worst, broken) = imbalance(&chain, from, push);
         assert!(worst < 1e-8 && broken < 1e-9, "{worst:e} {broken:e}");
-        // Higher than the sling reaches: as far as it goes, and the belayer
-        // is told.
-        let from = [0.0, 3.9, 0.0];
-        assert!(chain.solve(from, 0, Some((e, 4.2)), None));
+        // The device going on up pushes it up the rope until the sling is
+        // taut above the bolt. There the carabiner is pinned between sling
+        // and device, and the device stops: the belayer is told, and stays
+        // told.
+        let mut y = 2.5;
+        let mut stopped = None;
+        while y < 3.75 {
+            y += 0.001;
+            if chain.solve([0.0, y, 0.0], 0, push, None) {
+                stopped.get_or_insert(y);
+            } else {
+                assert!(stopped.is_none(), "{y}");
+            }
+        }
+        let y = stopped.expect("the device stops");
+        assert!(y > 3.68 && y < 3.71, "{y}");
+        let c = chain.at[0];
         assert!(
-            norm(sub(chain.at[0], [0.0, 4.0, 0.0])) < 1e-6,
-            "{:?}",
-            chain.at[0]
+            (norm(sub(c, bolts[0])) - 1.0).abs() < 1e-9 && c[1] > 3.99,
+            "{c:?}"
         );
+    }
+
+    #[test]
+    fn a_carabiner_on_its_sling_and_on_the_device_at_once_is_held_by_both() {
+        // The carabiner hangs at its sling's full length and the device just
+        // touches it, from below and from the side: two limits touched at
+        // once, the case where a step can be stopped before it starts. The
+        // rope pulls it into both, so both hold it, and it stays.
+        let bolts = [[0.0, 3.0, 0.0], [0.4, 6.0, 0.0]];
+        for (x, y) in [
+            (0.0, -0.3_f64),
+            (-0.3, 0.0),
+            (0.3, 0.0),
+            (0.2, -0.2),
+            (-0.25, -0.1),
+        ] {
+            let from = [x, 2.0 + y, 0.0];
+            let push = Some(([0.0, 0.0, 1.0], x.hypot(y)));
+            let mut chain = Chain::new(&bolts, &[1.0, 0.0], 0.002);
+            chain.solve(from, 0, push, None);
+            let (worst, broken) = imbalance(&chain, from, push);
+            assert!(
+                worst < 1e-8 && broken < 1e-9,
+                "{from:?}: {worst:e} {broken:e}"
+            );
+            assert_eq!(chain.stats.unbalanced, 0, "{from:?}");
+            // A second solve from there changes nothing.
+            let before = chain.at[0];
+            chain.solve(from, 0, push, None);
+            assert!(norm(sub(chain.at[0], before)) < 1e-12, "{from:?}");
+        }
     }
 
     #[test]
@@ -1546,20 +1726,19 @@ mod tests {
         let bolts = [[0.0, 3.0, 0.0], [0.0, 3.3, 0.0], [1.5, 7.0, 0.0]];
         let lengths = [1.0, 1.0, 0.0];
         let mut chain = Chain::new(&bolts, &lengths, 0.002);
-        let e = [0.0, 1.0, 0.0];
         let at = |y: f64| [0.0, y, 0.0];
-        chain.solve(at(0.5), 0, Some((e, 0.8)), None);
+        chain.solve(at(0.5), 0, DEVICE, None);
         assert!(!chain.joined[1]);
         let low = chain.at[1][1];
         // The device comes up under both.
         let mut lift = 0.5;
         while lift < 3.5 {
             lift += 0.01;
-            chain.solve(at(lift), 0, Some((e, lift + 0.3)), None);
+            chain.solve(at(lift), 0, DEVICE, None);
             let (a, b) = (chain.at[0], chain.at[1]);
             // In order along the rope: never the lower above the higher.
             assert!(a[1] <= b[1] + 1e-9, "{lift}: {a:?} {b:?}");
-            let (worst, broken) = imbalance(&chain, at(lift), Some((e, lift + 0.3)));
+            let (worst, broken) = imbalance(&chain, at(lift), DEVICE);
             assert!(
                 worst < 1e-8 && broken < 1e-9,
                 "{lift}: {worst:e} {broken:e}"
@@ -1574,8 +1753,8 @@ mod tests {
         // And back down: they part.
         while lift > 0.5 {
             lift -= 0.01;
-            chain.solve(at(lift), 0, Some((e, lift + 0.3)), None);
-            let (worst, broken) = imbalance(&chain, at(lift), Some((e, lift + 0.3)));
+            chain.solve(at(lift), 0, DEVICE, None);
+            let (worst, broken) = imbalance(&chain, at(lift), DEVICE);
             assert!(
                 worst < 1e-8 && broken < 1e-9,
                 "{lift}: {worst:e} {broken:e}"
