@@ -22,8 +22,3 @@ In the owner's order. A new physical mechanism is planned with the owner before 
 7. **A belayer pulled in from far away** braces their feet against the wall, and that takes time. A draft of the options exists.
 8. **A quickdraw draping over a lip:** plan with the owner first.
 9. **Code clean-up** left from the frontend review: the click dispatcher, one parser for the link to a setup, CSS by component.
-10. **Texts on the wall configuration page:** ask the owner which.
-11. **Questions for the owner:**
-    - the default carabiner friction, 0.17 or 0.20;
-    - whether results that looked too small (Hard catch, weights, zigzag) need other guesses;
-    - HowNOT2's data, once hownot2.com is allowed for the sandbox.
