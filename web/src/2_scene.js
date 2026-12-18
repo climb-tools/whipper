@@ -504,8 +504,8 @@ function loadedDraws(D, sc, t, pieces, along, up, y) {
     const h = [(hg[0] - p[0]) / L, (hg[1] - p[1]) / L, (hg[2] - p[2]) / L], cl = Math.hypot(c[0] - p[0], c[1] - p[1], c[2] - p[2]) || 1;
     const sv = [(c[0] - p[0]) / cl, (c[1] - p[1]) / cl, (c[2] - p[2]) / cl], rd = R > 1e-9 ? [o[0] / R, o[1] / R, o[2] / R] : sv;
     let d = [lerp(sv[0], rd[0], a), lerp(sv[1], rd[1], a), lerp(sv[2], rd[2], a)];
-    if (i === 0 && m === 0 && sc.raw && sc.raw.pointsAt) { // where the model has the first carabiner: a belayer pulled into it pushes it up the rope
-      const e = sc.raw.pointsAt[0].map((a) => interp(a, t));
+    if (i === 0 && sc.raw && sc.raw.pointsAt) { // where the model has the first carabiner: a belayer pulled into it pushes it up the rope
+      const e = sc.raw.pointsAt[m].map((a) => interp(a, t));
       const hq = [p[0] + h[0] * L, p[1] + h[1] * L, p[2] + h[2] * L], q = [lerp(hq[0], e[0], w), lerp(hq[1], e[1], w), lerp(hq[2], e[2], w)];
       out[i] = D.front ? [q[2], q[1]] : [q[0], q[1]];
       continue;

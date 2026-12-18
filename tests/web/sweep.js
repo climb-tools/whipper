@@ -167,7 +167,7 @@ function cornerSweep(pg, ok) {
 }
 /* Rope on rock over the catch (rockMean in 1_core.js): from the belayer to the climber, where everyone is from the rope
    coming tight to the climber's peak force. A bulge over the belayer holds the rope only when they stand close to it; a lip below the last quickdraw holds
-   the rope that runs down to the climber; a wall with no rock in the way is simulated once, as before. */
+   the rope that runs down to the climber; a wall with no rock in the way is simulated once. */
 function wholeRope(pg, ok) {
   const { W, S } = pg;
   const fall = (ctrl, draws, out, set, above) => {

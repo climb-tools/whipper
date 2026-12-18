@@ -118,7 +118,7 @@ pub struct LeadFall {
     pub belayer_start_speed: f64,
     /// How far the belayer means to step back from where they stand, in m:
     /// there their legs stop carrying them back, and the ground's grip brakes
-    /// them. Nothing holds them there.
+    /// them like any slide.
     pub belayer_step_back: f64,
     /// A soft catch: the belayer jumps. This is how high the jump would take
     /// them with no rope attached, in m; zero is no jump.
@@ -2426,9 +2426,9 @@ pub fn survey(fall: &LeadFall) -> Result<Survey, SetupError> {
 /// The belayer as a body in the vertical plane through the belay and the
 /// first quickdraw, moved by the rope and gravity, and by their own legs
 /// while they step back on purpose, and held by the ground and its grip, the
-/// rock, the first quickdraw and a tether, and by nothing else. Nothing
-/// stops them under the first bolt or where they stood: lifted, they swing
-/// about the first carabiner, past its plumb line and back. `along` is how
+/// rock, the first quickdraw and a tether. Lifted, they swing about the
+/// point their rope runs straight to (the first carabiner, or rock below
+/// it), past its plumb line and back. `along` is how
 /// far they have moved over the ground toward the first bolt, `up` how far
 /// they have been lifted, both in m from where they stood.
 struct BelayerBody {
@@ -3040,7 +3040,8 @@ pub fn simulate(
         a * a + b * b - 2.0 * a * b * cosines[k]
     }
     // Record the instant `t`: the climber `height` up and `x` out, falling
-    // at `speed`, and the tension in every piece of rope.
+    // at `speed`, the tension in every piece of rope, and where every point
+    // of the route is.
     let record = |out: &mut Outcome,
                   [t, height, speed, x]: [f64; 4],
                   rope: &Spans,
@@ -3523,14 +3524,14 @@ mod tests {
     }
 
     #[test]
-    fn everything_comes_to_rest_in_balance() {
+    fn the_climber_comes_to_rest_and_the_belayer_swings_under_the_first_quickdraw() {
         let fall = LeadFall::example();
         let o = run(&fall, 8.0);
         let last = o.samples.last().unwrap();
         assert!(last.climber_speed.abs() < 1e-3);
         assert!(close(last.climber_force, fall.climber_mass * fall.g, 1e-3));
         // The belayer, lifted, swings to and fro under the first quickdraw
-        // like a pendulum: nothing stops them under it. The swing dies down
+        // like a pendulum. The swing dies down
         // slowly, it stays centred under the quickdraw (a metre in from where
         // they stood), and over whole swings the rope carries their weight.
         let swing = |from: f64, to: f64| {
@@ -3573,8 +3574,7 @@ mod tests {
 
     /// A belayer who stands nearly under the first bolt is lifted toward the
     /// first carabiner, which the rope holds out over them toward the second
-    /// quickdraw: they swing out past where they stood, and nothing holds
-    /// them there.
+    /// quickdraw: they swing out past where they stood.
     #[test]
     fn a_belayer_is_not_held_where_they_stood() {
         let fall = LeadFall {
@@ -4757,7 +4757,8 @@ mod tests {
     fn a_belayer_right_under_the_first_bolt_is_caught_like_their_neighbours() {
         // A 25 degree overhang, first bolt 1.48 m out from the foot of the
         // wall. The loaded quickdraw swings out past a belayer who stands
-        // just beyond the point under the bolt. That must not move them.
+        // just beyond the point under the bolt. They are caught like their
+        // neighbours: the same peak within 3 %, no unsettled steps, lifted.
         let (sin, cos) = 25.0_f64.to_radians().sin_cos();
         let wall = |belay_x: f64| LeadFall {
             climber_mass: 75.0,
@@ -5163,9 +5164,9 @@ mod tests {
     }
 
     /// A belayer who stands behind the first bolt, nearer the wall under an
-    /// overhang of 40°, is pulled out from the wall. Nothing stops them at
-    /// the bolt's plumb line: lifted, they swing out past it and back, and
-    /// only the rock keeps them off it.
+    /// overhang of 40°, is pulled out from the wall. Lifted, they swing out
+    /// past the bolt's plumb line and back, and only the rock keeps them off
+    /// it.
     #[test]
     fn a_belayer_behind_the_first_bolt_swings_out_past_it_and_back() {
         let tilt = 40f64.to_radians();

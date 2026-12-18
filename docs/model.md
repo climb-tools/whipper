@@ -92,18 +92,18 @@ Besides the forces, the model reports what the fall runs into:
   0.3 m short of it without a bounce, and the speed of the impact is recorded. With the
   rope running straight up, a 1 m quickdraw stops them 0.7 m above its bolt. While the
   sling is slack the carabiner rides on the rope where it runs straight.
-- **Belayer pulled past the first bolt.** Nothing stops a belayer under the first
-  bolt. One who is dragged over the ground runs on until their grip, the rock or the
-  first quickdraw stops them; one who is lifted swings about the first carabiner like a
-  pendulum, past its plumb line and back. A belayer who stands behind the first bolt,
+- **Belayer pulled past the first bolt.** Only forces move the belayer: the rope, their
+  weight, the ground's grip, the rock and the first quickdraw. One who is dragged over
+  the ground runs on until their grip, the rock or the first quickdraw stops them; one
+  who is lifted swings about the first carabiner like a pendulum, past its plumb line
+  and back. A belayer who stands behind the first bolt,
   nearer the wall under an overhang, is pulled out from the wall and swings out past it.
 - **Belayer into the wall.** With `--wall <degrees>` the rock face is a plane rising
   from `x = 0` on the ground, tilted that many degrees past vertical; past an outline
   (`wall_profile`, what the page sends) it is the outline's straight sections. A
   belayer's harness comes no closer to it than 0.25 m: one who is dragged into it stops
   there, the speed of the impact is recorded, and from then on they are lifted along
-  the face. On a slab that is well before the point under the first quickdraw, which
-  lies inside the rock. A belayer who swings back into the rock is stopped the same way.
+  the face. A belayer who swings back into the rock is stopped the same way.
 - **Climber into the wall.** With `--push-off <m/s>` the climber is not a weight on the
   plumb line under the last carabiner. Their harness starts 0.3 m out from the rock at
   their height, which on an overhang is well out from the carabiner; they leave the wall at
@@ -311,7 +311,12 @@ Nothing is allocated inside the time loop.
   do not swing, have their own friction coefficient, and cost nothing while the rope
   would lift off them. The first point can be rock (a bulge between the belayer and
   the first quickdraw), and so can the last (a lip the climber falls past); the height
-  above the last bolt is still counted from the last quickdraw. Finding those points is
+  above the last bolt is still counted from the last quickdraw. Off such a point at an
+  end the rope runs straight past it, from the belayer to the first point it bends
+  over and from the last quickdraw to the climber, and only the outline keeps the
+  belayer and the climber off the rock there: with a belayer who can move, rock below
+  the first quickdraw needs the outline, and so does rock beyond the last with a
+  climber who swings. Finding those points is
   left to the caller. The page does it twice for a fall with rock: once with everyone
   where they start, and once with the rock the whole rope touches during the catch,
   from the belayer to the climber, on average from the rope coming tight to the

@@ -82,9 +82,9 @@
 //!   swing), 2 whether friction holds them on the rock before the rope
 //!   comes taut (1 or 0), 3 at what height, in m (0 if not).
 //!
-//! Header 24 (whether the climber swings) is what the model did, so it is 0
+//! Header 23 (whether the climber swings) is what the model did, so it is 0
 //! on a slab given as a plane.
-//! The climber's hardest meeting with the rock (25 and 26) can come before
+//! The climber's hardest meeting with the rock (24 and 25) can come before
 //! the rope is taut past an outline; its time is then negative.
 
 use crate::lead::{simulate, survey, Body, Catch, LeadFall, Point, Rock, Sample, Swing};
@@ -329,10 +329,11 @@ fn lead_with(input: &[f64], settings: &Settings) -> Result<(Vec<f64>, Vec<f64>),
     let outcome =
         simulate(&fall, dt, t_end, sample_every.max(1.0) as usize).map_err(|e| e.to_string())?;
 
-    let spans = outcome.peak_draw_loads.len() + 1;
-    let mut out = Vec::with_capacity(
-        HEADER + outcome.peak_draw_loads.len() + (SAMPLE + 4 * spans - 3) * outcome.samples.len(),
-    );
+    let draws = outcome.peak_draw_loads.len();
+    let spans = draws + 1;
+    let points = 3 * draws;
+    let mut out =
+        Vec::with_capacity(HEADER + draws + (SAMPLE + spans + points) * outcome.samples.len());
     out.extend_from_slice(&[
         outcome.samples.len() as f64,
         outcome.peak_draw_loads.len() as f64,
@@ -397,7 +398,6 @@ fn lead_with(input: &[f64], settings: &Settings) -> Result<(Vec<f64>, Vec<f64>),
             climber_out,
         ]);
         out.extend_from_slice(&outcome.span_tension_samples[i * spans..(i + 1) * spans]);
-        let points = 3 * (spans - 1);
         out.extend_from_slice(&outcome.point_samples[i * points..(i + 1) * points]);
     }
     let mut extra = vec![

@@ -86,6 +86,5 @@ warning says what happens, why it matters and what to change.
 5. **Belayer pulled far from the wall** (last): "how many G and what direction they
    come from. falling and being dragged can be a real problem". Ask what they see at
    the crag first.
-6. **Questions:** default carabiner friction 0.17 or 0.20; the wording of the "belayer
-   pulled to below the first quickdraw" warning; whether results the owner found too
-   small (hard catch, weights, zigzag) need other guesses.
+6. **Questions:** default carabiner friction 0.17 or 0.20; whether results the owner
+   found too small (hard catch, weights, zigzag) need other guesses.
