@@ -510,6 +510,7 @@ table.t.as td:last-child{width:28%;color:var(--ink2)}
 .infop svg{flex:none}
 .infop .x{position:absolute;right:8px;top:8px;width:28px;height:28px;border-radius:50%;background:var(--haze2);display:grid;place-items:center;color:var(--ink)}
 .infop .x svg{width:11px;height:11px}
+.infop.film{width:min(400px,100%)} /* the film's key: each mark as a pill with a number */
 .stage.panair svg.scene{touch-action:none;cursor:grab}
 .stage.panair.dragging svg.scene{cursor:grabbing}
 .hd.lbl{cursor:pointer}
@@ -594,11 +595,11 @@ table.t.as td:last-child{width:28%;color:var(--ink2)}
   .tools.build .viewsw button[aria-pressed="true"]{width:76px}
   .tools.build .viewsw button[aria-pressed="false"] span{display:none}
   .tools.build .viewsw button svg{width:13px;height:13px}
-  .stagetop .sstep{top:48px;left:48px;right:0}
+  .stagetop .sstep{top:48px;left:48px;right:48px} /* clear of the i on the right */
   .stagetop .sstep.second{top:92px}
   .stagetop .sstep.cstep{right:auto} /* as wide as its names, not as the picture */
   .stagetop .tinfo{top:46px}
-  .infop{top:92px;left:0;width:auto}
+  .infop,.infop.film{top:92px;left:0;width:auto}
   .lrow,.ldials .lrow{grid-template-columns:minmax(0,1fr);gap:6px}
   .ltick{gap:2px;padding:10px 0}
   .ltick .lnote{padding-left:32px}

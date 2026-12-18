@@ -9,8 +9,9 @@ const stageEl = $('#stage'), svg = $('#scene'), lStatic = $('#lStatic'), lLive =
    of x = 0 and y of the ground; W, H: the picture's size; frozen: no new layout during a drag; view: the close view or null;
    view0: the last layout was a close view; keepK: the scale a slid close view keeps; box: the frame laid out (layout);
    pit: the drop below a rescue stance shown, m; topH, dockH: the top row's and the docks' height, px; rb: how far down
-   the top left corner is taken (resetBottom); grow: the picture's scale while a drag grows the wall (growStart) */
-const cam = { recenter: true, k: 30, k0: 30, ox: 100, gy: 700, W: 600, H: 900, frozen: false, view: null, view0: false, keepK: null, box: null, pit: 0, topH: 0, dockH: 0, rb: null, grow: null };
+   the top left corner is taken (resetBottom); ctl: the controls over the film (ctlBoxes); grow: the picture's scale while a
+   drag grows the wall (growStart) */
+const cam = { recenter: true, k: 30, k0: 30, ox: 100, gy: 700, W: 600, H: 900, frozen: false, view: null, view0: false, keepK: null, box: null, pit: 0, topH: 0, dockH: 0, rb: null, ctl: [], grow: null };
 const X = (x) => cam.ox + x * cam.k, Y = (y) => cam.gy - y * cam.k;
 const P2 = (p) => [X(p[0]), Y(p[1])];
 const n1 = (v) => round(v, 0.1);
@@ -130,7 +131,13 @@ function panBy(dx, dy) { if (!cam.view) return; cam.view.cx -= dx / cam.k; cam.v
 const pitShown = () => (S.tab === 'results' && RUNS.some((r) => r.kind === 'rescue') ? curSet().ledge : 0); // the drop below the stance, when the shown set has a rescue catch
 /* ---------- text pills ---------- */
 const mctx = document.createElement('canvas').getContext('2d');
-const tw = (t, font) => { mctx.font = font || '600 12.5px Figtree'; return mctx.measureText(t).width; };
+const TW = new Map(); // the widths measured so far: the same numbers and names come back every frame
+const tw = (t, font) => {
+  const f = font || '600 12.5px Figtree', key = f + '|' + t; let w = TW.get(key);
+  if (w == null) { if (TW.size > 5000) TW.clear(); mctx.font = f; w = mctx.measureText(t).width; TW.set(key, w); }
+  return w;
+};
+if (document.fonts) document.fonts.addEventListener('loadingdone', () => TW.clear()); // measured before the fonts came: again
 /* Where a label goes: its left edge, width and height (the text set a little smaller if that keeps it inside the picture). */
 function pillBox(x, text, o) {
   let fs = o.fs || 12.5, pad = o.pad || 16, w = tw(text, '600 ' + fs + 'px Figtree') + pad; const h = o.h || 24;
@@ -145,18 +152,33 @@ function pill(x, y, text, o) {
   const { ax, w, h, fs } = pillBox(x, text, o);
   return `<g><rect x="${n1(ax)}" y="${n1(y - h / 2)}" width="${n1(w)}" height="${h}" rx="${h / 2}" fill="${o.bg || '#fff'}"${o.stroke ? ` stroke="${o.stroke}" stroke-width="1.5"` : ''}/><text x="${n1(ax + w / 2)}" y="${n1(y + fs * 0.35)}" text-anchor="middle" font-size="${fs}" font-weight="600" fill="${o.fg || INK}">${esc(text)}</text></g>`;
 }
-/* the small line marks in front of a number: the rope's turn, slack, the belayer's distance; 12 px wide from (x, y), its left middle */
+/* the small line marks in front of a number, 12 px wide from (x, y), its left middle */
+const glyphPath = (d, c, w = 1.6, more = '') => `<path d="${d}" stroke="${c}" stroke-width="${w}" fill="none" stroke-linecap="round" stroke-linejoin="round"${more}/>`;
+const glyphAt = (x, y, s) => `<g transform="translate(${x} ${y})">${s}</g>`; // a mark drawn with (0, 0) at its left middle
 const GLYPH = {
   turn: (x, y, c) => `<path d="M${x} ${y + 5}H${x + 11}M${x} ${y + 5}L${x + 8} ${y - 5}M${x + 6} ${y + 5}A6 6 0 0 0 ${x + 3.7} ${y + 0.3}" stroke="${c}" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`,
   slack: (x, y, c) => `<path d="M${x} ${y - 4}Q${x + 6} ${y + 10} ${x + 12} ${y - 4}" stroke="${c}" stroke-width="1.7" fill="none" stroke-linecap="round"/>`,
   dist: (x, y, c) => `<path d="M${x} ${y - 5}v10M${x + 12} ${y - 5}v10M${x + 2} ${y}h8M${x + 4.5} ${y - 2.5}l-2.5 2.5 2.5 2.5M${x + 7.5} ${y - 2.5}l2.5 2.5-2.5 2.5" stroke="${c}" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`,
+  fall: (x, y, c) => glyphAt(x, y, glyphPath('M6 -5V5M2 -5H10M3 2L6 5L9 2', c)),
+  lift: (x, y, c) => glyphAt(x, y, glyphPath('M6 5V-5M2 5H10M3 -2L6 -5L9 -2', c)),
+  force: (x, y, c) => glyphAt(x, y, glyphPath('M1 5L7 -1', c, 2) + `<path d="M11.5 -5.5L4.2 -3.6L9.6 1.8Z" fill="${c}"/>`),
+  hitDraw: (x, y, c) => glyphAt(x, y, `<circle cx="3.5" cy="2.2" r="3" stroke="${c}" stroke-width="1.6" fill="none"/>` + glyphPath('M8.2 -0.6L12 -2.6M6.3 -2.4L7.6 -6.2M8.6 3L12.4 3.6', c)),
+  hitWall: (x, y, c) => glyphAt(x, y, glyphPath('M1.2 -6V6', c, 2.2) + glyphPath('M5 0H11.5M5 -2L10 -5.5M5 2L10 5.5', c)),
+  hitGround: (x, y, c) => glyphAt(x, y, glyphPath('M0 5.6H12', c, 2.2) + glyphPath('M6 2V-5M4 2L1 -3.5M8 2L11 -3.5', c)),
+  drop: (x, y, c) => glyphAt(x, y, glyphPath('M0 -4.5H5V5.5', c, 2) + glyphPath('M9.5 -4.5V4.5M7 2L9.5 4.5L12 2', c)),
+  slide: (x, y, c) => glyphAt(x, y, glyphPath('M0 5L12 -1', c) + `<circle cx="5" cy="-0.4" r="2.4" fill="${c}"/>`),
+  over: (x, y, c) => glyphAt(x, y, glyphPath('M2 5V-6', c, 1.2, ' stroke-dasharray="1.5 2.2"') + glyphPath('M2 5L10.5 -5.5M2 -1.2A6.2 6.2 0 0 1 5.99 0.25', c)),
+  slab: (x, y, c) => glyphAt(x, y, glyphPath('M10 5V-6', c, 1.2, ' stroke-dasharray="1.5 2.2"') + glyphPath('M10 5L1.5 -5.5M10 -1.2A6.2 6.2 0 0 0 6.01 0.25', c)),
 };
 const glyphIcon = (g, c) => `<svg viewBox="-2 -7 16 14" width="16" height="14" aria-hidden="true">${GLYPH[g](0, 0, c || INK)}</svg>`;
+/* where a number in a round pill goes: its left edge, width and height (gpill) */
+const gpillBox = (x, text, o) => { const gw = o.g ? 17 : 0, w = tw(text, '700 12px Figtree') + 16 + gw; return { ax: clamp(o.anchor === 'end' ? x - w : x, o.minX || 4, Math.max(o.minX || 4, cam.W - w - 4)), w, h: 22, gw }; };
+/* the box it takes in the picture, { x0, x1, y0, y1 }, at height y */
+const gpillRect = (x, y, text, o) => { const b = gpillBox(x, text, o); return { x0: b.ax, x1: b.ax + b.w, y0: y - b.h / 2, y1: y + b.h / 2 }; };
 /* a number in a round pill, with a line mark in front of it (o.g); o.m names what it shows */
 function gpill(x, y, text, o) {
   o = o || {};
-  const fs = 12, h = 22, gw = o.g ? 17 : 0, w = tw(text, '700 ' + fs + 'px Figtree') + 16 + gw, fg = o.fg || INK;
-  const ax = clamp(o.anchor === 'end' ? x - w : x, o.minX || 4, Math.max(o.minX || 4, cam.W - w - 4));
+  const fs = 12, { ax, w, h, gw } = gpillBox(x, text, o), fg = o.fg || INK;
   return `<g class="gp"${o.m ? ` data-m="${o.m}"` : ''}><rect x="${n1(ax)}" y="${n1(y - h / 2)}" width="${n1(w)}" height="${h}" rx="${h / 2}" fill="${o.bg || '#fff'}"/>${o.g ? GLYPH[o.g](n1(ax + 8), n1(y), fg) : ''}<text x="${n1(ax + 8 + gw)}" y="${n1(y + fs * 0.36)}" font-size="${fs}" font-weight="700" fill="${fg}">${esc(text)}</text></g>`;
 }
 /* The height scale as a measuring rule while the wall is built: beside the metres, bars for the height above the last
@@ -165,7 +187,20 @@ function gpill(x, y, text, o) {
    climber, the last bolt and where the rope comes tight. The free fall is twice the coral bar and the quickdraw, plus the
    slack (derive). When friction holds the climber on the rock before the rope comes tight, the middle bar is the drop
    sliding down the rock and the pale one starts where they stop. Heights above the ground are the harness's. */
-const RULE = { above: CORAL, free: ['#fff', INK], tight: ['#9aa6f0', '#b9c1f5'], x: 28, px: 46 };
+const RULE = { above: CORAL, free: ['#fff', INK], tight: ['#9aa6f0', '#b9c1f5'], lift: SUN, sky: '#4b4f7d', x: 28, px: 46 };
+/* the colours of a label: ink, the sun (chosen, or the belayer's lift), a see-through blue on the rock, white */
+const PILL_LOOK = { ink: { bg: INK, fg: '#fff' }, sun: { bg: SUN, fg: INK }, rock: { bg: 'rgba(16,28,156,.6)', fg: '#fff' }, white: { bg: '#fff', fg: INK } };
+/* a bar of the rule in column bx from height a to b, and a faint line from x0 to x1 on the screen at height y */
+const ruleBar = (bx, a, b, c, w = 6) => `<rect x="${bx}" y="${n1(Y(Math.max(a, b)))}" width="${w}" height="${n1(Math.max(0, Math.abs(a - b) * cam.k))}" rx="${w / 3}" fill="${c}"/>`;
+const ruleAcross = (y, x0, x1, c) => `<path d="M${n1(x0)} ${n1(Y(y))}H${n1(x1)}" stroke="${c}" stroke-width="1" stroke-dasharray="2 4" opacity=".6"/>`;
+/* a faint line from the rule across to x on the screen at height y: white over the rock, dark over the sky */
+function ruleTo(D, y, x) {
+  const a = RULE.px - 2, r0 = D.front ? X(-WALL_HALF) : -1e9, r1 = D.front ? X(WALL_HALF) : X(faceAt(D.prof, y));
+  const seg = (p, q, c) => (q - p > 2 ? ruleAcross(y, p, q, c) : '');
+  return seg(a, Math.min(x, r0), RULE.sky) + seg(Math.max(a, r0), Math.min(x, r1), '#fff') + seg(Math.max(a, r1), x, RULE.sky);
+}
+/* is the rule on the rock (white marks) or on the sky (ink): in Front the wall may stand clear of the left edge */
+const ruleOnRock = (D) => !D.front || X(-WALL_HALF) <= SCALE_W + 4;
 function ruleAt(D) {
   const n = D.P.length, rest = D.restY != null, hit = D.hitsGround, ty = D.tightAt, lb = D.P[n - 1][1];
   const rb = cam.rb != null ? cam.rb : -1e9, ph = 22;
@@ -177,23 +212,22 @@ function ruleAt(D) {
   if (yEnd > lim) { const up = Math.min(yEnd - lim, Math.max(0, y1 - (rb + 14))); y1 -= up; y2 -= up; y3 -= up; }
   const pills = [[y1, f1(S.geo.above), 'above']].concat(rest ? [[y2, f1(D.yh - D.restY), 'slide'], [y3, f1(D.restY), 'rest']] : [[y2, f1(D.freeFall), 'free']].concat(hit ? [] : [[y3, f1(D.tightY), 'tight']]));
   // the boxes of its numbers, for the other labels to keep clear of
-  const boxes = pills.map((p) => ({ x0: RULE.px, x1: RULE.px + tw(p[1], '700 12px Figtree') + 16, y: p[0] }));
-  return { hit, ty, lb, len: D.lens[n - 1], pills, boxes, yh: D.yh, y0: Math.min(y1, Y(D.yh)) };
+  const boxes = pills.map(([y, t]) => gpillRect(RULE.px, y, t, { anchor: 'start', minX: RULE.px }));
+  return { hit, ty, lb, len: D.lens[n - 1], pills, boxes, y0: Math.min(y1, Y(D.yh)) };
 }
 function ruleSVG(D, r, onRock) {
-  const n = D.P.length, i = onRock ? 0 : 1, lc = onRock ? '#fff' : '#4b4f7d', x = RULE.x, hot = drag && drag.kind === 'climber';
-  const bar = (bx, a, b, c, w = 6) => `<rect x="${bx}" y="${n1(Y(Math.max(a, b)))}" width="${w}" height="${n1(Math.max(0, Math.abs(a - b) * cam.k))}" rx="${w / 3}" fill="${c}"/>`;
-  const across = (y, to) => `<path d="M${RULE.px - 2} ${n1(Y(y))}H${n1(X(to))}" stroke="${lc}" stroke-width="1" stroke-dasharray="2 4" opacity=".6"/>`;
+  const n = D.P.length, i = onRock ? 0 : 1, x = RULE.x, hot = drag && drag.kind === 'climber';
+  const across = (y, to) => ruleTo(D, y, X(to));
   let h = across(D.yh, D.start[0]) + across(r.lb, D.P[n - 1][0]) + (r.hit ? '' : across(r.ty, D.restY != null ? stopAt(D)[0] : D.top[0]));
-  h += bar(x, D.yh, r.lb, RULE.above) + bar(x + 2, r.lb, r.lb - r.len, RULE.above, 2) + bar(x + 8, D.yh, r.ty, RULE.free[i]) + (r.hit ? '' : bar(x + 8, r.ty, 0, RULE.tight[i]));
-  const look = { above: hot ? { bg: SUN, fg: INK } : { bg: RULE.above, fg: '#fff' }, free: { bg: INK, fg: '#fff' }, slide: { bg: INK, fg: '#fff' }, tight: { bg: '#fff', fg: INK }, rest: { bg: '#fff', fg: INK } };
+  h += ruleBar(x, D.yh, r.lb, RULE.above) + ruleBar(x + 2, r.lb, r.lb - r.len, RULE.above, 2) + ruleBar(x + 8, D.yh, r.ty, RULE.free[i]) + (r.hit ? '' : ruleBar(x + 8, r.ty, 0, RULE.tight[i]));
+  const look = { above: hot ? PILL_LOOK.sun : { bg: RULE.above, fg: '#fff' }, free: PILL_LOOK.ink, slide: PILL_LOOK.ink, tight: PILL_LOOK.white, rest: PILL_LOOK.white };
   r.pills.forEach(([y, t, m]) => { h += gpill(RULE.px, y, t, { anchor: 'start', m, minX: RULE.px, ...look[m] }); });
   return `<g class="hrule">${h}</g>`;
 }
 /* where friction holds the climber on the rock before the rope comes tight: their harness by the rock at that height */
 const stopAt = (D) => [D.front ? D.start[0] : faceAt(D.prof, D.restY) + HX, D.restY];
-/* does a label from x0 to x1 at y come within dy of one of the rule's numbers (boxes: ruleAt) */
-const boxHit = (boxes, x0, x1, y, dy) => boxes.some((b) => x0 < b.x1 && x1 > b.x0 && Math.abs(y - b.y) < dy);
+/* does a label from x0 to x1, hh above and below y, cover one of the rule's numbers (boxes: ruleAt) */
+const boxHit = (boxes, x0, x1, y, hh) => boxes.some((b) => x0 < b.x1 && x1 > b.x0 && y - hh < b.y1 && y + hh > b.y0);
 const shade = (hex, f) => {
   const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(f < 0 ? v * (1 + f) : v + (255 - v) * f));
   return '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('');
@@ -214,14 +248,24 @@ const resetBottom = () => { // how far down the top left corner is taken: by Res
   document.querySelectorAll('#stagetop .treset, #stagetop .sstep').forEach((b) => { const r = b.getBoundingClientRect(); if (r.height) y = Math.max(y, r.bottom - t + 4); });
   return y;
 };
-function scaleSVG(col, rim, rule) {
+/* what the film's labels keep clear of: the controls over the picture (the set and the catch, the buttons at the top right,
+   the i, the dock), as boxes { x0, x1, y0, y1 } in the picture */
+const ctlBoxes = () => {
+  if (stageEl.dataset.mode !== 'watch') return [];
+  const t = stageEl.getBoundingClientRect();
+  return [...document.querySelectorAll('#stagetop .sstep, #stagetop .tools > :not(.toolsw), #stagetop .tinfo, #dockWatch')].map((e) => e.getBoundingClientRect())
+    .filter((r) => r.width && r.height).map((r) => ({ x0: r.left - t.left, x1: r.right - t.left, y0: r.top - t.top, y1: r.bottom - t.top }));
+};
+/* both read at once (cam.rb, cam.ctl), before the layers are written, so that reading them does not lay the page out again */
+const readCorner = () => { cam.rb = resetBottom(); cam.ctl = ctlBoxes(); };
+function scaleSVG(col, rim, rule, yh) {
   const k = cam.k, big = k >= 22 ? 2 : k >= 11 ? 5 : 10, small = k >= 11 ? 1 : 5, top = Math.floor(rim);
   const rb = cam.rb != null ? cam.rb : resetBottom(); // what stands in the top left corner: the scale gives way under it (read in renderScene)
   // beside the rule (rule: ruleAt) a metre's number gives way to the rule's numbers and to the bar above the last bolt
   const free = (m) => !rule || (rule.pills.every((p) => Math.abs(Y(m) - p[0]) > 16) && !(Y(m) > rule.y0 - 6 && Y(m) < Y(rule.lb) + 6));
   const named = (m) => m % big === 0 && m <= rim - 9 / k && Y(m) > Math.max(-12, rb) && Y(m) < cam.H + 12 && free(m); // only what is on the screen
   let h = '', last = 0;
-  for (let m = 1; m <= top; m++) if (named(m) && (!rule || m > rule.yh)) last = m; // the unit beside the rule's bars would run into them
+  for (let m = 1; m <= top; m++) if (named(m) && (yh == null || m > yh)) last = m; // the unit goes above the climber's start (yh): beside the rule's bars it would run into them
   if (!col) { for (let m = 1; m <= top + 3; m++) if (m % big === 0) h += `<path d="M0 ${n1(Y(m))}H${cam.W}" stroke="${INK}" stroke-opacity=".06"/>`; return h; }
   for (let m = 1; m <= top; m++) {
     if (m % small || m > rim - 3 / k || Y(m) < Math.max(-12, rb) || Y(m) > cam.H + 12) continue;
@@ -277,12 +321,11 @@ function renderStatic(D) {
   h += rockSVG(wall) + `<g clip-path="url(#wallclip)"><path d="${rim}" fill="none" stroke="#6c7fff" stroke-width="${n1(e * 2)}" stroke-linejoin="round"/></g>`;
   const build = stageEl.dataset.mode === 'build', wallTool = build && S.tool === 'wall', c = W.ctrl;
   const rule = build ? ruleAt(D) : null, boxes = rule ? rule.boxes : [];
-  h += scaleSVG('#dfe5ff', prof.top[1], rule) + (build ? ruleSVG(D, rule, true) : '');
+  h += scaleSVG('#dfe5ff', prof.top[1], rule, D.yh) + (build ? ruleSVG(D, rule, true) : '');
   h += groundSVG(F[0] - k * 0.5, cam.W - F[0] + k * 0.5 + 40);
-  // over the wall: the whole wall's angle, the sections' names (in Wall a press on one picks it), the kinks
-  const big = bigAngle(D, boxes);
-  h += big.h;
+  // over the wall while it is built: the whole wall's angle, the sections' names (in Wall a press on one picks it), the kinks
   if (build) {
+    const big = bigAngle(D, boxes); h += big.h;
     const avoid = (wallTool ? c.slice(1).map((p) => P2(p).concat(16)).concat([tiltAt(boxes).concat(20)]) : D.P.map((p) => P2(p).concat(16))).concat(big.box ? [big.box] : []);
     if (c.length > 2) h += sectionLabels(runs(c, false), { sel: wallTool ? W.sel : -1, tab: wallTool, avoid, boxes }); // one section: the big figure says it
     if (!wallTool) c.slice(1, -1).forEach((p) => { const q = P2(p); h += `<circle cx="${n1(q[0])}" cy="${n1(q[1])}" r="3.5" fill="#fff" stroke="${INK}" stroke-width="1.5"/>`; }); // kinks, small and still
@@ -293,7 +336,7 @@ function renderStatic(D) {
 /* the turn handle: in the rock beside the top, clear of the rule's numbers (boxes) */
 function tiltAt(boxes) {
   const t = P2(W.ctrl[W.ctrl.length - 1]), p = [t[0] - Math.max(1.3 * cam.k, 46), t[1] + Math.max(0.6 * cam.k, 20)];
-  for (const b of boxes) if (p[0] + 18 > b.x0 && p[0] - 18 < b.x1 && Math.abs(p[1] - b.y) < 32) p[1] = b.y + 34; // below a number of the rule, not on it
+  for (const b of boxes) if (p[0] + 18 > b.x0 && p[0] - 18 < b.x1 && p[1] + 21 > b.y0 && p[1] - 21 < b.y1) p[1] = b.y1 + 23; // below a number of the rule, not on it
   return p;
 }
 /* the whole wall's lean from foot to top, large on the rock low down where there is room, with its arc at the foot; clear of
@@ -315,7 +358,7 @@ function bigAngle(D, boxes) {
     if (wy0 < 0 || wy1 > c[c.length - 1][1]) continue;
     if (X(Math.min(faceX(wy0), faceX(wy1), faceX((wy0 + wy1) / 2))) - 24 < x + wd) continue;
     if (ty > cam.H - cam.box.floor) continue;
-    if (boxes.some((b) => b.x0 < x + wd && b.x1 > x && b.y + 14 > ty - big * 0.8 && b.y - 14 < ty + 30)) continue; // clear of the rule's numbers
+    if (boxes.some((b) => b.x0 < x + wd && b.x1 > x && b.y1 + 3 > ty - big * 0.8 && b.y0 - 3 < ty + 30)) continue; // clear of the rule's numbers
     return { box: [x + wd / 2, ty - big / 3, wd / 2 + 10], h: h + `<text class="disp" x="${n1(x)}" y="${n1(ty)}" font-size="${n1(big)}" font-weight="800" fill="#fff" letter-spacing="-2">${Math.abs(a)}°</text><text class="disp" x="${n1(x + 2)}" y="${n1(ty + 24)}" font-size="17" font-weight="700" fill="#fff" opacity=".9">${word}</text>` };
   }
   return { h, box: null };
@@ -334,13 +377,13 @@ function sectionLabels(rs, o) {
     let y = steep ? Y(mid[1]) : Y(mid[1]) + nn[1] * 22;
     const wd = tw(r.label) + 16, x0 = Math.max(SCALE_W + 4, x - wd), x1 = x0 + wd;
     // clear of the rule's numbers and the handles (o.avoid: screen circles [x, y, r]): slide along the section, else leave the name out
-    const hitsAt = (yy) => boxHit(o.boxes, x0, x1, yy, 24) || (o.avoid || []).some((c) => c[0] + c[2] > x0 && c[0] - c[2] < x1 && Math.abs(c[1] - yy) < 12 + c[2]) || (!on && placed.some((q) => x0 < q[1] && x1 > q[0] && Math.abs(yy - q[2]) < 26));
+    const hitsAt = (yy) => boxHit(o.boxes, x0, x1, yy, 13) || (o.avoid || []).some((c) => c[0] + c[2] > x0 && c[0] - c[2] < x1 && Math.abs(c[1] - yy) < 12 + c[2]) || (!on && placed.some((q) => x0 < q[1] && x1 > q[0] && Math.abs(yy - q[2]) < 26));
     const span = steep ? Math.max(0, Math.abs(Y(r.b[1]) - Y(r.a[1])) / 2 - 14) : 30;
     const tryY = [0, -28, 28, -56, 56, -84, 84].filter((d) => Math.abs(d) <= span).map((d) => y + d).find((yy) => !hitsAt(yy));
     if (tryY == null) { if (!on) return; } else y = tryY;
     if (y < (cam.box ? cam.box.head : 0) - 4 || y > cam.H) return;
     placed.push([x0, x1, y]);
-    const g = pill(x, y, r.label, { anchor: 'end', bg: on ? SUN : 'rgba(16,28,156,.6)', fg: on ? INK : '#fff', minX: SCALE_W + 4 });
+    const g = pill(x, y, r.label, { anchor: 'end', ...(on ? PILL_LOOK.sun : PILL_LOOK.rock), minX: SCALE_W + 4 });
     h += o.tab ? `<g class="hd lbl" data-h="sec" data-i="${i}" tabindex="0" role="button" aria-label="Section ${i + 1}: ${esc(r.label)}. Arrows up and down change its angle.">${g}</g>` : g;
   });
   return h;
@@ -355,6 +398,7 @@ function renderStaticFront(D) {
   const wall = `M${n1(xl)} ${gy + 4}V${n1(ty + rr)}Q${n1(xl)} ${n1(ty)} ${n1(xl + rr)} ${n1(ty)}H${n1(xr - rr)}Q${n1(xr)} ${n1(ty)} ${n1(xr)} ${n1(ty + rr)}V${gy + 4}Z`;
   wallDefs(X(0), wall);
   let h = skySVG() + scaleSVG(null, top) + rockSVG(wall) + '<g clip-path="url(#wallclip)">';
+  const build = stageEl.dataset.mode === 'build';
   // each section's light: out towards you is lighter, under a roof is shade; a roof seen face on is a thin band, drawn 6 px at least
   const bands = [];
   for (let i = 0; i < c.length - 1; i++) {
@@ -362,7 +406,9 @@ function renderStaticFront(D) {
     const hh = Math.max(y1 - y0, kind === 'roof' || kind === 'ledge' ? 6 : 0), ym = (y0 + y1) / 2;
     const fill = kind === 'roof' ? ['#0b1470', 0.55] : kind === 'ledge' ? ['#fff', 0.4] : kind === 'overhang' ? ['#fff', 0.08 + 0.4 * ang / 60] : kind === 'slab' ? ['#0b1470', 0.08 + 0.35 * -ang / 60] : null;
     if (fill) h += `<rect x="${n1(xl)}" y="${n1(ym - hh / 2)}" width="${n1(xr - xl)}" height="${n1(hh)}" fill="${fill[0]}" opacity="${fill[1].toFixed(2)}"/>`;
-    bands.push({ ym, hh, label: kind === 'roof' || kind === 'ledge' ? secLabel(a, b) : kind === 'vertical' ? 'vertical' : Math.round(Math.abs(ang)) + '°', thin: kind === 'roof' || kind === 'ledge' });
+    // its name while the wall is built; in the film no words, its angle alone
+    const label = !build ? (kind === 'vertical' ? '' : Math.round(Math.abs(ang)) + '°') : kind === 'roof' || kind === 'ledge' ? secLabel(a, b) : kind === 'vertical' ? 'vertical' : Math.round(Math.abs(ang)) + '°';
+    bands.push({ ym, hh, label, thin: kind === 'roof' || kind === 'ledge' });
   }
   holds(prof.L).forEach((o, i) => {
     const y = at(prof, o[0]).p[1];
@@ -374,11 +420,11 @@ function renderStaticFront(D) {
   let last = -1e9;
   bands.slice().sort((p, q) => q.ym - p.ym).forEach((b) => {
     const y = b.thin && b.hh < 16 ? b.ym + 11 : b.ym;
-    if ((b.hh < 16 && !b.thin) || Math.abs(y - last) < 18 || y < cam.box.head || y > cam.H - cam.box.floor) return;
+    if (!b.label || (b.hh < 16 && !b.thin) || Math.abs(y - last) < 18 || y < cam.box.head || y > cam.H - cam.box.floor) return;
     last = y; h += `<text x="${n1(xr - 8)}" y="${n1(y + 4)}" text-anchor="end" font-size="11.5" font-weight="700" fill="#fff" opacity=".85">${esc(b.label)}</text>`;
   });
-  const build = stageEl.dataset.mode === 'build', sky = xl > SCALE_W + 4, rule = build ? ruleAt(D) : null; // the scale on the sky left of the wall, or (closed in) on the rock
-  h += scaleSVG(sky ? '#7f84ad' : '#dfe5ff', top, rule) + (build ? ruleSVG(D, rule, !sky) : '');
+  const sky = !ruleOnRock(D), rule = build ? ruleAt(D) : null; // the scale on the sky left of the wall, or (closed in) on the rock
+  h += scaleSVG(sky ? '#7f84ad' : '#dfe5ff', top, rule, D.yh) + (build ? ruleSVG(D, rule, !sky) : '');
   h += groundSVG(xl - k * 0.5, xr - xl + k);
   for (let m = -10; m <= 10; m += 2) h += `<path d="M${n1(X(m))} ${n1(gy + k * GROUND_M + 3)}v${m ? 5 : 9}" stroke="#fff" stroke-width="1.5" stroke-linecap="round" opacity=".5"/>`; // every 2 m across, the middle longer; the labels say how far
   put(lStatic, h);
@@ -649,9 +695,6 @@ function anchorSVG(D, st, br, sling) {
 }
 
 /* ---------- build mode: live dimensions drawn on the wall ---------- */
-function dimV(x, y1, y2, col) { // vertical measure with end ticks, world coords
-  return `<path d="M${n1(X(x) - 5)} ${n1(Y(y1))}h10M${n1(X(x))} ${n1(Y(y1))}V${n1(Y(y2))}M${n1(X(x) - 5)} ${n1(Y(y2))}h10" stroke="${col}" stroke-width="2" stroke-linecap="round" fill="none"/>`;
-}
 /* Where the climber falls to before the rope comes tight: a dotted line down and their shape there (the heights are on the
    rule at the left edge, ruleSVG); red, with a word, when they reach the ground first. When friction holds them on the
    rock before that: the line down the rock to where they stop, their shape there and a word. */
@@ -703,7 +746,7 @@ function buildLiveFront(D) {
     const out = z >= 0 ? 1 : -1, x = X(st.C[i][0]) + out * 20, y = Y(st.C[i][1]);
     let x2 = x; // the rope's turn: a number with its mark, beyond the quickdraw's own label
     if (parts.length || (on && !turn)) {
-      const text = parts.join(', ') || 'in the middle', o = { anchor: out > 0 ? 'start' : 'end', bg: on ? SUN : 'rgba(16,28,156,.6)', fg: on ? INK : '#fff' };
+      const text = parts.join(', ') || 'in the middle', o = { anchor: out > 0 ? 'start' : 'end', ...(on ? PILL_LOOK.sun : PILL_LOOK.rock) };
       lab += pill(x, y, text, o); x2 = x + out * (pillBox(x, text, o).w + 6);
     }
     if (turn) lab += gpill(x2, y, t + '°', { anchor: out > 0 ? 'start' : 'end', g: 'turn', m: 'turn', bg: on ? SUN : '#fff' });
@@ -717,76 +760,156 @@ function buildLiveFront(D) {
   return { st };
 }
 
-/* the label of something that happens in the fall has the colour of its warning: red, amber, or ink when there is none */
-const lvl = (level) => (level === 'red' ? { bg: CRIT, fg: '#fff' } : level === 'amber' ? { bg: WARN, fg: INK } : { bg: INK, fg: '#fff' });
-/* a warning in the fall: a burst at p and its label, dx px to the right and dy px down */
-const warnAt = (p, dx, dy, text, level, tags) => { tags.push([X(p[0]) + dx, Y(p[1]) + dy, text, { anchor: 'start', ...lvl(level) }]); return burst(P2(p), cam.k, lvl(level).bg); };
-const burst = (c, k, col = CRIT) => { let h = ''; for (let i = 0; i < 7; i++) { const an = Math.PI * (0.08 + i * 0.14), r1_ = k * 0.5, r2 = k * 0.85; h += `<path d="M${n1(c[0] + Math.cos(an) * r1_)} ${n1(c[1] - Math.sin(an) * r1_)}L${n1(c[0] + Math.cos(an) * r2)} ${n1(c[1] - Math.sin(an) * r2)}" stroke="${col}" stroke-width="4" stroke-linecap="round"/>`; } return h; };
+/* ---------- the film: the falls of the shown set, all at once ----------
+   In the picture only numbers with their marks, no words (the key is under the i). The fall and the belayer's lift are bars
+   on the rule at the left edge, as while the wall is built: the fall as the free fall's bar, from the start down to the
+   lowest point so far; the lift yellow, from the ground up to the highest the belayer has been lifted so far; each with its
+   number and a faint line across to the climber or the belayer. The forces on the climber, the belayer and the last quickdraw
+   are numbers beside them: as they are while the film plays, their peaks once it has played to its end. A warning is a burst
+   where it happens and its speed, amber or red. */
+const FILM_LOOK = { fall: PILL_LOOK.ink, lift: PILL_LOOK.sun, slide: PILL_LOOK.ink, drop: PILL_LOOK.ink, angle: PILL_LOOK.rock };
+/* the warnings at a body: the summary's field, at the climber (H) or the belayer (B), for how long after it happens (s), its
+   mark and, for the key, what it means (the climber hitting the ground has its own) */
+const FILM_HITS = [['belayer_ran_in', 'B', 0.6, 'hitDraw', 'Belayer pulled in under the first quickdraw at this speed'], ['climber_wall_hit', 'H', 0.8, 'hitWall', 'Climber hits the wall at this speed'],
+  ['belayer_hit_wall', 'B', 0.6, 'hitWall', 'Belayer hits the wall at this speed'], ['belayer_hit', 'B', Infinity, 'hitDraw', 'Belayer hits the first quickdraw at this speed']];
+/* the colour of a warning: red, amber, or ink when there is none */
+const lvl = (level) => (level === 'red' ? { bg: CRIT, fg: '#fff' } : level === 'amber' ? { bg: WARN, fg: INK } : PILL_LOOK.ink);
+/* a warning in the fall: a burst at p and its speed with its mark g, dx px to the right and dy px down */
+const warnAt = (p, dx, dy, g, text, level, tags) => { tags.push([X(p[0]) + dx, Y(p[1]) + dy, text, { anchor: 'start', g, m: g, ...lvl(level) }]); return burst(P2(p), cam.k, lvl(level).bg); };
+const burst = (c, k, col = CRIT) => { let h = ''; for (let i = 0; i < 7; i++) { const an = Math.PI * (0.08 + i * 0.14), r1_ = Math.max(8, k * 0.5), r2 = Math.max(15, k * 0.85); h += `<path d="M${n1(c[0] + Math.cos(an) * r1_)} ${n1(c[1] - Math.sin(an) * r1_)}L${n1(c[0] + Math.cos(an) * r2)} ${n1(c[1] - Math.sin(an) * r2)}" stroke="${col}" stroke-width="4" stroke-linecap="round"/>`; } return h; };
+/* the fall the film labels: the one drawn solid, or the first that has come in; none while the falls are on their way */
+const filmFall = (tl = timeline()) => { if (tl.preview) return null; const fr = focusRun(); return fr.sc ? fr : ready()[0]; };
+/* the rope came tight and held the climber: there are forces to show (not when they reach the ground or stop on the rock first) */
+const ropeLoads = (sm) => sm.peak_climber_kN >= 0.05;
+/* how far the climber slides down the rock before the rope comes tight, or before friction holds them (null: no slide) */
+const slideOf = (sm) => (sm.climber_stops ? sm.climber_stops.after_m : sm.climber_slid_m >= 0.1 ? sm.climber_slid_m : null);
+/* the lowest the climber and the highest the belayer have been, up to each sample of a fall: worked out once for each fall */
+const EXTREMES = new WeakMap();
+function extremes(sc) {
+  let e = EXTREMES.get(sc);
+  if (!e) {
+    const run = (a, f) => { const o = new Float64Array(a.length); let m = a[0]; for (let i = 0; i < a.length; i++) o[i] = m = f(m, a[i]); return o; };
+    e = { low: run(sc.series.climber_height_m, Math.min), high: run(sc.series.belayer_up_m, Math.max) };
+    EXTREMES.set(sc, e);
+  }
+  return e;
+}
+/* the rule in the film: the fall and the lift, their bars, numbers and lines; and the boxes of its numbers */
+function filmRule(D, st, fallen, lift) {
+  const pills = []; let h = '';
+  if (lift > 0.08) {
+    h += ruleTo(D, lift, X(st.B[0]) - 6) + ruleBar(RULE.x, lift, 0, RULE.lift);
+    pills.push([Math.min(Y(lift / 2), cam.gy - 13), f1(lift), 'lift']);
+  }
+  if (fallen > 0.15) {
+    const low = D.yh - fallen, under = pills.length ? pills[0][0] - 24 : cam.gy - 13; // above the lift's number
+    h += ruleTo(D, D.yh, X(D.start[0]) - 6) + ruleTo(D, low, X(st.H[0]) - 6) + ruleBar(RULE.x + 8, D.yh, low, RULE.free[ruleOnRock(D) ? 0 : 1]);
+    pills.unshift([Math.max(Math.min((Y(D.yh) + Y(low)) / 2, under), (cam.rb != null ? cam.rb : -1e9) + 14), f1(fallen), 'fall']);
+  }
+  const o = (m) => ({ anchor: 'start', g: m, m, minX: RULE.px, ...FILM_LOOK[m] });
+  pills.forEach(([y, t, m]) => { h += gpill(RULE.px, y, t, o(m)); });
+  return { h: `<g class="hrule">${h}</g>`, boxes: pills.map(([y, t, m]) => gpillRect(RULE.px, y, t, o(m))) };
+}
+/* does box b come within a few px of box d (both { x0, x1, y0, y1 }) */
+const covers = (b, d) => b.x0 < d.x1 + 4 && d.x0 < b.x1 + 4 && b.y0 < d.y1 + 3 && d.y0 < b.y1 + 3;
+/* The whole wall's lean from foot to top, a number with its mark on the rock: below the top, left of the face and right of
+   the rule's numbers, as far down as it must go for that, and clear of the controls; left out where it finds no room, in
+   Front (each section has its own), in a close view and on a vertical wall. */
+function angleTag(D) {
+  const a = Math.round(leanOf(W.ctrl));
+  if (D.front || zoomed() || Math.abs(a) < 1) return null;
+  const t = Math.abs(a) + '°', o = { anchor: 'start', g: a > 0 ? 'over' : 'slab', m: 'angle', ...FILM_LOOK.angle }, w = gpillBox(0, t, o).w, k = cam.k, top = D.prof.top;
+  const x0 = RULE.px + 72, mid = (SCALE_W + X(top[0])) / 2 - w / 2, low = Math.min(cam.gy - 30, cam.H - (cam.box ? cam.box.floor : 0));
+  for (let y = Y(top[1]) + 18; y + 11 < low; y += 24) {
+    const face = Math.min(X(faceAt(D.prof, (cam.gy - y + 11) / k)), X(faceAt(D.prof, (cam.gy - y - 11) / k))), x = Math.min(face - w - 8, Math.max(x0, mid));
+    if (x >= x0 && !cam.ctl.some((c) => covers(gpillRect(x, y, t, o), c))) return [x, y, t, o];
+  }
+  return null;
+}
+/* it changes only with the wall, the picture's layout and the controls over it: worked out again only then */
+let angleMemo = {};
+const filmAngle = (D) => {
+  const key = [cam.k, cam.ox, cam.gy, cam.W, cam.H, cam.box && cam.box.floor, zoomed()].join();
+  if (angleMemo.D !== D || angleMemo.ctl !== cam.ctl || angleMemo.key !== key) angleMemo = { D, ctl: cam.ctl, key, tag: angleTag(D) };
+  return angleMemo.tag;
+};
+/* The marks the film can draw for the shown fall in the view shown, for its key: [mark, example, look, what it means] */
+function filmMarks() {
+  const main = filmFall(), sm = main && main.sc.summary, ang = filmAngle(derive(S.geo, main && main.set)), slid = sm && slideOf(sm);
+  const warn = (e, g, what) => (e ? [[g, kmh(e.speed_m_s) + ' km/h', lvl(e.level), what + (e.level === 'red' ? '. Red: a strong warning' : e.level === 'amber' ? '. Amber: a warning' : '')]] : []);
+  return [['fall', '8.7', FILM_LOOK.fall, 'Fallen: from the start to the lowest point so far']]
+    .concat(sm && sm.belayer_lift_m > 0.08 ? [['lift', '1.7', FILM_LOOK.lift, 'Belayer lifted off the ground: the highest so far']] : [])
+    .concat(sm && ropeLoads(sm) ? [['force', '2.6 kN', {}, 'Force on the climber, the belayer or the last quickdraw; at the end, the peak']] : [])
+    .concat(...(sm ? FILM_HITS.map(([f, , , g, what]) => warn(sm[f], g, what)) : []))
+    .concat(sm ? warn(sm.ground_hit, 'hitGround', sm.ground_hit && sm.ground_hit.ledge_m != null ? 'Climber lands on a ledge at this speed' : 'Climber hits the ground at this speed') : [])
+    .concat(slid != null && slid >= 0.05 ? [['slide', f1(slid) + ' m', FILM_LOOK.slide, 'Climber slides this far down the rock']] : [])
+    .concat(cam.pit > 0 ? [['drop', f1(cam.pit) + ' m', FILM_LOOK.drop, 'Drop below the rescue stance']] : [])
+    .concat(ang ? [[ang[3].g, ang[2], FILM_LOOK.angle, ang[3].g === 'over' ? 'Wall angle: leaning out (overhang)' : 'Wall angle: leaning back (slab)']] : []);
+}
 /* The film's labels, laid out together: each in the order given keeps its place if it is free, and otherwise moves down
-   (or up) by a label's height until it no longer covers one placed before it. */
-function placePills(list) {
-  const done = [];
-  const hits = (b) => done.some((d) => b.ax < d.ax + d.w + 4 && d.ax < b.ax + b.w + 4 && b.y - b.h / 2 < d.y + d.h / 2 + 3 && d.y - d.h / 2 < b.y + b.h / 2 + 3);
+   (or up) by a label's height until it covers none placed before it and none of keep (the rule's numbers and the controls:
+   boxes { x0, x1, y0, y1 }), inside the picture. */
+function placeLabels(list, keep) {
+  const done = keep.slice(), hits = (b) => b.y0 < 2 || b.y1 > cam.H - 2 || done.some((d) => covers(b, d));
   return list.map(([x, y, text, o]) => {
-    const bx = pillBox(x, text, o || {}), step = bx.h + 4;
+    const at = (yy) => gpillRect(x, yy, text, o), step = at(y).y1 - at(y).y0 + 4;
     let yy = y;
-    for (let i = 1; i <= 12 && hits({ ...bx, y: yy }); i++) yy = y + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * step;
-    done.push({ ...bx, y: yy });
-    return pill(x, yy, text, o);
+    for (let i = 1; i <= 24 && hits(at(yy)); i++) yy = y + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * step;
+    if (hits(at(yy))) yy = y; // no room anywhere: where it belongs
+    done.push(at(yy));
+    return gpill(x, yy, text, o);
   }).join('');
 }
-/* ---------- the falls of the shown set, all at once ---------- */
+/* the rule, the wall's angle and the labels (tags: [x, y, text, gpill options]) */
+function filmLabels(D, st, fallen, lift, tags) {
+  const r = filmRule(D, st, fallen, lift), ang = filmAngle(D);
+  return r.h + placeLabels((ang ? [ang] : []).concat(tags), r.boxes.concat(cam.ctl));
+}
+/* a vertical measure with end ticks at x from height y1 to y2 (world coordinates) */
+function dimV(x, y1, y2, col) {
+  return `<path d="M${n1(X(x) - 5)} ${n1(Y(y1))}h10M${n1(X(x))} ${n1(Y(y1))}V${n1(Y(y2))}M${n1(X(x) - 5)} ${n1(Y(y2))}h10" stroke="${col}" stroke-width="2" stroke-linecap="round" fill="none"/>`;
+}
 function watchLive() {
-  const k = cam.k, fr = focusRun(), tl = timeline();
-  let h = '', ov = '';
-  if (tl.preview) {
+  const k = cam.k, tl = timeline(), tags = []; // the labels, laid out together at the end so that none covers another
+  if (tl.preview) { // the falls are on their way, or could not be simulated: the free fall alone
     const D = derive(S.geo), a = actorSVG(D, null, S.s, { color: baseRun().color });
-    h = a.h;
-    if (a.st.phase === 'tight' && D.restY == null) ov += pill(X(a.st.H[0]) + 46, Y(a.st.H[1]), 'the rope comes tight here, ' + f1(D.tightY) + ' m up', { anchor: 'start', bg: INK, fg: '#fff' });
-    lLive.innerHTML = h + ov; return;
+    lLive.innerHTML = a.h + filmLabels(D, a.st, S.s <= 0 ? 0 : D.yh - a.st.H[1], 0, tags); return;
   }
-  const tags = []; // the labels, laid out together at the end so that none covers another
-  const rd = ready(), main = fr.sc ? fr : rd[0];
-  if (cam.pit > 0) { // the drop the rescue belayer jumps off: the ground falls away on the far side of their stance
-    const D1 = derive(S.geo, main.set), x0 = D1.front ? X(D1.belay[0] - 0.7) : X(D1.belay[0] + 0.02), x1 = D1.front ? X(D1.belay[0] + 0.7) : cam.W;
+  let h = '', ov = '';
+  const main = filmFall(tl), D = derive(S.geo, main.set);
+  if (cam.pit > 0) { // the drop the rescue belayer jumps off: the ground falls away on the far side of their stance, and how deep
+    const w0 = D.front ? D.belay[0] - 0.7 : D.belay[0] + 0.02, x0 = X(w0), x1 = D.front ? X(D.belay[0] + 0.7) : cam.W, xd = w0 + 12 / k;
     h += `<rect x="${n1(x0)}" y="${cam.gy - 1}" width="${n1(x1 - x0)}" height="${n1(cam.pit * k + 1)}" fill="#e6ecff"/><path d="M${n1(x0)} ${cam.gy}V${n1(cam.gy + cam.pit * k)}H${n1(x1)}" fill="none" stroke="#8ea0ff" stroke-width="3"/>`;
-    tags.push([x0 + 10, cam.gy + cam.pit * k - 14, f1(cam.pit) + ' m drop', { anchor: 'start', bg: INK, fg: '#fff' }]);
+    h += dimV(xd, 0, -cam.pit, INK); tags.push([X(xd) + 10, Y(-cam.pit / 2), f1(cam.pit) + ' m', { anchor: 'start', g: 'drop', m: 'drop', ...FILM_LOOK.drop }]);
   }
-  rd.filter((r) => r !== main).forEach((r) => { h += actorSVG(derive(S.geo, r.set), r, S.s, { color: r.color, ghost: true }).h; });
-  const D = derive(S.geo, main.set), a = actorSVG(D, main, S.s, { color: main.color }), st = a.st, sm = main.sc.summary;
+  ready().filter((r) => r !== main).forEach((r) => { h += actorSVG(derive(S.geo, r.set), r, S.s, { color: r.color, ghost: true }).h; });
+  const a = actorSVG(D, main, S.s, { color: main.color }), st = a.st, sm = main.sc.summary;
   if (main.kind === 'anchored') ov += anchorSVG(D, st, a.br, main.set.sling); // over the belayer's legs, which would hide it
-  // start marker, and how far the climber has dropped so far
-  const fallen = D.yh - (S.s <= 0 ? D.yh : st.phase === 'caught' ? Math.min(...main.sc.series.climber_height_m.slice(0, Math.max(1, Math.round(st.t / DT) + 1))) : st.H[1]);
-  const xb = D.start[0] + 0.95;
-  h += `<path d="M${n1(X(D.start[0]) - k * 0.2)} ${n1(Y(D.yh))}H${n1(X(xb) + 5)}" stroke="${INK}" stroke-width="1.5" stroke-dasharray="1 5" stroke-linecap="round" opacity=".55"/>`;
-  if (fallen > 0.15) { ov += dimV(xb, D.yh, D.yh - fallen, INK); tags.push([X(xb) + 12, Y(D.yh - fallen / 2), 'fallen ' + f1(fallen) + ' m', { anchor: 'start', bg: INK, fg: '#fff' }]); }
-  // on a slab the climber slides down the rock before the rope comes tight: how far, while they do
-  if (sm.climber_stops && S.s > 0) tags.push([X(st.H[0]) + 42, Y(st.H[1]) - 6, sm.climber_stops.after_m < 0.05 ? 'stays on the rock: too flat to slide' : st.phase === 'fall' ? 'slides ' + f1(sm.climber_stops.after_m) + ' m down the rock' : 'stops on the rock after ' + f1(sm.climber_stops.after_m) + ' m', { anchor: 'start', bg: INK, fg: '#fff' }]);
-  else if (st.phase === 'fall' && sm.climber_slid_m >= 0.1) tags.push([X(st.H[0]) + 42, Y(st.H[1]) - 6, 'slides ' + f1(sm.climber_slid_m) + ' m down the rock', { anchor: 'start', bg: INK, fg: '#fff' }]);
+  // how far the climber has dropped and the belayer been lifted so far (upTo: the samples so far)
+  const caught = st.phase === 'caught', ext = extremes(main.sc), upTo = Math.max(0, Math.round(st.t / DT));
+  const fallen = D.yh - (S.s <= 0 ? D.yh : caught ? ext.low[Math.min(upTo, ext.low.length - 1)] : st.H[1]);
+  const lift = Math.max(0, caught ? ext.high[Math.min(upTo, ext.high.length - 1)] : st.up);
+  const off = Math.max(18, 0.6 * k); // a label beside a body: right of it, clear of its arms and legs
+  // the climber hits the ground (or a ledge)
+  const gh = sm.ground_hit;
+  if (gh && S.s >= sm.free_fall_time_s + Math.max(0, gh.t_s) - 1e-6) { const gl = gh.ledge_m || 0; ov += burst([X(st.H[0]), Y(gl + 0.1)], k); tags.push([X(st.H[0]) + off, Y(gl + 1.9), kmh(gh.speed_m_s) + ' km/h', { anchor: 'start', g: 'hitGround', m: 'hitGround', ...lvl('red') }]); }
+  // on a slab the climber slides down the rock before the rope comes tight: how far, while they do (and where friction holds them, from the start)
+  const slid = (sm.climber_stops ? S.s > 0 : st.phase === 'fall') ? slideOf(sm) : null;
+  if (slid != null && slid >= 0.05) tags.push([X(st.H[0]) + off, Y(st.H[1]) - 6, f1(slid) + ' m', { anchor: 'start', g: 'slide', m: 'slide', ...FILM_LOOK.slide }]);
   // motion lines while dropping
   if (st.phase === 'fall' && st.vy < -2.5) { const L = clamp(-st.vy * 0.05, 0.1, 0.5); [-0.3, 0, 0.3].forEach((dx, i) => { ov += `<path d="M${pt([st.H[0] + dx, st.H[1] + 1.15 + (i === 1 ? 0.12 : 0)])}v${n1(-L * k)}" stroke="${INK}" stroke-width="3" stroke-linecap="round" opacity=".28"/>`; }); }
-  if (st.phase === 'caught') {
-    const fc = st.force, fb = sample(main.sc, 'belayer_force_kN', st.t), ft = sample(main.sc, 'top_draw_load_kN', st.t), n = st.C.length;
+  if (caught) {
+    const n = st.C.length, end = !S.playing && S.s >= tl.max - 1e-3; // played to its end: the peaks
     const pk = clamp(1 - Math.abs(st.t - sm.time_of_peak_s) / 0.12, 0, 1);
     if (pk > 0) { const c = P2(st.C[n - 1]); for (let i = 0; i < 5; i++) { const an = -0.3 + i * 0.42, r1_ = k * 0.34, r2 = k * (0.48 + 0.16 * pk); ov += `<path d="M${n1(c[0] + Math.cos(an) * r1_)} ${n1(c[1] - Math.sin(an) * r1_)}L${n1(c[0] + Math.cos(an) * r2)} ${n1(c[1] - Math.sin(an) * r2)}" stroke="${INK}" stroke-width="3" stroke-linecap="round" opacity="${n1(pk)}"/>`; } }
-    tags.push([X(st.C[n - 1][0]) + 30, Y(st.C[n - 1][1]) - 20, 'last quickdraw ' + f1(ft) + ' kN', { anchor: 'start' }]);
-    tags.push([X(st.H[0]) + 42, Y(st.H[1]) + 26, 'climber ' + f1(fc) + ' kN', { anchor: 'start' }]);
-    tags.push([X(st.B[0]) + 40, Y(st.B[1]) - 2, 'belayer ' + f1(fb) + ' kN', { anchor: 'start' }]);
-    const lift = (st.B[1] - D.belay[1]);
-    if (lift > 0.08) tags.push([X(st.B[0]) + 40, Y(st.B[1]) + 26, 'lifted ' + f1(lift) + ' m', { anchor: 'start', bg: INK, fg: '#fff' }]);
-    else if (st.along > 0.15) tags.push([X(st.B[0]) + 40, Y(st.B[1]) + 26, 'pulled ' + f1(st.along) + ' m towards the wall', { anchor: 'start', bg: INK, fg: '#fff' }]);
-    const ri = sm.belayer_ran_in;
-    if (ri && st.t >= ri.t_s && st.t < ri.t_s + 0.6) ov += warnAt(st.B, 40, -30, 'under the first quickdraw at ' + kmh(ri.speed_m_s) + ' km/h', ri.level, tags);
-    // the swing ends on the rock: a mark where the climber meets it, in red when it is a hard one
-    const cw = sm.climber_wall_hit;
-    if (cw && st.t >= cw.t_s && st.t < cw.t_s + 0.8) ov += warnAt(st.H, 42, -6, 'into the wall at ' + kmh(cw.speed_m_s) + ' km/h', cw.level, tags);
-    const bw = sm.belayer_hit_wall;
-    if (bw && st.t >= bw.t_s && st.t < bw.t_s + 0.6) ov += warnAt(st.B, 40, -30, 'hits the wall at ' + kmh(bw.speed_m_s) + ' km/h', bw.level, tags);
-    const bh = sm.belayer_hit;
-    if (bh && st.t >= bh.t_s) ov += warnAt(st.B, 40, -30, 'hits the first quickdraw at ' + kmh(bh.speed_m_s) + ' km/h', bh.level, tags);
+    // a warning: its mark where it happens, for as long as it lasts (the belayer stays at the first quickdraw)
+    FILM_HITS.forEach(([f, at, last, g]) => { const e = sm[f]; if (e && st.t >= e.t_s && st.t < e.t_s + last) ov += warnAt(st[at], off, -22, g, kmh(e.speed_m_s) + ' km/h', e.level, tags); });
+    if (ropeLoads(sm)) {
+      const force = (kN, p, dx, dy, m, anchor) => tags.push([X(p[0]) + dx, Y(p[1]) + dy, f1(kN) + ' kN', { anchor, g: 'force', m }]);
+      force(end ? sm.peak_climber_kN : st.force, st.H, off, 6, 'climber', 'start');
+      force(end ? sm.peak_belayer_kN : sample(main.sc, 'belayer_force_kN', st.t), st.B, off, 4, 'belayer', 'start');
+      force(end ? sm.peak_top_draw_kN : sample(main.sc, 'top_draw_load_kN', st.t), st.C[n - 1], -10, -12, 'draw', 'end');
+    }
   }
-  const gh = sm.ground_hit;
-  if (gh && S.s >= sm.free_fall_time_s + Math.max(0, gh.t_s) - 1e-6) { const gl = gh.ledge_m || 0; ov += burst([X(st.H[0]), Y(gl + 0.1)], k); tags.push([X(st.H[0]) + 46, Y(gl + 1.9), (gh.ledge_m != null ? 'lands on a ledge at ' : 'hits the ground at ') + kmh(gh.speed_m_s) + ' km/h', { anchor: 'start', bg: CRIT, fg: '#fff' }]); }
-  ov += placePills(tags);
-  lLive.innerHTML = h + a.h + ov;
+  lLive.innerHTML = h + a.h + ov + filmLabels(D, st, fallen, lift, tags);
 }

@@ -180,16 +180,21 @@ const viewSwitch = () => `<div class="viewsw" role="group" aria-label="View of t
 const zoomSwitch = () => `<button class="pill zoomb ztog" data-act="zoomtog" aria-pressed="${S.zoomOn}" aria-label="Scroll to zoom: ${S.zoomOn ? 'on' : 'off'}" title="${S.zoomOn ? 'Scroll to zoom: on. The wheel or two fingers zoom the picture; turn off to go back to the whole wall.' : 'Scroll to zoom: off. Turn on to zoom the picture with the wheel or two fingers.'}">${IC.wheel}</button>`;
 /* what reacts in the side view: the wall's outline, or the quickdraws (the switch keeps its place in Front, off) */
 const toolSwitch = (gone) => `<div class="viewsw toolsw"${gone ? ' style="visibility:hidden" aria-hidden="true" inert' : ''} role="group" aria-label="What you shape in the picture"><button data-act="tool" data-v="wall" aria-pressed="${S.tool === 'wall' && S.view === 'side'}"${S.view === 'front' ? ' disabled' : ''}>${IC.vwall}<span>Wall</span></button><button data-act="tool" data-v="qd" aria-pressed="${S.tool === 'qd' || S.view === 'front'}"${S.view === 'front' ? ' disabled' : ''}>${IC.biner}<span>Draws</span></button></div>`;
-/* the i under Scroll to zoom: a tap opens a short key to the marks in the picture, a tap on it or on ✕ closes it */
-let infoOn = false;
+/* the i under Scroll to zoom, while the wall is built and in the film: a tap opens a short key to the marks in the picture,
+   a tap on it or on ✕ closes it; it closes too when the film comes or the wall comes back (infoMode: build or watch) */
+let infoOn = false, infoMode = '';
 const keyRow = (mark, text) => `<div>${mark}<span>${text}</span></div>`;
+const keyBox = (rows, cls) => `<div class="infop${cls ? ' ' + cls : ''}" id="infop" data-act="info" role="note" aria-label="What the marks in the picture mean"><button class="x" data-act="info" aria-label="Close">${IC.x}</button>${rows}</div>`;
 const swatch = (c) => `<i style="background:${c}"></i>`;
-const infoKey = (front, rest) => `<div class="infop" id="infop" data-act="info" role="note" aria-label="What the marks in the picture mean"><button class="x" data-act="info" aria-label="Close">${IC.x}</button>` +
+const infoKey = (front, rest) => keyBox(
   keyRow(swatch(RULE.above), 'Height above the last bolt') + keyRow(`<i style="background:${RULE.above};width:3px;margin:0 6.5px"></i>`, 'Last quickdraw') +
   (rest ? keyRow(swatch(INK), 'Slide down the rock') + keyRow(swatch(RULE.tight[0]), 'Where the climber stops: harness height above the ground') // friction holds the climber on the rock: no free fall
     : keyRow(swatch(INK), 'Free fall, straight down') + keyRow(swatch(RULE.tight[0]), 'Where the rope comes tight: harness height above the ground')) +
   keyRow(glyphIcon('turn'), 'How much the rope turns at a quickdraw') + (front ? '' : keyRow(glyphIcon('slack'), 'Slack')) +
-  keyRow(glyphIcon('dist'), front ? 'Belayer from the first bolt: sideways' : 'Belayer from the first bolt: out from the wall') + '</div>';
+  keyRow(glyphIcon('dist'), front ? 'Belayer from the first bolt: sideways' : 'Belayer from the first bolt: out from the wall'));
+/* the film's key: each mark the shown fall can draw in the view shown (filmMarks), as it looks in the picture, with a number */
+const keyChip = (g, t, look) => `<svg viewBox="0 0 92 26" width="92" height="26" aria-hidden="true"><rect width="92" height="26" rx="8" fill="#e6ecff"/>${gpill(5, 13, t, { anchor: 'start', g, ...look })}</svg>`;
+const filmKey = () => keyBox(filmMarks().map(([g, t, look, text]) => keyRow(keyChip(g, t, look), text)).join(''), 'film');
 /* A press anywhere outside the open key only closes it: the press and the click after it reach nothing else (no drag, no switch) */
 let eatClick = 0;
 document.addEventListener('pointerdown', (e) => {
@@ -199,20 +204,20 @@ document.addEventListener('pointerdown', (e) => {
   infoOn = false; renderStageTop();
 }, true);
 document.addEventListener('click', (e) => { if (eatClick && performance.now() - eatClick < 1500) { eatClick = 0; e.preventDefault(); e.stopPropagation(); } }, true);
-const infoButton = () => `<button class="pill zoomb tinfo" data-act="info" aria-expanded="${infoOn}" aria-controls="infop" aria-label="What the marks mean" title="What the marks mean"><span>i</span></button>` + (infoOn ? infoKey(S.view === 'front', derive(S.geo).restY != null) : '');
+const infoButton = (build) => `<button class="pill zoomb tinfo" data-act="info" aria-expanded="${infoOn}" aria-controls="infop" aria-label="What the marks mean" title="What the marks mean"><span>i</span></button>` + (!infoOn ? '' : build ? infoKey(S.view === 'front', derive(S.geo).restY != null) : filmKey());
 function renderStageTop() {
   const mode = stageEl.dataset.mode, front = S.view === 'front';
-  if (mode !== 'build') infoOn = false; // closed again when the wall comes back
+  if (infoMode !== mode) infoOn = false; // the key of the wall closes when the film comes, and the film's when the wall comes back
   // the same row of tools while the wall is built and while the fall plays: what is not there in the fall keeps its place, so nothing moves
   // Reset is the first control at the top left, the same in Side and Front, while the wall is built
   const watch = mode !== 'build', tools = `<div class="tools build">${toolSwitch(watch)}${viewSwitch()}${zoomSwitch()}</div>`;
   let h = '';
-  if (mode === 'build') h = `<button class="pill zoomb treset" data-act="reset" aria-label="Reset: back to the example" title="Reset: back to the example"${isChanged() ? '' : ' disabled'}>${IC.reset}</button>` + infoButton() + tools; // the i and its key stand under Scroll to zoom; tools stay last, layout() measures them
+  if (mode === 'build') h = `<button class="pill zoomb treset" data-act="reset" aria-label="Reset: back to the example" title="Reset: back to the example"${isChanged() ? '' : ' disabled'}>${IC.reset}</button>` + infoButton(true) + tools; // the i and its key stand under Scroll to zoom; tools stay last, layout() measures them
   else {
     const rd = ready(), f = focusRun(), many = S.sets.length > 1;
     // with more than one set, the shown one is named over the legend, with a step to the set before and after it
     h = (many ? `<div class="sstep" role="group" aria-label="Set on the wall"><button data-act="step" data-d="-1" aria-label="Previous set">${IC.prev}</button><b class="sl">${LETTER[S.cur]}</b><span title="${esc(setName(S.cur))}">${esc(setName(S.cur))}</span><button data-act="step" data-d="1" aria-label="Next set">${IC.next}</button></div>` : '') +
-      (rd.length > 1 ? `<div class="sstep cstep${many ? ' second' : ''}" role="group" aria-label="Catch drawn solid"><button data-act="stepf" data-d="-1" aria-label="Previous catch">${IC.prev}</button><i class="cdot" style="background:${f.color}"></i><span>${esc(f.name)}</span><button data-act="stepf" data-d="1" aria-label="Next catch">${IC.next}</button></div>` : '') + tools;
+      (rd.length > 1 ? `<div class="sstep cstep${many ? ' second' : ''}" role="group" aria-label="Catch drawn solid"><button data-act="stepf" data-d="-1" aria-label="Previous catch">${IC.prev}</button><i class="cdot" style="background:${f.color}"></i><span>${esc(f.name)}</span><button data-act="stepf" data-d="1" aria-label="Next catch">${IC.next}</button></div>` : '') + infoButton(false) + tools;
   }
   const top = $('#stagetop'); if (!put(top, h)) return;
   const tb = top.querySelector('.tools.build'), wide = tb && tb.offsetTop < 4 && tb.offsetLeft > 0; // the steps stop short of the buttons on the right, when they share their row
@@ -228,7 +233,7 @@ function renderOver() {
 
 /* ---------- scene render ---------- */
 function renderScene() {
-  cam.rb = resetBottom(); // read before the layers are written, so that reading it does not lay the page out again
+  readCorner();
   const D = derive(S.geo);
   if (!cam.frozen) layout(D); else if (cam.grow) growLayout(D);
   const boxes = D.front ? renderStaticFront(D) : renderStatic(D); // the rule's numbers, for the handles to keep clear of
@@ -333,7 +338,7 @@ const ACTS = {
   qlen: (b, d) => { const i = +b.dataset.i, id = W.ids[i], all = curSet().draw_m, v = clamp(round((lenOf(i) == null ? all : lenOf(i)) + d * 0.05, 0.01), LEN_MIN, LEN_MAX); if (Math.abs(v - all) < 1e-9) delete W.ls[id]; else W.ls[id] = v; geoChanged(false); },
   qsame: () => { W.ls = {}; geoChanged(false); },
   tool: (b) => { S.tool = b.dataset.v; W.sel = -1; refreshAll(); },
-  info: () => { infoOn = !infoOn; renderStageTop(); const b = $('#stagetop .tinfo'); if (b && !infoOn) b.focus({ preventScroll: true }); },
+  info: () => { infoOn = !infoOn; infoMode = stageEl.dataset.mode; renderStageTop(); const b = $('#stagetop .tinfo'); if (b) b.focus({ preventScroll: true }); }, // the button is written again: the focus stays on it
   zoomtog: () => { S.zoomOn = !S.zoomOn; if (!S.zoomOn) cam.view = null; refreshAll(); },
   lean: (b, d) => { W.sel = -1; leanBy(d); geoChanged(false); },
   ang: (b, d) => { if (W.sel >= 0) setSecAngle(W.sel, d); geoChanged(false); },
