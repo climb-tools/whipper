@@ -23,8 +23,9 @@
 //! out from the rock the climber's harness is in m (negative: they fall
 //! straight down and do not swing; on a slab given as a plane they never
 //! swing) and how fast they leave the wall in m/s, the friction between the
-//! climber and rock that leans back, which they slide down (0.4), belay
-//! x y z, then eight numbers for every point of the route, from the bottom:
+//! climber and rock that leans back, which they slide down (0.4), how far
+//! a belayer tied to a ground anchor can move from where they stood, in m
+//! (0 = not tied; negative or not a number: refused), belay x y z, then eight numbers for every point of the route, from the bottom:
 //! x y z, the length of the quickdraw there (negative: no quickdraw, the
 //! rope lies on the rock at this point), the friction coefficient of that
 //! rock, and x y z of the direction out of it (all four zero at a quickdraw).
@@ -99,7 +100,7 @@ static EXTRA: Mutex<Vec<f64>> = Mutex::new(Vec::new());
 const HEADER: usize = 27;
 const SAMPLE: usize = 13;
 /// Input numbers before the belay position.
-const FIXED_INPUTS: usize = 24;
+const FIXED_INPUTS: usize = 25;
 /// Input numbers for each point of the route above the belay.
 const PER_POINT: usize = 8;
 /// Numbers in `rf_extra` after `rf_lead` and after `rf_route`.
@@ -207,7 +208,7 @@ fn parse(input: &[f64], kept: &Settings) -> Result<(LeadFall, f64, f64, f64), St
     let (settings, points) = input.split_at(FIXED_INPUTS);
     let (belay, points) = points.split_at(3);
     let points = points.as_chunks::<PER_POINT>().0;
-    let &[rope, climber_mass, belayer_mass, catch, device_slip, above, slack, friction, friction_load_exponent, ground_friction, draw_length, jump_height, jump_delay, reaction, ledge, dt, t_end, sample_every, wall_degrees, body_stiffness, body_damping, standoff, push_off, rock_friction] =
+    let &[rope, climber_mass, belayer_mass, catch, device_slip, above, slack, friction, friction_load_exponent, ground_friction, draw_length, jump_height, jump_delay, reaction, ledge, dt, t_end, sample_every, wall_degrees, body_stiffness, body_damping, standoff, push_off, rock_friction, tether] =
         settings
     else {
         unreachable!()
@@ -230,7 +231,7 @@ fn parse(input: &[f64], kept: &Settings) -> Result<(LeadFall, f64, f64, f64), St
         climber_mass,
         belay,
         belayer_mass: (belayer_mass > 0.0).then_some(belayer_mass),
-        belayer_tether: None,
+        belayer_tether: (tether != 0.0).then_some(tether),
         belayer_start_speed: 0.0,
         belayer_step_back: 0.0,
         jump_height: 0.0,
@@ -436,7 +437,7 @@ mod tests {
         let fall = LeadFall::example();
         let mut input = vec![
             0.0, 80.0, 80.0, 0.0, 0.0, 1.5, 0.5, 0.17, 0.22, 0.6, 0.25, 0.5, 0.0, 0.3, 0.0, 1e-4,
-            2.0, 100.0, 90.0, 0.0, 0.0, -1.0, 0.0, 0.4,
+            2.0, 100.0, 90.0, 0.0, 0.0, -1.0, 0.0, 0.4, 0.0,
         ];
         input.extend_from_slice(&[fall.belay.x, fall.belay.y, fall.belay.z]);
         for p in &fall.draws {
@@ -562,5 +563,32 @@ mod tests {
         let mut input = example_input();
         input[1] = 170.0; // more than twice the belayer
         assert!(lead(&input).unwrap_err().contains("twice as heavy"));
+    }
+
+    #[test]
+    fn an_anchor_sling_comes_through_and_holds_the_belayer() {
+        let free = lead(&example_input()).unwrap();
+        let mut input = example_input();
+        input[24] = 0.3;
+        let tied = lead(&input).unwrap();
+        // Header 9: how far the belayer moved; 4 and 6: the peaks on the
+        // climber and the belayer.
+        assert!(free[9] > 0.5, "{}", free[9]);
+        assert!(tied[9] <= 0.3 + 1e-9, "{}", tied[9]);
+        assert!(tied[4] > free[4] && tied[6] > free[6]);
+        // At every instant the belayer is within the sling of where they
+        // stood (sample 6 and 7: along and up), and the top quickdraw takes
+        // more.
+        let (samples, draws) = (tied[0] as usize, tied[1] as usize);
+        let width = SAMPLE + draws + 1;
+        for i in 0..samples {
+            let at = HEADER + draws + i * width;
+            assert!(tied[at + 6].hypot(tied[at + 7]) <= 0.3 + 1e-9);
+        }
+        assert!(tied[HEADER + draws - 1] > free[HEADER + draws - 1]);
+        for bad in [-0.1, f64::NAN, f64::INFINITY] {
+            input[24] = bad;
+            assert!(lead(&input).unwrap_err().contains("tether"));
+        }
     }
 }

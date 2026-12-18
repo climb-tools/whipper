@@ -45,7 +45,7 @@ const sides = () => W.ids.map((id) => W.zs[id] || 0), lens0 = () => W.ids.map((i
 /* What a new set holds: the example's people and gear. A soft catch is timed at the moment the rope comes tight; a rescue
    belayer drops off their stance half a second into the fall. */
 const BASE = { catches: ['braced', 'soft'], rope: 'cobra', device: 'locks', slack_m: 0.5, draw_m: 0.25, climber_kg: 70, belayer_kg: 70, push: 0.5, body: true,
-  jumpHeight: 0.3, jumpDelay: 0, reaction: 0.5, ledge: 3, rock: 'limestone', friction: 0.17, grip: 0.6, slide: 0.4 };
+  jumpHeight: 0.3, jumpDelay: 0, reaction: 0.5, ledge: 3, sling: 0.3, rock: 'limestone', friction: 0.17, grip: 0.6, slide: 0.4 };
 const EXPONENT = 0.22; // how fast the friction in a carabiner falls as the load rises; measured, not a setting
 const MAX_SETS = 6, LETTER = 'ABCDEF';
 const ROPES = [
@@ -69,7 +69,7 @@ const wallLevel = (v) => (v >= WALL_RED ? 'red' : v >= WALL_HARD ? 'amber' : '')
 const WALL_STANDOFF = 0.25; // how close to the rock the model lets the belayer's harness come, at its height
 const DT = MODEL_DT * SAMPLE_EVERY;
 /* One colour per catch, the same in every set. */
-const COL = { braced: '#f04a3a', soft: '#00a98b', hard: '#6a4ce2', rescue: '#30364f' };
+const COL = { braced: '#f04a3a', soft: '#00a98b', hard: '#6a4ce2', rescue: '#30364f', anchored: '#d0357f' };
 const ropeById = (id) => ROPES.find((r) => r.id === id);
 
 /* ---------- settings sets ----------
@@ -81,7 +81,8 @@ const CATCHES = [
   { v: 'braced', name: 'Static catch', short: 'Static', note: 'Stands still, moved only by the rope' },
   { v: 'soft', name: 'Soft catch', short: 'Soft', note: 'Jumps as the rope comes tight' },
   { v: 'hard', name: 'Hard catch', short: 'Hard', note: 'Sits down just before the rope comes tight', guess: true },
-  { v: 'rescue', name: 'Rescue catch', short: 'Rescue', note: 'Drops off their stance', guess: true }];
+  { v: 'rescue', name: 'Rescue catch', short: 'Rescue', note: 'Drops off their stance', guess: true },
+  { v: 'anchored', name: 'Anchored catch', short: 'Anchored', note: 'Tied to a ground anchor' }];
 const catchOf = (v) => CATCHES.find((c) => c.v === v);
 const ropeShort = (id) => ropeById(id).name.replace(/ [\d.]+ mm$/, '').split(' ').pop();
 const cm = (v) => Math.round(v * 100) + ' cm';
@@ -94,6 +95,7 @@ const FIELDS = [
   { k: 'jumpDelay', g: 'catch', only: 'soft', label: 'Soft catch: timing', sub: 'Timing', num: { min: -0.15, max: 0.3, step: 0.05 }, fmt: secs, name: (v) => 'jump at ' + secs(v), help: '0 s is just as the rope comes tight; minus is early, plus late.' },
   { k: 'reaction', g: 'catch', only: 'rescue', label: 'Rescue catch: reaction', sub: 'Reaction', num: { min: 0.1, max: 1, step: 0.05 }, fmt: (v) => f2(v) + ' s', name: (v) => 'reacts in ' + f2(v) + ' s', help: 'How long after the climber comes off the belayer drops.' },
   { k: 'ledge', g: 'catch', only: 'rescue', label: 'Rescue catch: drop', sub: 'Drop', num: { min: 0, max: 5, step: 0.5 }, fmt: (v) => (v > 0 ? f1(v) + ' m' : 'none'), name: (v) => (v > 0 ? f1(v) + ' m drop' : 'no drop'), help: 'How far below their stance the belayer can fall.' },
+  { k: 'sling', g: 'catch', only: 'anchored', label: 'Anchored catch: anchor sling', sub: 'Anchor sling', num: { min: 0.1, max: 2, step: 0.1 }, fmt: (v) => f1(v) + ' m', name: (v) => f1(v) + ' m anchor sling', help: 'How far the belayer can move before the anchor holds them.' },
   { k: 'rope', g: 'gear', label: 'Rope', opts: ROPES.map((r) => ({ v: r.id, t: r.name, s: r.name.replace(/^\S+ /, ''), note: 'Impact force ' + f1(r.impact_force_kN) + ' kN' })), name: ropeShort },
   { k: 'device', g: 'gear', label: 'Belay device', opts: [{ v: 'locks', t: 'Assisted braking', s: 'Assisted', note: 'No slip' }, { v: 'tube', t: 'Tube', note: 'Slips above ' + f1(TUBE_SLIP_KN) + ' kN' }], name: (v) => (v === 'tube' ? 'tube' : 'assisted braking') },
   { k: 'slack_m', g: 'gear', label: 'Slack', num: { min: 0, max: 3, step: 0.1 }, fmt: (v) => f1(v) + ' m', name: (v) => f1(v) + ' m slack' },
@@ -174,14 +176,14 @@ function removeSet(i) {
   S.cur = at < 0 ? Math.min(i, S.sets.length - 1) : at; S.focus = null;
 }
 /* ---------- running the model ---------- */
-const CATCH_N = { braced: 0, soft: 1, hard: 2, rescue: 3 };
+const CATCH_N = { braced: 0, soft: 1, hard: 2, rescue: 3, anchored: 0 }; // the anchored catch is the static one, tied to the ground
 const kmh = (v) => Math.round(v * 3.6);
 /* lead: runLead by default; runLeadOff to simulate the fall in the worker, and then a promise of the same result */
 function modelRun(set, kind, lead) {
   const g = S.geo, D = derive(g, set), above = g.above;
   set = Object.assign({}, set); // as it is now: it may change before the worker answers
   const q = { time: S.simTime, rope: ropeById(set.rope).n, climberKg: set.climber_kg, belayerKg: set.belayer_kg, catch: CATCH_N[kind],
-    slipN: set.device === 'tube' ? TUBE_SLIP_KN * 1000 : 0, above: g.above, slack: set.slack_m, friction: set.friction, exponent: EXPONENT, groundFriction: set.grip, drawLength: set.draw_m, jumpHeight: set.jumpHeight, jumpDelay: set.jumpDelay, reaction: set.reaction, ledge: set.ledge,
+    slipN: set.device === 'tube' ? TUBE_SLIP_KN * 1000 : 0, above: g.above, slack: set.slack_m, friction: set.friction, exponent: EXPONENT, groundFriction: set.grip, drawLength: set.draw_m, jumpHeight: set.jumpHeight, jumpDelay: set.jumpDelay, reaction: set.reaction, ledge: set.ledge, tether: kind === 'anchored' ? set.sling : 0,
     wall: g.ctrl, bodyK: set.body ? BODY.k : 0, bodyC: set.body ? BODY.c : 0, standoff: HX, pushOff: set.push, slide: set.slide, belay: D.belay3, draws: D.route.draws, drawLengths: D.route.drawLengths, rock: D.route.rock };
   return lead ? lead(q).then((r) => leadResult(set, kind, D, above, r)) : leadResult(set, kind, D, above, runLead(q));
 }
@@ -244,7 +246,7 @@ function leadResult(set, kind, D, above, r) {
   const tff = flown != null ? flown : before != null ? Math.sqrt(2 * before / G) : Math.sqrt(2 * r.freeFall / G);
   return Object.defineProperty({
     setup: { rope: ropeById(set.rope).name, climber_kg: set.climber_kg, belayer_kg: set.belayer_kg, slack_m: set.slack_m, draw_m: set.draw_m, draw_lengths_m: D.lens.slice(), above_last_bolt_m: above, belayer_out_m: D.belayOut, belayer_sideways_m: D.belaySide, catch: kind, device: set.device,
-      bodies: set.body ? 'people' : 'rigid', carabiner_friction: set.friction, grip: set.grip, climber_on_rock: set.slide, jump_m: kind === 'soft' ? set.jumpHeight : null, jump_delay_s: kind === 'soft' ? set.jumpDelay : null, reaction_s: kind === 'rescue' ? set.reaction : null },
+      bodies: set.body ? 'people' : 'rigid', carabiner_friction: set.friction, grip: set.grip, climber_on_rock: set.slide, jump_m: kind === 'soft' ? set.jumpHeight : null, jump_delay_s: kind === 'soft' ? set.jumpDelay : null, reaction_s: kind === 'rescue' ? set.reaction : null, sling_m: kind === 'anchored' ? set.sling : null },
     summary: {
       free_fall_m: before != null ? before : stops ? Math.max(0, r.totalFall) : r.freeFall, free_fall_time_s: tff, impact_speed_m_s: r.impactSpeed,
       peak_climber_kN: r.peakClimber, peak_climber_g: r.peakClimber * 1000 / (set.climber_kg * G), time_of_peak_s: r.tPeak,

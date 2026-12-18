@@ -102,7 +102,7 @@ function fieldHTML(f, sub) {
    under its row, indented and marked in its colour; nothing about a catch appears anywhere else. */
 function catchesHTML() {
   const set = curSet();
-  return `<p class="lintro">Tick one or more. Each is its own fall.</p><div class="llist" role="group" aria-label="Catches">${CATCHES.map((c) => {
+  return `<div class="llist" role="group" aria-label="Catches">${CATCHES.map((c) => {
     const on = set.catches.includes(c.v), dials = FIELDS.filter((f) => f.only === c.v);
     return `<div class="lcatch${on ? ' on' : ''}" style="--c:${COL[c.v]}"><button class="lrow ltick" data-act="catch" data-v="${c.v}" aria-pressed="${on}"><span class="llab"><span class="box">${IC.check}</span><b>${c.name}</b></span><span class="lctl lnote">${c.note}</span></button>` +
       (on && dials.length ? `<div class="ldials" role="group" aria-label="${c.name}">${dials.map((f) => fieldHTML(f, true)).join('')}</div>` : '') + '</div>';
