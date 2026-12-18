@@ -784,8 +784,10 @@ function hitSpot(D, run, f, at) {
 }
 /* the colour of a warning: red, amber, or ink when there is none */
 const lvl = (level) => (level === 'red' ? { bg: CRIT, fg: '#fff' } : level === 'amber' ? { bg: WARN, fg: INK } : PILL_LOOK.ink);
-/* a warning in the fall: a burst at p and its speed with its mark g, dx px to the right and dy px down */
-const warnAt = (p, dx, dy, g, text, level, tags) => { tags.push([X(p[0]) + dx, Y(p[1]) + dy, text, { anchor: 'start', g, m: g, ...lvl(level) }]); return burst(P2(p), cam.k, lvl(level).bg); };
+/* a warning in the fall: its speed with its mark g, dx px to the right of p and dy px down, and a burst at p while flash */
+const warnAt = (p, dx, dy, g, text, level, tags, flash) => { tags.push([X(p[0]) + dx, Y(p[1]) + dy, text, { anchor: 'start', g, m: g, ...lvl(level) }]); return flash ? burst(P2(p), cam.k, lvl(level).bg) : ''; };
+/* how long the lines of an impact flash, in s of the fall; its speed stays to the end */
+const FLASH_S = 0.6;
 const burst = (c, k, col = CRIT) => { let h = ''; for (let i = 0; i < 7; i++) { const an = Math.PI * (0.08 + i * 0.14), r1_ = Math.max(8, k * 0.5), r2 = Math.max(15, k * 0.85); h += `<path d="M${n1(c[0] + Math.cos(an) * r1_)} ${n1(c[1] - Math.sin(an) * r1_)}L${n1(c[0] + Math.cos(an) * r2)} ${n1(c[1] - Math.sin(an) * r2)}" stroke="${col}" stroke-width="4" stroke-linecap="round"/>`; } return h; };
 /* the fall the film labels: the one drawn solid, or the first that has come in; none while the falls are on their way */
 const filmFall = (tl = timeline()) => { if (tl.preview) return null; const fr = focusRun(); return fr.sc ? fr : ready()[0]; };
@@ -902,9 +904,9 @@ function watchLive() {
   const off = Math.max(18, 0.6 * k); // a label beside a body: right of it, clear of its arms and legs
   // the climber hits the ground (or a ledge)
   const gh = sm.ground_hit;
-  if (gh && S.s >= sm.free_fall_time_s + Math.max(0, gh.t_s) - 1e-6) { const gl = gh.ledge_m || 0; ov += burst([X(st.H[0]), Y(gl + 0.1)], k, lvl(gh.level).bg); tags.push([X(st.H[0]) + off, Y(gl + 1.9), kmh(gh.speed_m_s) + ' km/h', { anchor: 'start', g: 'hitGround', m: 'hitGround', ...lvl(gh.level) }]); }
-  // an impact: its mark where it happened, from then to the end
-  FILM_HITS.forEach(([f, at, g]) => { const e = sm[f]; if (e && S.s >= sm.free_fall_time_s + e.t_s - 1e-6) ov += warnAt(hitSpot(D, main, f, at), off, -22, g, kmh(e.speed_m_s) + ' km/h', e.level, tags); });
+  if (gh) { const at = sm.free_fall_time_s + Math.max(0, gh.t_s); if (S.s >= at - 1e-6) { const gl = gh.ledge_m || 0; if (S.s < at + FLASH_S) ov += burst([X(st.H[0]), Y(gl + 0.1)], k, lvl(gh.level).bg); tags.push([X(st.H[0]) + off, Y(gl + 1.9), kmh(gh.speed_m_s) + ' km/h', { anchor: 'start', g: 'hitGround', m: 'hitGround', ...lvl(gh.level) }]); } }
+  // an impact: its speed where it happened, from then to the end; its lines flash
+  FILM_HITS.forEach(([f, at, g]) => { const e = sm[f], when = e && sm.free_fall_time_s + e.t_s; if (e && S.s >= when - 1e-6) ov += warnAt(hitSpot(D, main, f, at), off, -22, g, kmh(e.speed_m_s) + ' km/h', e.level, tags, S.s < when + FLASH_S); });
   // on a slab the climber slides down the rock before the rope comes tight: how far, from the start to the end
   const slid = S.s > 0 ? slideOf(sm) : null;
   if (slid != null && slid >= 0.05) tags.push([X(st.H[0]) + off, Y(st.H[1]) - 6, f1(slid) + ' m', { anchor: 'start', g: 'slide', m: 'slide', ...FILM_LOOK.slide }]);
