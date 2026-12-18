@@ -214,14 +214,15 @@ function leadResult(set, kind, D, above, r) {
         '. That is ' + (before ? 'a ' : 'as hard as a ') + f1(v * v / (2 * G)) + ' m fall with no rope. The numbers stop at the ' + (ledge != null ? 'ledge' : 'ground') };
   }
   if (r.belayerHitSpeed != null) {
-    // stopped 0.3 m short of the first carabiner, which they have pushed up the rope until its sling is taut
-    const b0 = D.route.draws[0], L0 = D.route.drawLengths[0], [fx, fy, fz] = r.pointsAt[0];
+    // stopped 0.3 m short of the first carabiner, which they have pushed up the rope until its sling is taut (rock below
+    // it stops them only as the wall's outline)
+    const q = D.route.rock.findIndex((k) => !k), b0 = D.route.draws[q], L0 = D.route.drawLengths[q], [fx, fy, fz] = r.pointsAt[q];
     const i = r.belayerAlong.findIndex((al, j) => {
       const c = [fx[j], fy[j], fz[j]], B = [D.belay3[0] + D.hd3[0] * al, D.belay3[1] + r.belayerUp[j], D.belay3[2] + D.hd3[2] * al];
       return Math.hypot(c[0] - b0[0], c[1] - b0[1], c[2] - b0[2]) >= L0 - 1e-3 && Math.hypot(c[0] - B[0], c[1] - B[1], c[2] - B[2]) < 0.32;
     });
-    hitDraw = { level: r.belayerHitSpeed >= BEL_RED ? 'red' : 'amber', speed_m_s: r.belayerHitSpeed, t_s: Math.max(0, i) * r.dt, rock: !!D.route.rock[0],
-      text: 'the belayer is pulled into ' + (D.route.rock[0] ? 'the rock below the first quickdraw' : 'the first quickdraw') + ' at ' + kmh(r.belayerHitSpeed) + ' km/h. After that they cannot give any more, so the catch gets harder. A belayer who hits the wall may also let go' };
+    hitDraw = { level: r.belayerHitSpeed >= BEL_RED ? 'red' : 'amber', speed_m_s: r.belayerHitSpeed, t_s: Math.max(0, i) * r.dt,
+      text: 'the belayer is pulled into the first quickdraw at ' + kmh(r.belayerHitSpeed) + ' km/h. After that they cannot give any more, so the catch gets harder. A belayer who hits the wall may also let go' };
   }
   if (r.belayerHitWall >= BEL_WARN) { // runs into the rock faster than a brisk walk
     // when they reach the rock: the model keeps them a little clear of it, by more on a slab than WALL_STANDOFF level, so the
