@@ -436,6 +436,10 @@ function loadedDraws(D, sc, t, pieces, along, up, y) {
     const h = [(hg[0] - p[0]) / L, (hg[1] - p[1]) / L, (hg[2] - p[2]) / L], cl = Math.hypot(c[0] - p[0], c[1] - p[1], c[2] - p[2]) || 1;
     const sv = [(c[0] - p[0]) / cl, (c[1] - p[1]) / cl, (c[2] - p[2]) / cl], rd = R > 1e-9 ? [o[0] / R, o[1] / R, o[2] / R] : sv;
     let d = [lerp(sv[0], rd[0], a), lerp(sv[1], rd[1], a), lerp(sv[2], rd[2], a)];
+    if (i === 0) { // a belayer pulled in close has the first quickdraw hanging toward them, as in the model (Route::hang_toward)
+      const tb = [B3[0] - p[0], B3[1] - p[1], B3[2] - p[2]], gap = Math.hypot(tb[0], tb[1], tb[2]) || 1, near = smooth((L + 0.3 + 0.1 - gap) / 0.1); // HANG_ZONE in src/lead.rs
+      if (near > 0) d = [lerp(d[0], tb[0] / gap, near), lerp(d[1], tb[1] / gap, near), lerp(d[2], tb[2] / gap, near)];
+    }
     const into = Math.max(0, h[0] * nn[0] + h[1] * nn[1]) - (d[0] * nn[0] + d[1] * nn[1]); // no further into the rock than it hangs
     if (into > 0) d = [d[0] + nn[0] * into, d[1] + nn[1] * into, d[2]];
     const dl = Math.hypot(d[0], d[1], d[2]) || 1, v = [lerp(h[0], d[0] / dl, w), lerp(h[1], d[1] / dl, w), lerp(h[2], d[2] / dl, w)], l = Math.hypot(v[0], v[1], v[2]) || 1;
