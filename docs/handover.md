@@ -77,14 +77,4 @@ warning says what happens, why it matters and what to change.
 
 ## Open
 
-1. **Unsettled steps:** a fix only if simple and `make bench` stays unchanged.
-2. **Code clean-up** left from the frontend review: the click dispatcher, one hash
-   parser, CSS by component.
-3. **Texts on the wall configuration page:** ask the owner which.
-4. **Plan with the owner, then build:** quickdraw draping over a lip. (The climber
-   sliding down a slab is built: options A and B of the slab study.)
-5. **Belayer pulled far from the wall** (last): "how many G and what direction they
-   come from. falling and being dragged can be a real problem". Ask what they see at
-   the crag first.
-6. **Questions:** default carabiner friction 0.17 or 0.20; whether results the owner
-   found too small (hard catch, weights, zigzag) need other guesses.
+The work queue is `docs/todo.md`, in the owner's order.
