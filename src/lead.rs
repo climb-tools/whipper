@@ -3087,6 +3087,13 @@ pub fn simulate(
     out.solver = rope.stats();
     // A search for the quickdraws' places that ended short of balance is a
     // step not settled either.
+    eprintln!(
+        "DBGU chain {} rope {} solves {} its {}",
+        route.chain.stats.unbalanced,
+        out.solver.unsettled_steps,
+        route.chain.stats.solves,
+        route.chain.stats.iterations
+    );
     out.solver.unsettled_steps += route.chain.stats.unbalanced;
     Ok(out)
 }

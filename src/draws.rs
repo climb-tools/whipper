@@ -194,6 +194,9 @@ pub(crate) struct Chain {
     skip: usize,
     push: Option<(V3, f64)>,
     start: Vec<V3>,
+    /// The joints that parted in this solve. One parts once a solve: if the
+    /// pulls bring its carabiners back together, they stay together until
+    /// the next solve looks again.
     parted: Vec<bool>,
     let_go: Vec<(usize, Touch)>,
     limits: Vec<f64>,
@@ -310,17 +313,23 @@ impl Chain {
         self.let_go.clear();
         self.build();
         let pushed = self.meet_push();
+        let mut dbg_k = 0;
         loop {
             self.newton();
+            dbg_k += 1;
+            if dbg_k > 3 && dbg_k < 8 { eprintln!("DBGL after newton first {:?} pos {:?}", self.first, &self.pos[..self.groups()]); }
             if self.part() {
+                if dbg_k > 3 && dbg_k < 8 { eprintln!("DBGL parted first {:?}", self.first); }
                 continue;
             }
             if let Some((face, mounts)) = rock {
                 self.store();
                 if self.rock(face, mounts) {
+                    if dbg_k > 3 && dbg_k < 8 { eprintln!("DBGL rock first {:?} at {:?} lines {:?}", self.first, &self.at[..4], self.lines.iter().take(4).map(|l| l.len()).collect::<Vec<_>>()); }
                     continue;
                 }
             }
+            if dbg_k == 9 { panic!("DBG"); }
             break;
         }
         self.share();
@@ -565,16 +574,28 @@ impl Chain {
     /// it); one that is stopped by it at once shows its pull to be rounding:
     /// the pulls balance.
     fn newton(&mut self) {
-        for g in 0..self.groups() {
+        let mut g = 0;
+        while g < self.groups() {
             let range = self.con_first[g]..self.con_first[g + 1];
             let free = self.hold[g] == Hold::Free;
             if free {
                 // Within every limit: a carabiner parted from another, or
                 // stopped at the rock, is put back onto the limits it
-                // crossed by a hair. Where that fails it is out of them,
-                // which counts against the search ([`ChainStats`]).
+                // crossed by a hair. Carabiners that no one place holds
+                // within all their limits (one has met the rock) are not
+                // one: they come apart, and the search starts again. A
+                // carabiner no place holds is out of its limits, which
+                // counts against the search ([`ChainStats`]).
                 match self.feasible(range.clone(), self.pos[g], true) {
                     Some(p) => self.pos[g] = p,
+                    None if self.first[g + 1] - self.first[g] > 1 => {
+                        eprintln!("DBGS split g {g} first {:?} pos {:?}", self.first, self.pos[g]);
+                        self.store();
+                        self.joined[self.first[g] + 1..self.first[g + 1]].fill(false);
+                        self.regroup();
+                        g = 0;
+                        continue;
+                    }
                     None => self.stats.unbalanced += 1,
                 }
             }
@@ -582,6 +603,7 @@ impl Chain {
             for con in &mut self.cons[range] {
                 con.active = free && con.excess(p) > -TOUCH;
             }
+            g += 1;
         }
         self.remeasure();
         let mut let_go = None;
@@ -885,7 +907,7 @@ impl Chain {
         }
         (self.trial, self.trial_len, self.trial_dir) = (trial, trial_len, trial_dir);
         if let Some((s, true)) = closes {
-            if !self.parted[self.first[s]] && self.join(s) {
+            if self.join(s) {
                 self.remeasure();
             }
         }
@@ -997,11 +1019,11 @@ impl Chain {
     /// that the rope between them, turning ever faster as it shortens, is
     /// what keeps Newton's steps from shortening it further: bring together
     /// the two with the shortest span between them that one place holds.
-    /// Wrongly so, they part again ([`Chain::part`]). Whether any came
-    /// together.
+    /// Wrongly so, they part again ([`Chain::part`]), in the next solve if
+    /// they parted in this one. Whether any came together.
     fn join_shortest(&mut self) -> bool {
         let shortest = (1..self.groups())
-            .filter(|&s| !self.parted[self.first[s]] && self.meeting_place(s).is_some())
+            .filter(|&s| self.meeting_place(s).is_some())
             .min_by(|&a, &b| self.len[a].total_cmp(&self.len[b]));
         match shortest {
             Some(s) if self.join(s) => {
@@ -1035,16 +1057,22 @@ impl Chain {
         let Some(q) = self.meeting_place(s) else {
             return false;
         };
-        let pushed = self.hold[g0] == Hold::Pushed;
         self.pos[g0] = q;
         self.pos[g1] = q;
         self.store();
         self.joined[self.first[g1]] = true;
+        self.regroup();
+        true
+    }
+
+    /// Group the carabiners anew from what is kept per carabiner. One the
+    /// device has pushed stays where it pushed it.
+    fn regroup(&mut self) {
+        let pushed = self.hold.first() == Some(&Hold::Pushed);
         self.build();
         if pushed {
-            self.hold[g0] = Hold::Pushed;
+            self.hold[0] = Hold::Pushed;
         }
-        true
     }
 
     /// Part the two carabiners that come together, of all that do, whose
@@ -1070,7 +1098,7 @@ impl Chain {
             } else {
                 DOWN
             };
-            for j in a + 1..b {
+            for j in (a + 1..b).filter(|&j| !self.parted[j]) {
                 for (part, rope, contact) in [(j..b, top, -1.0), (a..j, scale(forward, -1.0), 1.0)]
                 {
                     if part.clone().any(|i| self.lengths[i] == 0.0) {
@@ -1100,7 +1128,7 @@ impl Chain {
         self.joined[j] = false;
         let there = along(self.at[j], direction, PARTING);
         self.at[moving].fill(there);
-        self.build();
+        self.regroup();
         true
     }
 
@@ -1164,7 +1192,7 @@ impl Chain {
             changed = true;
         }
         if changed {
-            self.build();
+            self.regroup();
         }
         changed
     }
