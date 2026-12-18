@@ -892,7 +892,7 @@ function watchLive() {
   const off = Math.max(18, 0.6 * k); // a label beside a body: right of it, clear of its arms and legs
   // the climber hits the ground (or a ledge)
   const gh = sm.ground_hit;
-  if (gh && S.s >= sm.free_fall_time_s + Math.max(0, gh.t_s) - 1e-6) { const gl = gh.ledge_m || 0; ov += burst([X(st.H[0]), Y(gl + 0.1)], k); tags.push([X(st.H[0]) + off, Y(gl + 1.9), kmh(gh.speed_m_s) + ' km/h', { anchor: 'start', g: 'hitGround', m: 'hitGround', ...lvl('red') }]); }
+  if (gh && S.s >= sm.free_fall_time_s + Math.max(0, gh.t_s) - 1e-6) { const gl = gh.ledge_m || 0; ov += burst([X(st.H[0]), Y(gl + 0.1)], k, lvl(gh.level).bg); tags.push([X(st.H[0]) + off, Y(gl + 1.9), kmh(gh.speed_m_s) + ' km/h', { anchor: 'start', g: 'hitGround', m: 'hitGround', ...lvl(gh.level) }]); }
   // on a slab the climber slides down the rock before the rope comes tight: how far, while they do (and where friction holds them, from the start)
   const slid = (sm.climber_stops ? S.s > 0 : st.phase === 'fall') ? slideOf(sm) : null;
   if (slid != null && slid >= 0.05) tags.push([X(st.H[0]) + off, Y(st.H[1]) - 6, f1(slid) + ' m', { anchor: 'start', g: 'slide', m: 'slide', ...FILM_LOOK.slide }]);

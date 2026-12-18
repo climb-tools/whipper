@@ -316,11 +316,11 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   const pushTo = async (v) => { await people(); await pick('push', [0, 0.5, 1.5].indexOf(v)); if (v === 1.5) pushShown = await js(`/Jumps off/.test(document.querySelector('#fpanel [data-k="push"][aria-checked="true"]').textContent) && document.querySelectorAll('#fpanel [data-k="push"][aria-checked="true"]').length === 1`); await resim(); return walls(); };
   const jumped = await pushTo(1.5);
   check(by(jumped, 'Static') > by(off, 'Static') * 1.3, `jumping off brings them back harder (${by(off, 'Static')} -> ${by(jumped, 'Static')} km/h)`);
-  // the mark on the card: the wall's warning is amber from 3.5 m/s (12.6 km/h) into the wall, red from 20 km/h; the mark has
-  // the worst warning's colour; a warning is written nowhere but at its mark
+  // the mark on the card: the wall's warning is amber from 10 km/h into the wall, red from 15 km/h, by the speed as shown;
+  // the mark has the worst warning's colour; a warning is written nowhere but at its mark
   const lvl = await js(`(() => { const m = document.querySelector('#results .fc.on .wi[data-warn]'); return m ? (m.classList.contains('red') ? 'red' : 'amber') : 'none'; })()`), boxed = await js(`document.querySelectorAll('#results .al').length`);
   const [wv, wlvl, worst] = await js(`(() => { const s = window.whipper.all().find((f) => f.id === document.querySelector('#results .fc.on').dataset.v).sc.summary, w = s.alerts.find((a) => /into the wall|meets the rock/.test(a.text)); return [s.climber_wall_hit ? s.climber_wall_hit.speed_m_s : 0, w ? w.level : 'none', s.warning_level || 'none']; })()`);
-  const wallWant = wv >= 20 / 3.6 ? 'red' : wv >= 3.5 ? 'amber' : 'none';
+  const wallWant = Math.round(wv * 3.6) >= 15 ? 'red' : Math.round(wv * 3.6) >= 10 ? 'amber' : 'none';
   check(wlvl === wallWant && lvl === worst && boxed === 0, `and a hard meeting with the wall marks the fall, amber or red by its speed (${(wv * 3.6).toFixed(1)} km/h: ${wlvl}, the mark ${lvl}, ${boxed} line(s) above the results)`);
   check(pushShown, 'and the settings show the one way the climber comes off');
   const slipped = await pushTo(0);
@@ -376,7 +376,7 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   // a 16 m wall with a heavier belayer, where only the soft catch pulls the belayer into the first quickdraw
   await go(URL_ + '?' + name + '#tab=results&s=1.2&wall=16&draws=3.5,5.5,7.5,9.5,11.5,13.5&climber=75&belayer=85&catches=braced,soft,hard&bar=1');
   // every fall with a warning carries a mark, amber or red; pressing the mark opens the warning there and does not select the fall
-  const marked = await js(`[...document.querySelectorAll('#results .fc')].findIndex((c) => c.querySelector('.wi[data-warn]'))`);
+  const marked = await js(`[...document.querySelectorAll('#results .fc')].findIndex((c) => !c.classList.contains('on') && c.querySelector('.wi[data-warn]'))`);
   check(marked > 0, 'a fall that is not selected has a warning mark on its card');
   const mlevel = await js(`document.querySelector('#results .fc:nth-child(${marked + 1}) .wi').classList.contains('red') ? 'red' : 'amber'`);
   const tipNow = () => js(`(() => { const t = document.getElementById('tip'); return t.classList.contains('on') && t.classList.contains('warnt') ? t.textContent : ''; })()`);
@@ -400,6 +400,23 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   await press('#results .fc.on .wi'); await frames();
   check(/hits the ground/.test(await tipNow()), 'its mark says that the climber hits the ground');
   await press('#results .rhead'); await frames();
+  // the soft catch touches down on the ground below 10 km/h: no warning, nothing red, and its wall impact speed is "–" wherever it stands
+  await go(URL_ + '?' + name + 'g2#tab=results&draws=4&above=0.4&catches=braced,soft&detailed&bar=1');
+  const touchDown = async () => js(`(() => { const f = window.whipper.all().find((x) => x.kind === 'soft'), s = f.sc.summary, at = (q) => document.querySelector('#results ' + q.replace('ID', f.id));
+    const bar = [...document.querySelectorAll('#results .mb')].find((b) => /into the wall/.test(b.querySelector('h3').textContent)), wallBar = bar && bar.querySelector('[data-v="' + f.id + '"] .bw');
+    const card = at('.fc[data-v="ID"]'), rows = card ? [...card.querySelectorAll('dl > div')] : [], hit = rows.find((d) => /hits it/.test(d.textContent)), wall = rows.find((d) => d.title === 'Impact speed into the wall'), tr = at('.tr[data-v="ID"]'), rw = at('tr.rw[data-v="ID"]');
+    return { id: f.id, kmh: Math.round(s.ground_hit ? s.ground_hit.speed_m_s * 3.6 : NaN), level: s.warning_level || 'none', mark: !!document.querySelector('#results [data-warn="' + f.id + '"]'), red: document.querySelectorAll('#results .bad').length,
+      card: card ? (hit ? (hit.className || 'plain') : 'no hits it') + ' ' + (wall ? wall.querySelector('dd b').textContent : 'no wall') : '', table: tr ? tr.querySelectorAll('.n')[4].textContent : '', bars: wallBar ? wallBar.textContent : '', side: rw ? rw.children[5].textContent : '' }; })()`);
+  const tdCards = await touchDown();
+  const look = async (v) => { await mid(`[data-act="look"][data-v="${v}"]`); await press(`[data-act="look"][data-v="${v}"]`); await frames(); };
+  await look('table'); const tdTable = await touchDown();
+  await look('bars'); const tdBars = await touchDown();
+  await look('cards');
+  await hookFiles(); await file('.card.data [data-act="csv"][data-v="falls"]');
+  const tdFile = await js(`(async () => { const cells = (x) => x.match(/("([^"]|"")*"|[^,]*)(,|$)/g).map((c) => c.replace(/,$/, '')), l = (await window.__blobs[0].text()).trim().split('\\r\\n').map(cells), soft = l.find((r) => r[l[0].indexOf('catch')] === 'soft');
+    return [soft[l[0].indexOf('into_wall_km_h')], soft[l[0].indexOf('ground_fall_m_s')]]; })()`);
+  check(tdCards.kmh < 10 && tdCards.level === 'none' && !tdCards.mark && tdCards.red + tdTable.red + tdBars.red === 0 && tdCards.card === 'plain –' && tdTable.table === '–' && tdBars.bars === '–' && tdCards.side === '–' && tdFile[0] === '' && +tdFile[1] > 0,
+    `a touch-down at ${tdCards.kmh} km/h: no warning, nothing red, the wall impact speed "–" on the card (${tdCards.card}), in the table (${tdTable.table}), the bars (${tdBars.bars}), side by side (${tdCards.side}) and blank in the file (${JSON.stringify(tdFile)})`);
   await go(URL_ + '?' + name + '#tab=results&s=1.2&wall=16&draws=3.5,5.5,7.5,9.5,11.5,13.5&climber=75&belayer=85&catches=braced,soft,hard&bar=1');
   // one main button: on the results it goes back to the wall, on the wall it simulates; nothing else does either
   const mainBtn = () => js(`[document.querySelector('#barRun button').textContent.trim(), document.querySelectorAll('[data-act="run"]').length, document.querySelectorAll('[data-act="tab"]').length, document.getElementById('results').hidden].join(' | ')`);

@@ -28,7 +28,7 @@ const WALL_T = tipOf('climber_wall_km_h');
    is read otherwise than by its key, and what stands when there is none */
 const meas = (k, o) => Object.assign({ k }, NUM[k], { t: tipOf(k), s: NUM[k].col || NUM[k].short }, o);
 const MEAS = ['total_fall_m', 'peak_climber_kN', 'peak_climber_g', 'peak_belayer_kN'].map((k) => meas(k)).concat([
-  meas('climber_wall_km_h', { get: (s) => (s.climber_wall_hit ? s.climber_wall_hit.speed_m_s * 3.6 : null), none: (s) => (s.climber_swings === false || s.climber_on_slab ? 'slab' : s.ground_hit ? 'ground' : 'none') })]);
+  meas('climber_wall_km_h', { get: (s) => (s.climber_wall_hit ? s.climber_wall_hit.speed_m_s * 3.6 : null), none: (s) => (s.climber_swings === false || s.climber_on_slab ? 'slab' : s.ground_hit ? '–' : 'none') })]);
 const ABOVE = meas('lowest_height_m');
 /* a column or block by its key; a key with none stops the page loading */
 const measOf = (k) => { const m = MEAS.concat([ABOVE]).find((x) => x.k === k); if (!m) throw new Error('no number ' + k); return m; };
@@ -78,7 +78,9 @@ const segHTML = (act, what, opts, now) => `<div class="ct"><span>${what}</span><
    shows the warnings (warnTip in 4_ui.js). They are written nowhere else. */
 const hasAlert = (r) => !!r.sc && r.sc.summary.alerts.length > 0;
 const markHTML = (r) => (hasAlert(r) ? `<span class="wi ${r.sc.summary.warning_level}" role="button" tabindex="0" title="" data-warn="${r.id}" aria-label="${esc('Warning: ' + r.sc.summary.warnings.join('. '))}.">${r.sc.summary.warning_level === 'red' ? IC.crit : IC.amber}</span>` : '');
-const wallCls = (kmhv) => { const l = wallLevel(kmhv / 3.6); return l === 'red' ? 'bad' : l === 'amber' ? 'amb' : ''; };
+/* the colour of an impact's number, by its warning; the landing's for a fall that reaches the ground (or a ledge) */
+const impactCls = (kmhv) => { const l = impactLevel(kmhv); return l === 'red' ? 'bad' : l === 'amber' ? 'amb' : ''; };
+const groundCls = (s) => impactCls(s.ground_hit.speed_m_s * 3.6);
 function warnTipHTML(id) {
   const r = ALL.find((x) => x.id === id); if (!r || !hasAlert(r)) return '';
   return r.sc.summary.alerts.map((w) => `<p class="wl ${w.level}">${esc(w.text[0].toUpperCase() + w.text.slice(1))}.</p>`).join('');
@@ -134,9 +136,9 @@ function cardsHTML(gr, f) {
     const fh = `<div class="fh" title="${esc(r.title)}"><i></i>${labHTML(gr.label(r))}`;
     if (!r.sc) return `<div class="fc wait" style="--c:${r.color}">${fh}</div><p>${r.error ? 'Not simulated' : 'Simulating'}</p></div>`;
     const s = r.sc.summary, cmp = b && r !== b;
-    let rows = NUMS.map((k) => { const label = cardLabel(k), tip = tipOf(k); return k === 'lowest_height_m' && s.ground_hit ? row(label, tip, longShort('hits the ground', 'hits it'), '', '', 'bad') : s.climber_stops && caught(k) ? row(label, tip, '–', '', '', 'na') : row(label, tip, f1(s[k]), NUM[k].u, cmp && !(b.sc.summary.climber_stops && caught(k)) ? shownDelta(s[k], b.sc.summary[k], 1) : ''); }).join('');
+    let rows = NUMS.map((k) => { const label = cardLabel(k), tip = tipOf(k); return k === 'lowest_height_m' && s.ground_hit ? row(label, tip, longShort('hits the ground', 'hits it'), '', '', groundCls(s)) : s.climber_stops && caught(k) ? row(label, tip, '–', '', '', 'na') : row(label, tip, f1(s[k]), NUM[k].u, cmp && !(b.sc.summary.climber_stops && caught(k)) ? shownDelta(s[k], b.sc.summary[k], 1) : ''); }).join('');
     const wl = cardLabel('climber_wall_km_h');
-    if (wallRow) rows += hitsWall(r) ? row(wl, WALL_T, Math.round(s.climber_wall_km_h), 'km/h', cmp && hitsWall(b) ? shownDelta(s.climber_wall_km_h, b.sc.summary.climber_wall_km_h, 0) : '', wallCls(s.climber_wall_km_h)) : row(wl, WALL_T, '–', '', '', 'na');
+    if (wallRow) rows += hitsWall(r) ? row(wl, WALL_T, Math.round(s.climber_wall_km_h), 'km/h', cmp && hitsWall(b) ? shownDelta(s.climber_wall_km_h, b.sc.summary.climber_wall_km_h, 0) : '', impactCls(s.climber_wall_km_h)) : row(wl, WALL_T, '–', '', '', 'na');
     return `<div class="fc${r === f ? ' on' : ''}" role="button" tabindex="0" aria-pressed="${r === f}" data-act="focus" data-v="${r.id}" style="--c:${r.color}">
       ${fh}${markHTML(r)}</div>
       <div class="fb"><svg viewBox="0 0 24 ${Hc}" width="24" height="${Hc}" aria-hidden="true">${fallBar(r, 7, y, 10)}<path d="M1 ${Hc - 2}H23" stroke="${INK}" stroke-width="2" stroke-linecap="round"/></svg><dl>${rows}</dl></div>${s.climber_stops ? `<p class="fnote">${stopsText(s)}</p>` : sparkHTML(r, fmax)}
@@ -155,9 +157,9 @@ const BLOCKS = ['peak_climber_kN', 'peak_climber_g', 'peak_belayer_kN', 'total_f
 function lineHTML(m, what, r, lab, f, mx, mark) {
   const lb = `<span class="lb">${lab}${mark ? markHTML(r) : ''}</span>`;
   if (!r.sc) return `<div class="ln wait">${lb}<span class="bw"><em>${r.error ? 'Not simulated' : 'Simulating'}</em></span></div>`;
-  const s = r.sc.summary, v = mv(m, r), no = m === ABOVE && s.ground_hit ? 'hits it' : v == null ? noneOf(m, s) : '';
+  const s = r.sc.summary, v = mv(m, r), hit = m === ABOVE && s.ground_hit, no = hit ? 'hits it' : v == null ? noneOf(m, s) : '', hc = hit ? groundCls(s) : '';
   return `<button class="ln${r === f ? ' on' : ''}" data-act="focus" data-v="${r.id}" aria-pressed="${r === f}" aria-label="${esc(r.title)}: ${what.toLowerCase()} ${no || fm(m, v) + ' ' + m.u}" style="--c:${r.color}">${lb}<span class="bw">` +
-    (no ? `<em${s.ground_hit ? ' class="bad"' : ''}>${no}</em>` : `<i style="--p:${(v / mx).toFixed(3)}"></i><b${m === WALLM && wallCls(v) ? ` class="${wallCls(v)}"` : ''}>${fm(m, v)}</b>`) + '</span></button>';
+    (no ? `<em${hc ? ` class="${hc}"` : ''}>${no}</em>` : `<i style="--p:${(v / mx).toFixed(3)}"></i><b${m === WALLM && impactCls(v) ? ` class="${impactCls(v)}"` : ''}>${fm(m, v)}</b>`) + '</span></button>';
 }
 function barsHTML(gr, f) {
   const heads = gr.groups.length > 1, wall = measList().includes(WALLM), done = ALL.filter((r) => r.sc), labs = new Map(ALL.map((r) => [r, labHTML(gr.label(r))]));
@@ -184,7 +186,7 @@ function tableHTML(gr, f) {
       if (!r.sc) { h += `<div class="tr wait${cur}" style="--c:${r.color}">${lab}<span class="w">${r.error ? 'Not simulated' : 'Simulating'}</span></div>`; return; }
       const s = r.sc.summary;
       h += `<button class="tr${cur}${r === f ? ' on' : ''}" data-act="focus" data-v="${r.id}" aria-pressed="${r === f}" aria-label="${esc(r.title + ': ' + cols.map((m) => m.s.toLowerCase() + ' ' + fmu(m, r)).join(', '))}" style="--c:${r.color}">${lab}` +
-        cols.map((m) => { const v = mv(m, r); return `<span class="n${v == null ? ' na' + (s.ground_hit ? ' bad' : '') : m === WALLM && wallCls(v) ? ' ' + wallCls(v) : ''}">${v == null ? esc(noneOf(m, s)) : fm(m, v)}</span>`; }).join('') +
+        cols.map((m) => { const v = mv(m, r); return `<span class="n${v == null ? ' na' : m === WALLM && impactCls(v) ? ' ' + impactCls(v) : ''}">${v == null ? esc(noneOf(m, s)) : fm(m, v)}</span>`; }).join('') +
         (markHTML(r) || '<span class="wi"></span>') + `<span class="bar"><i style="width:${Math.max(2, s.peak_climber_kN / mx * 100).toFixed(1)}%"></i></span></button>`;
     });
     h += '</div>';
@@ -284,7 +286,7 @@ function cmpTableHTML(list, f, b) {
   list.forEach((r) => {
     h += `<tr class="rw${r === f ? ' foc' : ''}" tabindex="0" role="button" aria-pressed="${r === f}" data-act="focus" data-v="${r.id}"><td><span class="nm" style="--c:${r.color}"><i></i><span>${esc(r.name)}</span></span></td>`;
     const cv = (x, k) => (x.sc.summary.climber_stops && caught(k) ? null : x.sc.summary[k]);
-    CMP.forEach((c) => { const v = cv(r, c[0]), bv = cv(b, c[0]), d = r === b || v == null || bv == null ? '' : shownDelta(v, bv, c[3]); const hit = c[0] === 'lowest_height_m' && r.sc.summary.ground_hit, cls = hit ? 'bad' : v == null ? 'na' : c[0] === 'climber_wall_km_h' ? wallCls(v) : ''; h += `<td${cls ? ` class="${cls}"` : ''}>${hit ? 'hits it' : v == null ? '–' : fm({ d: c[3] }, v)}<span class="d">${hit ? '' : d}</span></td>`; });
+    CMP.forEach((c) => { const v = cv(r, c[0]), bv = cv(b, c[0]), d = r === b || v == null || bv == null ? '' : shownDelta(v, bv, c[3]); const hit = c[0] === 'lowest_height_m' && r.sc.summary.ground_hit, cls = hit ? groundCls(r.sc.summary) : v == null ? 'na' : c[0] === 'climber_wall_km_h' ? impactCls(v) : ''; h += `<td${cls ? ` class="${cls}"` : ''}>${hit ? 'hits it' : v == null ? '–' : fm({ d: c[3] }, v)}<span class="d">${hit ? '' : d}</span></td>`; });
     h += '</tr>';
   });
   return h + '</tbody></table></div>';
