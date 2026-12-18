@@ -623,10 +623,10 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`); await frames();
   check(/^Wall angle/.test(await dock()), 'Escape goes back to the angle of the whole wall');
   await press('[data-act="reset"]'); await frames();
-  // the default fall gives the numbers it always gave
+  // the default fall gives the numbers it always gave (the soft catch 8.5 km/h into the wall, not 8.4, since the first quickdraw is a sling a belayer pushes up)
   await go(URL_ + '?' + name + 'n#tab=results&catches=braced,soft,hard,rescue&bar=1');
   const nums = await js(`window.whipper.all().map((f) => { const s = f.sc.summary; return [f.kind, s.peak_climber_kN, s.peak_belayer_kN, s.total_fall_m, s.lowest_height_m, s.rope_out_m, s.climber_wall_km_h].map((v, i) => (i ? v.toFixed(1) : v)).join(' '); }).join(' | ')`);
-  check(nums === 'braced 2.5 1.5 7.3 15.1 22.4 9.8 | soft 2.1 1.1 8.0 14.5 22.4 8.4 | hard 2.8 1.6 6.9 15.5 22.4 10.7 | rescue 3.0 2.0 5.9 16.5 22.4 12.4', `the example gives the numbers it gave before the wall had kinks (${nums})`);
+  check(nums === 'braced 2.5 1.5 7.3 15.1 22.4 9.8 | soft 2.1 1.1 8.0 14.5 22.4 8.5 | hard 2.8 1.6 6.9 15.5 22.4 10.7 | rescue 3.0 2.0 5.9 16.5 22.4 12.4', `the example gives the numbers it gave before the wall had kinks (${nums})`);
   // a roof: every catch is simulated, and the rope lies on its corners
   await go(URL_ + '?' + name + 'o#tab=results&shape=roof&catches=braced,soft,hard,rescue&s=0&bar=1');
   const roof = await js(`[window.whipper.all().filter((f) => f.sc && !f.error).length, window.whipper.derived().rocks.length, document.querySelectorAll('#lLive .rub').length]`);

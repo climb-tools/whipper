@@ -203,7 +203,12 @@ function leadResult(set, kind, D, above, r) {
         '. That is ' + (before ? 'a ' : 'as hard as a ') + f1(v * v / (2 * G)) + ' m fall with no rope. The numbers stop at the ' + (ledge != null ? 'ledge' : 'ground') };
   }
   if (r.belayerHitSpeed != null) {
-    const i = r.belayerAlong.findIndex((al, j) => Math.hypot(D.boltReach - al, D.boltRise - r.belayerUp[j]) < D.lens[0] + 0.32); // stopped the quickdraw's length and 0.3 m from the bolt
+    // stopped 0.3 m short of the first carabiner, which they have pushed up the rope until its sling is taut
+    const b0 = D.route.draws[0], L0 = D.route.drawLengths[0], [fx, fy, fz] = r.firstAt;
+    const i = r.belayerAlong.findIndex((al, j) => {
+      const c = [fx[j], fy[j], fz[j]], B = [D.belay3[0] + D.hd3[0] * al, D.belay3[1] + r.belayerUp[j], D.belay3[2] + D.hd3[2] * al];
+      return Math.hypot(c[0] - b0[0], c[1] - b0[1], c[2] - b0[2]) >= L0 - 1e-3 && Math.hypot(c[0] - B[0], c[1] - B[1], c[2] - B[2]) < 0.32;
+    });
     hitDraw = { level: r.belayerHitSpeed >= BEL_RED ? 'red' : 'amber', speed_m_s: r.belayerHitSpeed, t_s: Math.max(0, i) * r.dt,
       text: 'the belayer is pulled into the first quickdraw at ' + kmh(r.belayerHitSpeed) + ' km/h. After that they cannot give any more, so the catch gets harder. A belayer who hits the wall may also let go' };
   }
@@ -527,7 +532,7 @@ function measure(geo, set) {
     restY: m.error ? null : m.restY, // friction holds the climber on the rock at this height, before the rope comes tight
     ropeOut, freeFall, modelFall, ff: freeFall / ropeOut, tff: Math.sqrt(2 * freeFall / G), tightY: yh - freeFall, turns, holds, drag: m.error ? 1 : m.climbingDrag, slack,
     reach, rise: C3[0][1] - belay3[1], hd: pr(hd), hdx: hd[0],
-    boltReach: hr, boltRise: P3[0][1] - belay3[1], // the first bolt from the belayer: the model stops them under it, or its quickdraw's length and 0.3 m from it
+    boltReach: hr, // how far the first bolt is from the belayer over the ground: one who runs in is stopped under it
     // the belayer's place, from the first bolt: level out from the wall (Side) and sideways from its plumb line (Front)
     belayOut: Math.abs(belay3[0] - P3[0][0]), belaySide: belay3[2] - P3[0][2],
     // for the film's quickdraws (stateAt): in space, how they hang, the bolt's way out of the rock, and which model point each is
