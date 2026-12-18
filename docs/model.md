@@ -81,10 +81,10 @@ lifted, and holds much less than their weight. The angle of the rope at the firs
 quickdraw follows the belayer as they move. The belay device locks, or pays out rope
 at a set tension.
 
-Two things end a fall badly, and both are reported:
+Besides the forces, the model reports what the fall runs into:
 
 - **Ground fall.** The climber is on the ground when their tie-in point is 1 m above
-  it. The simulation ends there and gives the landing speed. A fall that lands before
+  it, or above a ledge of an outline. The simulation ends there and gives the landing speed. A fall that lands before
   the rope comes taut is reported without simulating anything.
 - **Belayer into the first quickdraw.** A quickdraw is a sling: it only pulls. A
   belayer who comes within 0.3 m of the first carabiner pushes it ahead of them, along
@@ -94,17 +94,16 @@ Two things end a fall badly, and both are reported:
   sling is slack the carabiner rides on the rope where it runs straight.
 - **Belayer pulled all the way in.** A belayer who is dragged to the point under the
   first bolt is stopped there, and the speed at which they arrive is recorded.
-- **Belayer into the wall.** With `--wall <degrees>` (the page always passes its wall
-  angle) the rock face rises from `x = 0` on the ground, tilted that many degrees past
-  vertical. A belayer's harness comes no closer to it than 0.25 m: one who is dragged
-  into it stops there, the speed of the impact is recorded, and from then on they are
-  lifted along the face. On a slab that is well before the point under the first
-  quickdraw, which lies inside the rock.
-
-- **Climber into the wall.** With `--push-off <m/s>` (the page always does this on a
-  wall that is vertical or steeper) the climber is no longer a weight on the plumb line
-  under the last carabiner. Their harness starts 0.3 m out from the rock at their
-  height, which on an overhang is well out from the carabiner; they leave the wall at
+- **Belayer into the wall.** With `--wall <degrees>` the rock face is a plane rising
+  from `x = 0` on the ground, tilted that many degrees past vertical; past an outline
+  (`wall_profile`, what the page sends) it is the outline's straight sections. A
+  belayer's harness comes no closer to it than 0.25 m: one who is dragged into it stops
+  there, the speed of the impact is recorded, and from then on they are lifted along
+  the face. On a slab that is well before the point under the first quickdraw, which
+  lies inside the rock.
+- **Climber into the wall.** With `--push-off <m/s>` the climber is not a weight on the
+  plumb line under the last carabiner. Their harness starts 0.3 m out from the rock at
+  their height, which on an overhang is well out from the carabiner; they leave the wall at
   the speed given, fall, and the rope comes taut at a slant and swings them in. The
   wall stops whatever speed they have into it, and the hardest such meeting is
   reported. The rope's last piece is as long as the slanted line needs, so on steep
@@ -123,8 +122,8 @@ Two things end a fall badly, and both are reported:
   overhanging rock nothing changes: there the climber hangs on the rope and the wall
   only stops them. A point and no more: no rolling, tumbling or knocks. With 0.4 the
   climber slides on anything steeper than about 68° from vertical; on flatter rock
-  they would stop, and flatter than 60° counts as a ledge anyway. A slab given as a
-  plane (`--wall` below 0) still lets the climber fall plumb.
+  they would stop, and flatter than 60° counts as a ledge anyway. On a slab given as a
+  plane (`--wall` below 0) the climber cannot swing and falls plumb.
 
 ### People and steel
 
@@ -143,8 +142,7 @@ friction acts while the rope contracts and not while it stretches. The lead mode
 applies that to every piece of rope between two quickdraws. A rope that is loaded a
 second time (a belayer who was lifted is stopped at the first quickdraw while the
 climber is still on the way down) therefore stretches along the same curve as the
-first time. An earlier version left the friction on from the first rebound, in both
-directions, which gives the same first peak and a second one up to a third too high.
+first time.
 
 Each time step moves the two masses and then solves for the rope that slid through
 every contact. That is a small system with one unknown per quickdraw, solved by
@@ -263,32 +261,21 @@ settings. On a slab the climber slides (above); the numbers here are for an over
 
 ## Performance
 
-One core of a 2.3 GHz Xeon:
+`make bench` on one core of an arm64 machine:
 
 | Model                         | Step   | Per step | Falls per second |
 |-------------------------------|--------|----------|------------------|
-| drop, 1.5 s                   | 100 µs | 27 ns    | 2500             |
-| lead, six quickdraws, 3 s     | 100 µs | 160 ns   | 210              |
-| lead, six quickdraws, 3 s     | 1 ms   | 210 ns   | 1600             |
+| drop, 1.5 s                   | 100 µs | 20 ns    | 3300             |
+| lead, six quickdraws, 3 s     | 100 µs | 550 ns   | 60               |
+| lead, six quickdraws, 3 s     | 1 ms   | 680 ns   | 490              |
 
-The lead figures are from before the belayer could be dragged over the ground and
-the quickdraws could swing; the random stress run has since gone from 7 ms to 14 ms
-per six-second fall. The WebAssembly build takes about 40 ms for a 2.5 s fall.
+The stress run takes about 8 ms per six-second fall, and the WebAssembly build about
+31 ms for the example's 2.5 s fall (`make test`). A fall past an outline costs one look
+at the rock per step.
 
-On the machine the wall, the bodies and the paper's friction rule were added on
-(December 2026), the stress run went from 6.1 ms to 6.5 ms per fall, the example
-route from 740 to 757 ns per step, and the WebAssembly build stayed at 28 ms for a
-2.5 s fall, with or without bodies. Quickdraws of different lengths and rope on rock
-left the stress run at 6.5 ms and cost about 2 % elsewhere (774 ns per step, 29 ms
-in WebAssembly). The swinging climber changed none of the three (6.5 ms, 770 ns,
-29 ms with the swing on or off).
-
-The climber sliding down a slab (December 2026) left the example route at 781 ns per
-step, the stress run at 7.5 ms per fall and the WebAssembly build at 29 ms; a fall on a
-slab costs one look at the rock per step, as a swing on any outline does.
-
-The default step is 100 µs. At 1 ms the peak force of the example differs by five
-parts in a million. Nothing is allocated inside the time loop.
+The default step is 100 µs. Against a step of 1 µs the example's peak force differs
+by two parts in a hundred thousand at 100 µs and two in ten thousand at 1 ms.
+Nothing is allocated inside the time loop.
 
 ## Limits
 
@@ -308,24 +295,25 @@ parts in a million. Nothing is allocated inside the time loop.
 - A step that nothing settles is taken with the rope held still. That happens where a
   span would have to give up more than half its rope in one step (spans that shrink to
   nothing), and on long chains of nearly frictionless quickdraws, where the sweeps are
-  too slow. Such steps do not count toward the peak forces.
+  too slow. Such steps count toward the peaks like any other, and their number is
+  reported.
 - The belayer is one point that slides or flies. They do not lean, stem against the
   wall or run in any real sense: the grip of 0.6 and the running share of 0.5 are
   placeholders. A climber twice the belayer's weight or more is refused.
-- The wall is a flat plane that stops the belayer's harness 0.25 m short of it. The
-  climber never touches it, and nobody bounces off it or braces against it.
+- The wall is a plane or an outline of straight sections, the same all along it. It
+  stops the belayer's harness 0.25 m short of it and a swinging climber their standoff
+  short; nobody bounces off it or braces against it.
 - Rope on rock is a point, not a surface. `LeadFall::rock` marks points of the route
   where the loaded rope bends over rock instead of running through a carabiner: they
   do not swing, have their own friction coefficient, and cost nothing while the rope
   would lift off them. Finding those points is left to the caller; the page does it
-  for the bulges and dimples drawn there. A quickdraw is not kept out of the rock.
+  for the bulges and dimples drawn there. Past an outline a quickdraw whose swing would
+  take it into the rock stops at the rock.
 - The catches are simple. `--catch soft` is a jump: the legs push the belayer up for
   a quarter of a second, hard enough for a jump of `--jump-height` (0.3 m, a belayer's
   own figure), starting `--jump-delay` seconds after the rope comes taut. While they
   push, the legs carry the weight the rope does not; only where the rope pulls up
-  harder than the belayer weighs does its pull come on top. (Until December 2026 the
-  whole pull came on top, which threw the belayer up at 4.5 m/s and made a 1 mm hop
-  worth 13 %.) A good soft catch is timed exactly as the rope comes taut, which is
+  harder than the belayer weighs does its pull come on top. A good soft catch is timed exactly as the rope comes taut, which is
   the default of 0; timing matters more than height. A jump begun before that lifts
   the belayer first, which frees rope and lengthens the fall. `--catch hard` is a
   belayer who sits down against the rope: they let themselves go a tenth of a second

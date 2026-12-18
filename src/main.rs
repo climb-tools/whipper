@@ -133,6 +133,13 @@ fn parse_number(flag: &str, value: &str) -> f64 {
     }
 }
 
+fn parse_signed(flag: &str, value: &str) -> f64 {
+    match value.parse::<f64>() {
+        Ok(x) if x.is_finite() => x,
+        _ => fail(&format!("{flag} needs a number, got '{value}'")),
+    }
+}
+
 fn parse_point(flag: &str, value: &str) -> Point {
     let numbers: Option<Vec<f64>> = value
         .split(',')
@@ -389,7 +396,9 @@ fn run_lead(args: &[String]) {
             })
             .collect();
     }
-    fall.wall_overhang = options.number("--wall").map(f64::to_radians);
+    fall.wall_overhang = options
+        .text("--wall")
+        .map(|value| parse_signed("--wall", value).to_radians());
     fall.climber_swing = options.number("--push-off").map(|push_off| lead::Swing {
         standoff: lead::CLIMBER_STANDOFF,
         push_off,
@@ -408,31 +417,27 @@ fn run_lead(args: &[String]) {
     fall.belayer_body = body;
     fall = fall.with_catch(match options.text("--catch") {
         None | Some("braced") => Catch::Braced,
-        Some("soft") => Catch::Soft,
+        Some("soft") => Catch::Soft {
+            height: options
+                .number("--jump-height")
+                .unwrap_or(lead::DEFAULT_JUMP_HEIGHT),
+            delay: options
+                .text("--jump-delay")
+                .map_or(lead::DEFAULT_JUMP_DELAY, |delay| {
+                    parse_signed("--jump-delay", delay)
+                }),
+        },
         Some("hard") => Catch::Hard,
-        Some("rescue") => Catch::Rescue,
-        Some(other) => fail(&format!("unknown catch '{other}'")),
-    });
-    if options.text("--catch") == Some("rescue") {
-        fall = fall.with_rescue(
-            options
+        Some("rescue") => Catch::Rescue {
+            reaction: options
                 .number("--reaction")
                 .unwrap_or(lead::DEFAULT_REACTION),
-            options
+            ledge: options
                 .number("--ledge")
                 .unwrap_or(lead::DEFAULT_RESCUE_DROP),
-        );
-    }
-    if fall.jump_height > 0.0 {
-        if let Some(height) = options.number("--jump-height") {
-            fall.jump_height = height;
-        }
-        if let Some(delay) = options.text("--jump-delay") {
-            fall.jump_delay = delay
-                .parse()
-                .unwrap_or_else(|_| fail("--jump-delay needs a number of seconds"));
-        }
-    }
+        },
+        Some(other) => fail(&format!("unknown catch '{other}'")),
+    });
 
     let (dt, per_millisecond) = parse_step(&options);
     let duration = options.number("--duration").unwrap_or(3.0);
@@ -452,12 +457,12 @@ fn run_lead(args: &[String]) {
         },
         fall.draws.len(),
         if fall.draws.len() == 1 { "" } else { "s" },
-        fall.rope_out()
+        o.rope_out
     );
     println!(
         "  free fall     {:.2} m (fall factor {:.2}), reaching {:.1} m/s",
         o.free_fall,
-        fall.fall_factor(),
+        o.free_fall / o.rope_out,
         o.impact_speed
     );
     println!(
