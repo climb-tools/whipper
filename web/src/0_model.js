@@ -18,7 +18,7 @@ function loadModel() {
   MODEL_BYTES = bytes; // a worker makes its own instance from them
   return WebAssembly.instantiate(bytes, {}).then((m) => { MODEL = m.instance.exports; });
 }
-/* q: { time (s, the duration; leave out for the step's own), rope: 0 | 1, climberKg, belayerKg, catch: 0 braced | 1 soft | 2 hard | 3 rescue, slipN (0 = locks), above (the last bolt),
+/* q: { time (s, the duration; leave out for the step's own), rope: 0 | 1, climberKg, belayerKg, catch: 0 braced (also anchored, with tether) | 1 soft | 2 hard | 3 rescue, slipN (0 = locks), above (the last bolt),
         slack, friction, exponent (how fast friction falls with load), groundFriction, drawLength,
         jumpHeight and jumpDelay (soft catch), reaction and ledge (rescue catch: seconds to react, height of the drop jumped off),
         wallDeg (the rock face for a belayer pulled into it: degrees past vertical, rising from x = 0; leave out for no wall),
@@ -26,12 +26,13 @@ function loadModel() {
         standoff and pushOff (the climber swings: how far out from the rock their harness is, in m, and how fast they leave the wall,
         in m/s; leave standoff out and they fall straight down. Past an outline they slide down a slab; on a slab given as wallDeg nobody swings),
         slide (the friction between a sliding climber and the rock, 0.4 if left out),
+        tether (anchored catch: how far the belayer can move from where they stood before a ground anchor holds them, m; leave out for none),
         belay: [x, y, z], draws: [[x, y, z] of every bolt], lengths in m.
         wall: the rock's outline in the side view, [[x, y], ...] from the foot to the top (replaces wallDeg).
         Optional, one entry per bolt: drawLengths (each quickdraw's own length), and rock: null for a quickdraw, or
         { mu, out: [x, y, z] } where the point is no quickdraw but a place on the rock the loaded rope bends over. } */
 function writeInput(q) {
-  const n = 24 + 3 + 8 * q.draws.length, pc = pace(q);
+  const n = 25 + 3 + 8 * q.draws.length, pc = pace(q);
   const points = q.draws.map((p, i) => {
     const rock = q.rock && q.rock[i];
     return rock ? [p[0], p[1], p[2], -1, rock.mu, rock.out[0], rock.out[1], rock.out[2]] : [p[0], p[1], p[2], q.drawLengths ? q.drawLengths[i] : q.drawLength, 0, 0, 0, 0];
@@ -40,7 +41,7 @@ function writeInput(q) {
   if (nw) new Float64Array(MODEL.memory.buffer, wa, nw).set(q.wall.flat());
   const at = MODEL.rf_input(n); // may grow the memory, so ask for the buffer only afterwards
   new Float64Array(MODEL.memory.buffer, at, n).set([q.rope, q.climberKg, q.belayerKg, q.catch, q.slipN, q.above, q.slack, q.friction, q.exponent,
-    q.groundFriction, q.drawLength, q.jumpHeight, q.jumpDelay, q.reaction, q.ledge, pc.dt, pc.end, pc.every, q.wallDeg == null ? 90 : q.wallDeg, q.bodyK || 0, q.bodyC || 0, q.standoff == null ? -1 : q.standoff, q.pushOff || 0, q.slide == null ? 0.4 : q.slide, ...q.belay, ...points.flat()]);
+    q.groundFriction, q.drawLength, q.jumpHeight, q.jumpDelay, q.reaction, q.ledge, pc.dt, pc.end, pc.every, q.wallDeg == null ? 90 : q.wallDeg, q.bodyK || 0, q.bodyC || 0, q.standoff == null ? -1 : q.standoff, q.pushOff || 0, q.slide == null ? 0.4 : q.slide, q.tether || 0, ...q.belay, ...points.flat()]);
 }
 const modelMessage = () => new TextDecoder().decode(new Uint8Array(MODEL.memory.buffer, MODEL.rf_message(), MODEL.rf_message_len()));
 const modelOutput = () => new Float64Array(MODEL.memory.buffer, MODEL.rf_output(), MODEL.rf_output_len());

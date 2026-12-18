@@ -100,7 +100,7 @@ function boot() {
   const pu = opt('push', '[\\d.]+'); if (pu && PUSHES.some((p) => p.v === +pu)) A.push = +pu;
   if (num('belayx') != null) S.geo.belayX = num('belayx');
   if (num('above') != null) S.geo.above = num('above');
-  ['drawlen:draw_m', 'ledge', 'reaction', 'climber:climber_kg', 'belayer:belayer_kg'].forEach((o) => { const [name, k] = o.split(':'), v = num(name); if (v != null) setValue(k || name, v); });
+  ['drawlen:draw_m', 'ledge', 'reaction', 'sling', 'climber:climber_kg', 'belayer:belayer_kg'].forEach((o) => { const [name, k] = o.split(':'), v = num(name); if (v != null) setValue(k || name, v); });
   // catches=soft,rescue: the catches of set A
   const ca = list('catches', '[\\w,]+'), cs = CATCHES.map((c) => c.v).filter((c) => ca.includes(c));
   if (cs.length) A.catches = cs;

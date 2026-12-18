@@ -517,7 +517,6 @@ table.t.as td:last-child{width:28%;color:var(--ink2)}
 
 /* ---------- the settings as one list; a catch's dials sit indented under its own row ---------- */
 .fbody.lbody{display:block;max-width:780px}
-.lintro{font-size:13.5px;color:var(--ink2);margin:-2px 0 8px}
 .llist{border-bottom:1px solid var(--line)}
 .lrow{display:grid;grid-template-columns:190px minmax(0,1fr);gap:4px 22px;align-items:start;padding:11px 0;border-top:1px solid var(--line);width:100%;text-align:left}
 .llab{display:flex;align-items:center;gap:10px;min-width:0}
