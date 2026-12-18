@@ -2069,7 +2069,7 @@ fn fly(
             );
             if out_speed.hypot(down_speed) < RESTING {
                 // Friction holds them: they stay there, and the rope never
-                // comes tight.
+                // comes taut.
                 rest = Some(Rest { t, x, y });
                 path.push([t, x, y]);
                 up_speed = 0.0;
