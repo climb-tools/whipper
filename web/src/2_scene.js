@@ -777,8 +777,6 @@ function watchLive() {
     const lift = (st.B[1] - D.belay[1]);
     if (lift > 0.08) tags.push([X(st.B[0]) + 40, Y(st.B[1]) + 26, 'lifted ' + f1(lift) + ' m', { anchor: 'start', bg: INK, fg: '#fff' }]);
     else if (st.along > 0.15) tags.push([X(st.B[0]) + 40, Y(st.B[1]) + 26, 'pulled ' + f1(st.along) + ' m towards the wall', { anchor: 'start', bg: INK, fg: '#fff' }]);
-    const ri = sm.belayer_ran_in;
-    if (ri && st.t >= ri.t_s && st.t < ri.t_s + 0.6) ov += warnAt(st.B, 40, -30, 'under the first quickdraw at ' + kmh(ri.speed_m_s) + ' km/h', ri.level, tags);
     // the swing ends on the rock: a mark where the climber meets it, in red when it is a hard one
     const cw = sm.climber_wall_hit;
     if (cw && st.t >= cw.t_s && st.t < cw.t_s + 0.8) ov += warnAt(st.H, 42, -6, 'into the wall at ' + kmh(cw.speed_m_s) + ' km/h', cw.level, tags);

@@ -199,7 +199,7 @@ function leadResult(set, kind, D, above, r) {
   // the model counts every point the rope bends at; here the quickdraws and the places on the rock are told apart again
   const drawPeaks = D.qIdx.map((i) => r.drawPeaks[i]), rockPeaks = D.contacts.map((c) => r.drawPeaks[c.at]);
   // What can go wrong in a fall, each a warning when it does. The model ends a fall on the ground, so a series can be short.
-  let ground = null, hitDraw = null, ranIn = null, hitWall = null, swung = null;
+  let ground = null, hitDraw = null, hitWall = null, swung = null;
   // the climber swinging back into the wall: a result on every fall, and a warning when it is hard. On a slab the climber
   // starts against the rock and slides down it: that is no impact (the model counts one only where they come onto it)
   if (r.wallHit && r.wallHit.speed >= 0.3) {
@@ -225,22 +225,18 @@ function leadResult(set, kind, D, above, r) {
   }
   if (r.belayerHitWall >= BEL_WARN) { // runs into the rock faster than a brisk walk
     // when they reach the rock: the model keeps them a little clear of it, by more on a slab than WALL_STANDOFF level, so the
-    // first moment they are as close to it as they come
-    const gaps = r.belayerAlong.map((al, j) => D.belay3[0] + D.hdx * al - faceAt(D.prof, D.belay3[1] + r.belayerUp[j])), closest = Math.min(...gaps);
-    const i = gaps.findIndex((g) => g < Math.max(closest, WALL_STANDOFF) + 0.02);
+    // first moment they are as close to it as they come, after they were away from it (one who stands behind the first bolt,
+    // under an overhang, may start close to it, and swings out from it and back)
+    const gaps = r.belayerAlong.map((al, j) => D.belay3[0] + D.hdx * al - faceAt(D.prof, D.belay3[1] + r.belayerUp[j])), close = Math.max(Math.min(...gaps), WALL_STANDOFF) + 0.02;
+    const away = Math.max(0, gaps.findIndex((g) => g >= close)), i = gaps.findIndex((g, j) => j >= away && g < close);
     hitWall = { level: r.belayerHitWall >= BEL_RED ? 'red' : 'amber', speed_m_s: r.belayerHitWall, t_s: Math.max(0, i) * r.dt,
-      text: 'the belayer is pulled ' + f1(r.belayerAlong[Math.max(0, i)]) + ' m to the wall and hits it at ' + kmh(r.belayerHitWall) + ' km/h. A belayer who hits the wall may let go' };
-  }
-  if (!hitDraw && !hitWall && r.belayerRanIn >= BEL_WARN) { // arrives under the first quickdraw faster than a brisk walk
-    const i = r.belayerAlong.findIndex((al) => al >= D.boltReach - 1e-3);
-    ranIn = { level: r.belayerRanIn >= BEL_RED ? 'red' : 'amber', speed_m_s: r.belayerRanIn, t_s: Math.max(0, i) * r.dt,
-      text: 'the belayer is pulled ' + f1(D.boltReach) + ' m, to below the first quickdraw, at ' + kmh(r.belayerRanIn) + ' km/h. In the model they stop there' };
+      text: (D.hdx > 0 ? 'the belayer swings into the wall' : 'the belayer is pulled ' + f1(r.belayerAlong[Math.max(0, i)]) + ' m to the wall') + ' and hits it at ' + kmh(r.belayerHitWall) + ' km/h. A belayer who hits the wall may let go' };
   }
   // every warning of the fall with its kind, the red ones first; the fall itself is of the worst kind among them
   const onSlab = r.swings && !swung && !ground && (r.slid >= 0.05 || r.rests); // slides down the rock and never hits it
   // friction holds the climber on the rock before the rope comes tight: nothing is caught, so there are no forces to show
   const stops = r.rests ? { after_m: r.slid, height_m: r.lowest } : null;
-  const alerts = [ground, swung && swung.level && !ground ? swung : null, hitDraw, hitWall, ranIn].filter(Boolean).map((w) => ({ level: w.level, text: w.text }));
+  const alerts = [ground, swung && swung.level && !ground ? swung : null, hitDraw, hitWall].filter(Boolean).map((w) => ({ level: w.level, text: w.text }));
   if (r.unsettled > r.steps / 1000) alerts.push({ level: 'amber', text: 'the rope went slack again during the fall. The model is rough there, so these numbers are approximate' });
   alerts.sort((a, b) => (a.level === 'red' ? 0 : 1) - (b.level === 'red' ? 0 : 1));
   const warnings = alerts.map((w) => w.text), warning_level = alerts.length ? alerts[0].level : '';
@@ -263,7 +259,7 @@ function leadResult(set, kind, D, above, r) {
       ledge_m: kind === 'rescue' ? set.ledge : 0,
       climber_swings: r.swings, climber_wall_hit: ground ? null : swung, climber_wall_km_h: swung && !ground ? swung.speed_m_s * 3.6 : onSlab ? null : 0, push_off_m_s: set.push,
       climber_slid_m: ground ? 0 : r.slid, climber_on_slab: onSlab, climber_stops: stops,
-      device_slip_m: r.deviceSlip, rope_out_m: r.ropeOut, ground_hit: ground, belayer_hit: hitDraw, belayer_hit_wall: hitWall, belayer_ran_in: ranIn, alerts, warning_level, warnings,
+      device_slip_m: r.deviceSlip, rope_out_m: r.ropeOut, ground_hit: ground, belayer_hit: hitDraw, belayer_hit_wall: hitWall, alerts, warning_level, warnings,
     },
     series: { dt_s: r.dt, climber_height_m: atLeastTwo(r.height), belayer_along_m: atLeastTwo(r.belayerAlong), belayer_up_m: atLeastTwo(r.belayerUp), climber_force_kN: atLeastTwo(r.climberForce),
       belayer_force_kN: atLeastTwo(r.belayerForce), top_draw_load_kN: atLeastTwo(r.topDrawLoad), device_slip_m: atLeastTwo(r.slipSeries), climber_out_m: atLeastTwo(r.climberOut),
@@ -534,7 +530,7 @@ function measure(geo, set) {
   // swings out). modelFall: what the model's survey gives, for the film while the belayer takes in.
   const freeFall = 2 * (geo.above + lens[n - 1]) + slack, modelFall = m.error ? freeFall : m.freeFall, ropeOut = m.error ? NaN : m.ropeOut;
   const pr = front ? (p) => [p[2], p[1]] : (p) => [p[0], p[1]];
-  // the belayer runs over the ground toward the point under the first bolt
+  // the belayer is pulled over the ground toward the first bolt, or out from the wall when they stand behind it
   const hr = Math.hypot(P3[0][0] - belay3[0], P3[0][2] - belay3[2]);
   const hd = hr > 1e-9 ? [(P3[0][0] - belay3[0]) / hr, 0, (P3[0][2] - belay3[2]) / hr] : [0, 0, 0];
   const P = P3.map(pr), cf = at(prof, sc), restY = m.error ? null : m.restY, tightY = yh - freeFall;
@@ -550,7 +546,6 @@ function measure(geo, set) {
     hitsGround: restY == null && tightY <= HARNESS_M, // the climber reaches the ground before the rope comes tight
     tightAt: restY != null ? restY : Math.max(tightY, HARNESS_M), // harness height where friction holds them, or the rope comes tight (or the ground)
     hd: pr(hd), hdx: hd[0],
-    boltReach: hr, // how far the first bolt is from the belayer over the ground: one who runs in is stopped under it
     // the belayer's place, from the first bolt: level out from the wall (Side; below 0 behind the bolt, nearer the wall) and sideways from its plumb line (Front)
     belayOut: belay3[0] - P3[0][0], belaySide: belay3[2] - P3[0][2],
     // for the film's quickdraws (stateAt): in space, how they hang, the bolt's way out of the rock, and which model point each is
