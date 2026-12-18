@@ -116,7 +116,9 @@ pub struct LeadFall {
     /// catches of [`Catch`] do not use it, except a rescue catch on flat
     /// ground, which runs out.
     pub belayer_start_speed: f64,
-    /// How far the belayer can step back from where they stand, in m.
+    /// How far the belayer means to step back from where they stand, in m:
+    /// there their legs stop carrying them back, and the ground's grip brakes
+    /// them. Nothing holds them there.
     pub belayer_step_back: f64,
     /// A soft catch: the belayer jumps. This is how high the jump would take
     /// them with no rope attached, in m; zero is no jump.
@@ -443,8 +445,9 @@ pub const SIT_LEAD: f64 = 0.1;
 ///
 /// For a belayer with nowhere to drop ([`LeadFall::with_rescue`] with no
 /// ledge): how quickly they get going on flat ground, in m/s², how fast
-/// they can run, in m/s, and how much further they can run once the rope
-/// pulls, in m. Those three are placeholders.
+/// they can run, in m/s, and how much further they keep running once the
+/// rope pulls, in m (then their feet grip and brake them). Those three are
+/// placeholders.
 pub const DEFAULT_REACTION: f64 = 0.5;
 pub const DEFAULT_RESCUE_DROP: f64 = 3.0;
 pub const RUN_ACCELERATION: f64 = 3.0;
@@ -2234,13 +2237,13 @@ pub fn survey(fall: &LeadFall) -> Result<Survey, SetupError> {
 }
 
 /// The belayer as a body in the vertical plane through the belay and the
-/// first quickdraw, moved by the rope and gravity and held by the ground and
-/// its grip, the rock, the first quickdraw, a tether and the end of their
-/// step back (where they stood, for one who does not step back). Nothing
-/// stops them under the first bolt: lifted, they swing about the first
-/// carabiner, past its plumb line and back. `along` is how far they have
-/// moved over the ground toward the first bolt, `up` how far they have been
-/// lifted, both in m from where they stood.
+/// first quickdraw, moved by the rope and gravity, and by their own legs
+/// while they step back on purpose, and held by the ground and its grip, the
+/// rock, the first quickdraw and a tether, and by nothing else. Nothing
+/// stops them under the first bolt or where they stood: lifted, they swing
+/// about the first carabiner, past its plumb line and back. `along` is how
+/// far they have moved over the ground toward the first bolt, `up` how far
+/// they have been lifted, both in m from where they stood.
 struct BelayerBody {
     /// One over the mass; zero for a belay tied to a fixed anchor.
     inv_mass: f64,
@@ -2256,6 +2259,8 @@ struct BelayerBody {
     stop_short: f64,
     /// Farthest a tether lets them move from where they stood.
     tether: f64,
+    /// How far back they mean to step: there their legs stop carrying them
+    /// back, and the ground's grip brakes them like any slide.
     step_back: f64,
     /// Still walking backward on purpose?
     stepping_back: bool,
@@ -2422,9 +2427,8 @@ impl BelayerBody {
         (a_along, a_up)
     }
 
-    /// Keep the belayer above the ground, within their step back and tether,
-    /// out of the rock and no closer to the first carabiner than
-    /// `stop_short`. Nothing bounces. Returns the speed toward the first
+    /// Keep the belayer above the ground, within their tether, out of the
+    /// rock and no closer to the first carabiner than `stop_short`. Nothing bounces. Returns the speed toward the first
     /// quickdraw if they have just run into it.
     ///
     /// Keeping them `stop_short` from the carabiner can put them back into
@@ -2462,17 +2466,11 @@ impl BelayerBody {
         hit
     }
 
-    /// The ground, the step back, the rock and the tether of
-    /// [`BelayerBody::constrain`].
+    /// The ground, the rock and the tether of [`BelayerBody::constrain`].
     fn hold_off(&mut self, reached_limit: &mut bool, face: Option<&Face>) {
         if self.up < self.floor {
             self.up = self.floor;
             self.speed_up = self.speed_up.max(0.0);
-        }
-        if self.along <= -self.step_back {
-            self.along = -self.step_back;
-            self.speed_along = self.speed_along.max(0.0);
-            self.stepping_back = false;
         }
         if self.standoff > f64::NEG_INFINITY && self.wall_heading != 0.0 {
             // The face stops a belayer who is dragged into it, and one who
@@ -2964,6 +2962,11 @@ pub fn simulate(
         let (a_along, a_up) = belayer.acceleration(rope.tensions()[0]);
         belayer.along += belayer.speed_along * dt + 0.5 * a_along * dt * dt;
         belayer.up += belayer.speed_up * dt + 0.5 * a_up * dt * dt;
+        if belayer.stepping_back && belayer.along <= -belayer.step_back {
+            // As far back as they meant to go: the legs stop carrying them,
+            // and from now on the ground's grip brakes them.
+            belayer.stepping_back = false;
+        }
         if draws > 0 && belayer.rope_line().0 < belayer.stop_short {
             // Into the first carabiner: they push it ahead of them as far as
             // its sling lets it, and are stopped only there.
@@ -3349,6 +3352,25 @@ mod tests {
         assert!(last_high - last_low < high - low);
         assert!((mean - 1.0).abs() < 0.2, "{mean}");
         assert!(close(carried, 80.0 * fall.g, 0.03), "{carried}");
+    }
+
+    /// A belayer who stands nearly under the first bolt is lifted toward the
+    /// first carabiner, which the rope holds out over them toward the second
+    /// quickdraw: they swing out past where they stood, and nothing holds
+    /// them there.
+    #[test]
+    fn a_belayer_is_not_held_where_they_stood() {
+        let fall = LeadFall {
+            belay: Point::new(0.1, 1.0),
+            ..LeadFall::example()
+        };
+        let o = run(&fall, 4.0);
+        let back = o
+            .samples
+            .iter()
+            .map(|s| s.belayer_along)
+            .fold(f64::INFINITY, f64::min);
+        assert!(back < -0.03 && o.belayer_lift > 1.5, "{back}");
     }
 
     #[test]

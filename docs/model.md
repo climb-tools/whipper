@@ -330,7 +330,8 @@ Nothing is allocated inside the time loop.
   and drops off their stance to take in rope: they fall, the other way on the rope,
   until the rope or the ground `--ledge <m>` below (3 by default) stops them. With
   `--ledge 0` they can only run out over flat ground, gaining 3 m/s each second up to
-  3 m/s. The model
+  3 m/s, and keep running back up to 1 m once the rope pulls; then their feet grip and
+  brake them, and nothing holds them where they stopped running. The model
   finds the moment the rope comes taut given the rope they have taken in by then,
   and starts the catch with the belayer where they are and moving as they are. A
   belayer who is still falling hangs their whole weight on the rope. The sit depth of
