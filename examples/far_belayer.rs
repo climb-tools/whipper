@@ -23,15 +23,17 @@
 //! own entry point, and must give the same peaks.
 //!
 //! What it showed (December 2026): the solver copes at every distance (no
-//! refusals, no more unsettled steps far out than near), and the peak forces
-//! fall smoothly with the distance. The belayer does not: once pulled off
-//! their feet they slide on at half their grip, and with 70 kg on 70 kg the
-//! hanging climber pulls about as hard as that, so they slide all the way in
-//! under the first quickdraw from any distance, at 15 to 25 km/h, and the
-//! climber is lowered by every metre of it. Up to 5 m out that slide is over
-//! within the catch; from 6 to 7.5 m it adds metres to the fall, from about
+//! refusals; nearly all unsettled steps are in one fall, a 120 kg belayer
+//! on a slab 1 m out), and the peak forces fall smoothly with the distance.
+//! The belayer does not settle: once pulled off their feet they slide on at
+//! half their grip, and with 70 kg on 70 kg the hanging climber pulls about
+//! as hard as that. From 1 to 2 m out some
+//! catches pull them into the first quickdraw (6 to 16 km/h); from 2 to
+//! 10 m out they slide in and run into the rock at 11 to 28 km/h, and the
+//! climber is lowered by every metre of it. Up to 5 m out that slide is
+//! over within the catch; from 7.5 m it adds 3 to 9 m to the fall, from
 //! 10 m it outlasts the page's 2.5 s, and from 20 m the climber reaches the
-//! ground. A fixed belay stays smooth at every distance.
+//! ground within 12 s.
 
 use std::time::Instant;
 use whipper::lead::{simulate, survey, Body, Catch, LeadFall, Outcome, Point, Swing};
@@ -288,13 +290,15 @@ const KMH: f64 = 3.6;
 
 fn example_table() {
     println!("1. The page's example, 70 kg on 70 kg, Cobra, locking device, 0.5 m slack, grip 0.6");
-    println!("   forces in kN, speeds in km/h; ran in: arriving under the first quickdraw; draw: into it;");
-    println!("   wall: into the rock; end: belayer's speed when the simulated time ends");
+    println!(
+        "   forces in kN, speeds in km/h; draw: into the first quickdraw; wall: into the rock;"
+    );
+    println!("   end: belayer's speed when the simulated time ends");
     for kind in KINDS {
         println!("\n   {}", kind.name());
         println!(
-            "   {:>5} {:>6} {:>6} {:>6} {:>6} {:>7} {:>6} {:>6} {:>6} {:>5} {:>6} {:>4} {:>4} {:>4} {:>6}",
-            "out", "climb", "belay", "top", "fall", "dragged", "ranin", "draw", "wall", "end", "climbW", "uns", "2nd", "3rd", "ms"
+            "   {:>5} {:>6} {:>6} {:>6} {:>6} {:>7} {:>6} {:>6} {:>5} {:>6} {:>4} {:>4} {:>4} {:>6}",
+            "out", "climb", "belay", "top", "fall", "dragged", "draw", "wall", "end", "climbW", "uns", "2nd", "3rd", "ms"
         );
         for x in DISTANCES {
             let case = Case::example(x, kind);
@@ -310,14 +314,13 @@ fn example_table() {
                         "the page's entry point gives other numbers at {x} m"
                     );
                     println!(
-                        "   {:>5.1} {:>6.2} {:>6.2} {:>6.2} {:>6.2} {:>7.2} {:>6.1} {:>6.1} {:>6.1} {:>5.1} {:>6.1} {:>4} {:>4} {:>4} {:>6.1}{}",
+                        "   {:>5.1} {:>6.2} {:>6.2} {:>6.2} {:>6.2} {:>7.2} {:>6.1} {:>6.1} {:>5.1} {:>6.1} {:>4} {:>4} {:>4} {:>6.1}{}",
                         x,
                         o.peak_climber_force / 1e3,
                         o.peak_belayer_force / 1e3,
                         o.peak_draw_loads.last().unwrap() / 1e3,
                         o.fall_distance,
                         o.belayer_dragged,
-                        o.belayer_ran_in.unwrap_or(0.0) * KMH,
                         o.belayer_hit_draw.unwrap_or(0.0) * KMH,
                         o.belayer_hit_wall.unwrap_or(0.0) * KMH,
                         r.end_speed * KMH,
@@ -455,9 +458,8 @@ fn grid(quick: bool) -> Vec<(String, Case)> {
 
 /// The fastest the belayer arrived anywhere, in m/s.
 fn arrival(r: &Row) -> f64 {
-    r.o.belayer_ran_in
+    r.o.belayer_hit_draw
         .unwrap_or(0.0)
-        .max(r.o.belayer_hit_draw.unwrap_or(0.0))
         .max(r.o.belayer_hit_wall.unwrap_or(0.0))
 }
 
@@ -503,7 +505,7 @@ fn breadth(quick: bool) {
         cases.len() * DISTANCES.len()
     );
     println!(
-        "   {:>5} {:>7} {:>6} {:>5} {:>6} {:>5} {:>4} {:>7} {:>7} {:>6} {:>7} {:>6} {:>6} {:>6}",
+        "   {:>5} {:>7} {:>6} {:>5} {:>6} {:>5} {:>4} {:>7} {:>6} {:>7} {:>6} {:>6} {:>6}",
         "out",
         "refused",
         "uns",
@@ -511,7 +513,6 @@ fn breadth(quick: bool) {
         "2nd",
         "3rd",
         "bad",
-        "ranin",
         "draw",
         "wall",
         "moving",
@@ -522,8 +523,7 @@ fn breadth(quick: bool) {
     for (d, x) in DISTANCES.iter().enumerate() {
         let (mut refused, mut uns, mut uns_cases, mut second, mut third, mut bad) =
             (0, 0, 0, 0, 0, 0);
-        let (mut ran_in, mut draw, mut wall, mut moving, mut end_max) =
-            (0.0f64, 0.0f64, 0.0f64, 0, 0.0f64);
+        let (mut draw, mut wall, mut moving, mut end_max) = (0.0f64, 0.0f64, 0, 0.0f64);
         let mut times = Vec::new();
         for (_, series) in &results {
             match &series[d] {
@@ -535,7 +535,6 @@ fn breadth(quick: bool) {
                     second += s.second_attempts;
                     third += s.third_attempts;
                     bad += r.bad as u32;
-                    ran_in = ran_in.max(r.o.belayer_ran_in.unwrap_or(0.0));
                     draw = draw.max(r.o.belayer_hit_draw.unwrap_or(0.0));
                     wall = wall.max(r.o.belayer_hit_wall.unwrap_or(0.0));
                     moving += (r.end_speed > 0.3) as u32;
@@ -546,7 +545,7 @@ fn breadth(quick: bool) {
         }
         times.sort_by(f64::total_cmp);
         println!(
-            "   {:>5.1} {:>7} {:>6} {:>5} {:>6} {:>5} {:>4} {:>7.1} {:>7.1} {:>6.1} {:>7} {:>6.1} {:>6.1} {:>6.1}",
+            "   {:>5.1} {:>7} {:>6} {:>5} {:>6} {:>5} {:>4} {:>7.1} {:>6.1} {:>7} {:>6.1} {:>6.1} {:>6.1}",
             x,
             refused,
             uns,
@@ -554,7 +553,6 @@ fn breadth(quick: bool) {
             second,
             third,
             bad,
-            ran_in * KMH,
             draw * KMH,
             wall * KMH,
             moving,
@@ -582,7 +580,9 @@ fn breadth(quick: bool) {
     }
 
     // The fastest belayer at each distance, and what they ran into.
-    println!("\n   Fastest belayer at each distance (km/h: arriving under the first quickdraw / into it / into the rock)");
+    println!(
+        "\n   Fastest belayer at each distance (km/h: into the first quickdraw / into the rock)"
+    );
     for (d, x) in DISTANCES.iter().enumerate() {
         let fastest = results
             .iter()
@@ -590,9 +590,8 @@ fn breadth(quick: bool) {
             .max_by(|a, b| arrival(a.1).total_cmp(&arrival(b.1)));
         if let Some((i, r)) = fastest {
             println!(
-                "   {:>5.1}  {:.0} / {:.0} / {:.0}, peak {:.2} kN: {}",
+                "   {:>5.1}  {:.0} / {:.0}, peak {:.2} kN: {}",
                 x,
-                r.o.belayer_ran_in.unwrap_or(0.0) * KMH,
                 r.o.belayer_hit_draw.unwrap_or(0.0) * KMH,
                 r.o.belayer_hit_wall.unwrap_or(0.0) * KMH,
                 r.o.peak_climber_force / 1e3,
@@ -674,8 +673,8 @@ fn breadth(quick: bool) {
 fn longer() {
     println!("\n5. The example simulated for 12 s instead of the page's 2.5 s");
     println!(
-        "   {:>12} {:>5} {:>8} {:>8} {:>7} {:>7} {:>7}",
-        "catch", "out", "stops s", "dragged", "ranin", "lowest", "ground"
+        "   {:>12} {:>5} {:>8} {:>8} {:>7} {:>7}",
+        "catch", "out", "stops s", "dragged", "lowest", "ground"
     );
     for kind in [Kind::Braced, Kind::Soft] {
         for x in DISTANCES {
@@ -691,12 +690,11 @@ fn longer() {
                 .map(|w| w[1].t)
                 .fold(0.0, f64::max);
             println!(
-                "   {:>12} {:>5.1} {:>8.2} {:>8.2} {:>7.1} {:>7.2} {:>7}",
+                "   {:>12} {:>5.1} {:>8.2} {:>8.2} {:>7.2} {:>7}",
                 kind.name(),
                 x,
                 stops,
                 o.belayer_dragged,
-                o.belayer_ran_in.unwrap_or(0.0) * KMH,
                 o.lowest_height,
                 o.ground_hit
                     .map_or("-".into(), |g| format!("{:.0} km/h", g.speed * KMH))

@@ -10,7 +10,7 @@ function pace(q) {
   const long = q.draws.length > 10;
   return { dt: long ? 2.5e-4 : MODEL_DT, every: long ? 40 : SAMPLE_EVERY, end: q.time > 0 ? q.time : T_END };
 }
-const OUT_HEADER = 27, OUT_SAMPLE = 13;
+const OUT_HEADER = 26, OUT_SAMPLE = 10;
 let MODEL = null, MODEL_BYTES = null;
 function loadModel() {
   const bin = atob(WASM_B64), bytes = new Uint8Array(bin.length);
@@ -65,20 +65,22 @@ function runLead(q) {
   const ns = o[0], nd = o[1], kN = (v) => v / 1000;
   // past an outline, the climber's way from letting go until the rope comes tight: time, out, up every 10 ms
   const fw = 4 + 5 * (nd + 1), nf = x[fw] || 0, way = (k) => Array.from({ length: nf }, (_, i) => x[fw + 1 + 3 * i + k]);
-  // every recorded instant: OUT_SAMPLE numbers, then the tension in each piece of rope, belayer to climber
-  const stride = OUT_SAMPLE + nd + 1;
+  // every recorded instant: OUT_SAMPLE numbers, the tension in each piece of rope, belayer to climber, and where each point is
+  const stride = OUT_SAMPLE + 4 * nd + 1;
   const col = (j, f) => { const a = new Array(ns); for (let i = 0; i < ns; i++) { const v = o[OUT_HEADER + nd + i * stride + j]; a[i] = f ? f(v) : v; } return a; };
   return {
     freeFall: o[2], impactSpeed: o[3], peakClimber: kN(o[4]), tPeak: o[5], peakBelayer: kN(o[6]), totalFall: o[7], lowest: o[8],
     belayerTravel: o[9], belayerLift: o[10], deviceSlip: o[12], unsettled: o[14], ropeOut: o[15],
-    groundHit: o[16] > 0 ? { t: o[17], speed: o[18] } : null, belayerHitSpeed: o[19] > 0 ? o[20] : null, belayerDragged: o[21], belayerRanIn: o[22], belayerHitWall: o[23],
-    swings: o[24] > 0, wallHit: o[24] > 0 && o[26] > 0 ? { t: o[25], speed: o[26] } : null, // the climber meeting the wall on the swing
+    groundHit: o[16] > 0 ? { t: o[17], speed: o[18] } : null, belayerHitSpeed: o[19] > 0 ? o[20] : null, belayerDragged: o[21], belayerHitWall: o[22],
+    swings: o[23] > 0, wallHit: o[23] > 0 && o[25] > 0 ? { t: o[24], speed: o[25] } : null, // the climber meeting the wall on the swing
     flightT: way(0), flightX: way(1), flightY: way(2), slid: x[fw + 1 + 3 * nf] || 0, rests: x[fw + 2 + 3 * nf] > 0, // and how far they slid down the rock on the way; friction held them on it before the rope came tight
     groundLedge: x[2] > 0 ? x[3] : null, // the ground hit was on a ledge this high
     steps: Math.round(pace(q).end / pace(q).dt), dt: MODEL_DT * SAMPLE_EVERY,
     drawPeaks: Array.from(o.subarray(OUT_HEADER, OUT_HEADER + nd), kN),
     height: col(1), speed: col(2), climberForce: col(3, kN), belayerForce: col(4, kN), topDrawLoad: col(5, kN), belayerAlong: col(6), belayerUp: col(7), slipSeries: col(8), climberOut: col(9),
-    firstAt: [col(10), col(11), col(12)], // the model's first route point (the first carabiner, unless the rope lies on rock below it): x, y, z
+    // where each point of the route is, from the bottom: x, y, z. The quickdraws' carabiners swing under load; a belayer
+    // pulled into the first pushes it up the rope; rock stays put
+    pointsAt: Array.from({ length: nd }, (_, p) => [0, 1, 2].map((d) => col(OUT_SAMPLE + nd + 1 + 3 * p + d))),
     pieces: Array.from({ length: nd + 1 }, (_, p) => col(OUT_SAMPLE + p, kN)),
     // each piece of rope, belayer to climber: at the climber's peak its tension (kN) and stretch (m), and the unstretched
     // rope in it (m) when the rope came tight, at that peak and at the end; only for studying the model

@@ -470,7 +470,9 @@ function stateAt(D, run, s) {
   // the rope's way up: through every carabiner, and over the rock wherever it lies on it
   const path = [], pathS = []; // and how far along the wall each of them is, for laying the drawn rope over the corners
   const mi = [-1]; // which point of the model each point of the way is: a contact's corners are all one point there
-  C.forEach((c, i) => { path.push(c); pathS.push(S.geo.draws[i]); mi.push(D.qIdx[i]); D.rocks.forEach((r) => { if (r.after === i) { path.push(r.p); pathS.push(D.prof.S[r.j]); mi.push(D.contacts[r.contact].at); } }); });
+  const rocksAfter = (i) => D.rocks.forEach((r) => { if (r.after === i) { path.push(r.p); pathS.push(D.prof.S[r.j]); mi.push(D.contacts[r.contact].at); } });
+  rocksAfter(-1); // a bulge between the belayer and the first quickdraw
+  C.forEach((c, i) => { path.push(c); pathS.push(S.geo.draws[i]); mi.push(D.qIdx[i]); rocksAfter(i); });
   mi.push(D.route.draws.length);
   // the tension along each piece of the way drawn; over a contact, halfway between the rope coming in and going out
   if (pieces) pieces = mi.slice(1).map((b, k) => (mi[k] === b ? (pieces[b] + pieces[b + 1]) / 2 : pieces[mi[k] + 1]));
@@ -502,8 +504,8 @@ function loadedDraws(D, sc, t, pieces, along, up, y) {
     const h = [(hg[0] - p[0]) / L, (hg[1] - p[1]) / L, (hg[2] - p[2]) / L], cl = Math.hypot(c[0] - p[0], c[1] - p[1], c[2] - p[2]) || 1;
     const sv = [(c[0] - p[0]) / cl, (c[1] - p[1]) / cl, (c[2] - p[2]) / cl], rd = R > 1e-9 ? [o[0] / R, o[1] / R, o[2] / R] : sv;
     let d = [lerp(sv[0], rd[0], a), lerp(sv[1], rd[1], a), lerp(sv[2], rd[2], a)];
-    if (i === 0 && m === 0 && sc.raw && sc.raw.firstAt) { // where the model has the first carabiner: a belayer pulled into it pushes it up the rope
-      const e = sc.raw.firstAt.map((a) => interp(a, t));
+    if (i === 0 && sc.raw && sc.raw.pointsAt) { // where the model has the first carabiner: a belayer pulled into it pushes it up the rope
+      const e = sc.raw.pointsAt[m].map((a) => interp(a, t));
       const hq = [p[0] + h[0] * L, p[1] + h[1] * L, p[2] + h[2] * L], q = [lerp(hq[0], e[0], w), lerp(hq[1], e[1], w), lerp(hq[2], e[2], w)];
       out[i] = D.front ? [q[2], q[1]] : [q[0], q[1]];
       continue;
@@ -608,7 +610,7 @@ function ropePath(D, st) {
     d += 'Q' + pt([mid[0] + sag * 0.75 + 0.1, mid[1] - sag * 0.55]) + ' ' + pt(top);
   } else d += 'L' + pt(top);
   for (let i = n - 2; i >= 0; i--) { over(st.path[i + 1], st.pathS[i + 1], st.path[i], st.pathS[i]).forEach((c) => { d += 'L' + pt(c.p3); }); d += 'L' + pt(st.path[i]); }
-  const low = over(st.C[0], st.pathS[0], st.B, 0); // a roof low over the belayer: the rope goes round its edge, with no loop
+  const low = over(st.path[0], st.pathS[0], st.B, 0); // a roof low over the belayer: the rope goes round its edge, with no loop
   low.forEach((c) => { d += 'L' + pt(c.p3); });
   const lc = low.length ? null : loopCtrl(st.B, st.C[0], st.loop);
   d += lc ? 'C' + pt(lc[1]) + ' ' + pt(lc[0]) + ' ' + pt(st.B) : 'L' + pt(st.B);
@@ -770,7 +772,7 @@ function buildLiveFront(D) {
 const FILM_LOOK = { fall: PILL_LOOK.ink, lift: PILL_LOOK.sun, slide: PILL_LOOK.ink, drop: PILL_LOOK.ink, angle: PILL_LOOK.rock };
 /* the warnings at a body: the summary's field, at the climber (H) or the belayer (B), for how long after it happens (s), its
    mark and, for the key, what it means (the climber hitting the ground has its own) */
-const FILM_HITS = [['belayer_ran_in', 'B', 0.6, 'hitDraw', 'Belayer pulled in under the first quickdraw at this speed'], ['climber_wall_hit', 'H', 0.8, 'hitWall', 'Climber hits the wall at this speed'],
+const FILM_HITS = [['climber_wall_hit', 'H', 0.8, 'hitWall', 'Climber hits the wall at this speed'],
   ['belayer_hit_wall', 'B', 0.6, 'hitWall', 'Belayer hits the wall at this speed'], ['belayer_hit', 'B', Infinity, 'hitDraw', 'Belayer hits the first quickdraw at this speed']];
 /* the colour of a warning: red, amber, or ink when there is none */
 const lvl = (level) => (level === 'red' ? { bg: CRIT, fg: '#fff' } : level === 'amber' ? { bg: WARN, fg: INK } : PILL_LOOK.ink);
@@ -876,13 +878,13 @@ function watchLive() {
     lLive.innerHTML = a.h + filmLabels(D, a.st, S.s <= 0 ? 0 : D.yh - a.st.H[1], 0, tags); return;
   }
   let h = '', ov = '';
-  const main = filmFall(tl), D = derive(S.geo, main.set);
+  const main = filmFall(tl), D = fallGeo(main);
   if (cam.pit > 0) { // the drop the rescue belayer jumps off: the ground falls away on the far side of their stance, and how deep
     const w0 = D.front ? D.belay[0] - 0.7 : D.belay[0] + 0.02, x0 = X(w0), x1 = D.front ? X(D.belay[0] + 0.7) : cam.W, xd = w0 + 12 / k;
     h += `<rect x="${n1(x0)}" y="${cam.gy - 1}" width="${n1(x1 - x0)}" height="${n1(cam.pit * k + 1)}" fill="#e6ecff"/><path d="M${n1(x0)} ${cam.gy}V${n1(cam.gy + cam.pit * k)}H${n1(x1)}" fill="none" stroke="#8ea0ff" stroke-width="3"/>`;
     h += dimV(xd, 0, -cam.pit, INK); tags.push([X(xd) + 10, Y(-cam.pit / 2), f1(cam.pit) + ' m', { anchor: 'start', g: 'drop', m: 'drop', ...FILM_LOOK.drop }]);
   }
-  ready().filter((r) => r !== main).forEach((r) => { h += actorSVG(derive(S.geo, r.set), r, S.s, { color: r.color, ghost: true }).h; });
+  ready().filter((r) => r !== main).forEach((r) => { h += actorSVG(fallGeo(r), r, S.s, { color: r.color, ghost: true }).h; });
   const a = actorSVG(D, main, S.s, { color: main.color }), st = a.st, sm = main.sc.summary;
   if (main.kind === 'anchored') ov += anchorSVG(D, st, a.br, main.set.sling); // over the belayer's legs, which would hide it
   // how far the climber has dropped and the belayer been lifted so far (upTo: the samples so far)

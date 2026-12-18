@@ -406,7 +406,7 @@ impl Spans {
             return true;
         }
         // The solver lost its way, as it can when something stops dead (a
-        // belayer arriving under the first quickdraw) and last step's flows
+        // belayer running into the first quickdraw or the rock) and last step's flows
         // are a poor first guess. A contracting span is so stiff over one
         // step that a tenth of a millimetre too much rope swings its
         // tension by kilonewtons; spans then go slack left and right, and a

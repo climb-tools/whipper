@@ -92,15 +92,18 @@ Besides the forces, the model reports what the fall runs into:
   0.3 m short of it without a bounce, and the speed of the impact is recorded. With the
   rope running straight up, a 1 m quickdraw stops them 0.7 m above its bolt. While the
   sling is slack the carabiner rides on the rope where it runs straight.
-- **Belayer pulled all the way in.** A belayer who is dragged to the point under the
-  first bolt is stopped there, and the speed at which they arrive is recorded.
+- **Belayer pulled past the first bolt.** Only forces move the belayer: the rope, their
+  weight, the ground's grip, the rock and the first quickdraw. One who is dragged over
+  the ground runs on until their grip, the rock or the first quickdraw stops them; one
+  who is lifted swings about the first carabiner like a pendulum, past its plumb line
+  and back. A belayer who stands behind the first bolt,
+  nearer the wall under an overhang, is pulled out from the wall and swings out past it.
 - **Belayer into the wall.** With `--wall <degrees>` the rock face is a plane rising
   from `x = 0` on the ground, tilted that many degrees past vertical; past an outline
   (`wall_profile`, what the page sends) it is the outline's straight sections. A
   belayer's harness comes no closer to it than 0.25 m: one who is dragged into it stops
   there, the speed of the impact is recorded, and from then on they are lifted along
-  the face. On a slab that is well before the point under the first quickdraw, which
-  lies inside the rock.
+  the face. A belayer who swings back into the rock is stopped the same way.
 - **Climber into the wall.** With `--push-off <m/s>` the climber is not a weight on the
   plumb line under the last carabiner. Their harness starts 0.3 m out from the rock at
   their height, which on an overhang is well out from the carabiner; they leave the wall at
@@ -306,9 +309,21 @@ Nothing is allocated inside the time loop.
 - Rope on rock is a point, not a surface. `LeadFall::rock` marks points of the route
   where the loaded rope bends over rock instead of running through a carabiner: they
   do not swing, have their own friction coefficient, and cost nothing while the rope
-  would lift off them. Finding those points is left to the caller; the page does it
-  for the bulges and dimples drawn there. Past an outline a quickdraw whose swing would
-  take it into the rock stops at the rock.
+  would lift off them. The first point can be rock (a bulge between the belayer and
+  the first quickdraw), and so can the last (a lip the climber falls past); the height
+  above the last bolt is still counted from the last quickdraw. Off such a point at an
+  end the rope runs straight past it, from the belayer to the first point it bends
+  over and from the last quickdraw to the climber, and only the outline keeps the
+  belayer and the climber off the rock there: with a belayer who can move, rock below
+  the first quickdraw needs the outline, and so does rock beyond the last with a
+  climber who swings. Finding those points is
+  left to the caller. The page does it twice for a fall with rock: once with everyone
+  where they start, and once with the rock the whole rope touches during the catch,
+  from the belayer to the climber, on average from the rope coming tight to the
+  climber's peak force, with every carabiner where the model has it then
+  (`Outcome::point_samples`). It simulates the fall again with those points when they
+  differ. Past an outline a quickdraw whose swing would take it into the rock stops at
+  the rock.
 - The catches are simple. `--catch soft` is a jump: the legs push the belayer up for
   a quarter of a second, hard enough for a jump of `--jump-height` (0.3 m, a belayer's
   own figure), starting `--jump-delay` seconds after the rope comes taut. While they
@@ -327,7 +342,8 @@ Nothing is allocated inside the time loop.
   and drops off their stance to take in rope: they fall, the other way on the rope,
   until the rope or the ground `--ledge <m>` below (3 by default) stops them. With
   `--ledge 0` they can only run out over flat ground, gaining 3 m/s each second up to
-  3 m/s. The model
+  3 m/s, and keep running back up to 1 m once the rope pulls; then their feet grip and
+  brake them, and nothing holds them where they stopped running. The model
   finds the moment the rope comes taut given the rope they have taken in by then,
   and starts the catch with the belayer where they are and moving as they are. A
   belayer who is still falling hangs their whole weight on the rope. The sit depth of

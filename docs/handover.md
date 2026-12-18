@@ -28,7 +28,7 @@ make fuzz       # random setups through the page's code
   changing one means changing both and the test vector together. Falls run in a Web
   Worker.
 - Page: `0_wall.js` the wall; `1_core.js` state, settings sets, rope on rock
-  (`rockContacts`, `contactRuns`, `ROCK_CONTACT`), `modelRun`, `measure()` (everything
+  (`rockContacts`, `contactRuns`, `ROCK_CONTACT`, `rockMean`), `modelRun`, `measure()` (everything
   read off the drawing, cached by `derive`); `2_scene.js` drawing; `3_interact.js` drags;
   `4_ui.js` controls; `5_results.js` results (each number's words once, in `NUM`);
   `6_player.js` playback and URL options. A fall is simulated exactly the Simulation
@@ -64,7 +64,12 @@ warning says what happens, why it matters and what to change.
   little long. Guesses, listed in the page's Assumptions.
 - A rigid quickdraw cannot bend over a corner: its carabiner can jump 25–40 cm as the
   bolt passes a lip.
-- Rope may pass through rock below the first quickdraw and above the last.
+- Rope on rock during the catch (`rockMean`): a time average over the first simulation,
+  from the rope coming tight to the climber's peak force, then a second simulation with
+  the averaged contacts as fixed points. Where the rope lifts off one between two
+  quickdraws, it has no friction there, but the rope is still taken through it; below
+  the first quickdraw and beyond the last it runs straight past. The Overview's table
+  shows the contacts as everyone starts; the film shows the fall's.
 - Unsettled solver steps remain in some falls (e.g. the 60 m wall with two roofs, soft
   catch): being diagnosed.
 - A ledge's result card says "hits the ground". Not tried on real phones, Firefox,
@@ -81,6 +86,5 @@ warning says what happens, why it matters and what to change.
 5. **Belayer pulled far from the wall** (last): "how many G and what direction they
    come from. falling and being dragged can be a real problem". Ask what they see at
    the crag first.
-6. **Questions:** default carabiner friction 0.17 or 0.20; the wording of the "belayer
-   pulled to below the first quickdraw" warning; whether results the owner found too
-   small (hard catch, weights, zigzag) need other guesses.
+6. **Questions:** default carabiner friction 0.17 or 0.20; whether results the owner
+   found too small (hard catch, weights, zigzag) need other guesses.

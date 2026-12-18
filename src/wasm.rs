@@ -39,7 +39,8 @@
 //! Output: `HEADER` numbers (see `rf_lead`), the peak load on every
 //! quickdraw, then for every recorded instant `SAMPLE` numbers followed by
 //! the tension in every piece of rope, from the belayer up to the climber
-//! (one more piece than there are quickdraws).
+//! (one more piece than there are quickdraws), and x y z of every point of
+//! the route, from the bottom, where it is then.
 //!
 //! ## The wall as an outline
 //!
@@ -81,9 +82,9 @@
 //!   swing), 2 whether friction holds them on the rock before the rope
 //!   comes taut (1 or 0), 3 at what height, in m (0 if not).
 //!
-//! Header 24 (whether the climber swings) is what the model did, so it is 0
+//! Header 23 (whether the climber swings) is what the model did, so it is 0
 //! on a slab given as a plane.
-//! The climber's hardest meeting with the rock (25 and 26) can come before
+//! The climber's hardest meeting with the rock (24 and 25) can come before
 //! the rope is taut past an outline; its time is then negative.
 
 use crate::lead::{simulate, survey, Body, Catch, LeadFall, Point, Rock, Sample, Swing};
@@ -97,8 +98,8 @@ static WALL: Mutex<Vec<f64>> = Mutex::new(Vec::new());
 static EXTRA: Mutex<Vec<f64>> = Mutex::new(Vec::new());
 
 /// Numbers before the per-quickdraw loads, and numbers per sample.
-const HEADER: usize = 27;
-const SAMPLE: usize = 13;
+const HEADER: usize = 26;
+const SAMPLE: usize = 10;
 /// Input numbers before the belay position.
 const FIXED_INPUTS: usize = 25;
 /// Input numbers for each point of the route above the belay.
@@ -328,10 +329,11 @@ fn lead_with(input: &[f64], settings: &Settings) -> Result<(Vec<f64>, Vec<f64>),
     let outcome =
         simulate(&fall, dt, t_end, sample_every.max(1.0) as usize).map_err(|e| e.to_string())?;
 
-    let spans = outcome.peak_draw_loads.len() + 1;
-    let mut out = Vec::with_capacity(
-        HEADER + outcome.peak_draw_loads.len() + (SAMPLE + spans) * outcome.samples.len(),
-    );
+    let draws = outcome.peak_draw_loads.len();
+    let spans = draws + 1;
+    let points = 3 * draws;
+    let mut out =
+        Vec::with_capacity(HEADER + draws + (SAMPLE + spans + points) * outcome.samples.len());
     out.extend_from_slice(&[
         outcome.samples.len() as f64,
         outcome.peak_draw_loads.len() as f64,
@@ -357,8 +359,6 @@ fn lead_with(input: &[f64], settings: &Settings) -> Result<(Vec<f64>, Vec<f64>),
         f64::from(u8::from(outcome.belayer_hit_draw.is_some())),
         outcome.belayer_hit_draw.unwrap_or(0.0),
         outcome.belayer_dragged,
-        // Speed on arriving under the first quickdraw, or 0.
-        outcome.belayer_ran_in.unwrap_or(0.0),
         // Speed into the rock face, or 0.
         outcome.belayer_hit_wall.unwrap_or(0.0),
         // The climber: 1 if they swing, then when and how fast they met
@@ -382,7 +382,6 @@ fn lead_with(input: &[f64], settings: &Settings) -> Result<(Vec<f64>, Vec<f64>),
             belayer_up,
             device_slip,
             climber_out,
-            first_carabiner: [cx, cy, cz],
         },
     ) in outcome.samples.iter().enumerate()
     {
@@ -397,11 +396,9 @@ fn lead_with(input: &[f64], settings: &Settings) -> Result<(Vec<f64>, Vec<f64>),
             belayer_up,
             device_slip,
             climber_out,
-            cx,
-            cy,
-            cz,
         ]);
         out.extend_from_slice(&outcome.span_tension_samples[i * spans..(i + 1) * spans]);
+        out.extend_from_slice(&outcome.point_samples[i * points..(i + 1) * points]);
     }
     let mut extra = vec![
         0.0,
@@ -453,13 +450,16 @@ mod tests {
         assert_eq!(out[0] as usize, direct.samples.len());
         assert_eq!(out[4], direct.peak_climber_force);
         assert_eq!(out[6], direct.peak_belayer_force);
-        assert_eq!(out.len(), HEADER + 6 + (SAMPLE + 7) * direct.samples.len());
-        let last = &out[out.len() - SAMPLE - 7..];
+        let width = SAMPLE + 7 + 3 * 6;
+        assert_eq!(out.len(), HEADER + 6 + width * direct.samples.len());
+        let last = &out[out.len() - width..];
         assert_eq!(last[1], direct.samples.last().unwrap().climber_height);
         // The pieces of rope follow the sample: the first is the belayer's
-        // and the last the climber's.
+        // and the last the climber's. Then where the points are.
         assert_eq!(last[SAMPLE], last[4]);
         assert_eq!(last[SAMPLE + 6], last[3]);
+        let points = &direct.point_samples;
+        assert_eq!(last[SAMPLE + 7..], points[points.len() - 18..]);
     }
 
     #[test]
@@ -482,7 +482,7 @@ mod tests {
     fn a_climber_who_swings_comes_through_with_the_wall_they_meet() {
         // Straight down: no swing, nothing about a wall.
         let plain = lead(&example_input()).unwrap();
-        assert_eq!(plain[24..27], [0.0, 0.0, 0.0]);
+        assert_eq!(plain[23..26], [0.0, 0.0, 0.0]);
         // A wall that overhangs by 10 degrees and a climber 0.3 m out from
         // it who pushes off at 1 m/s.
         let mut input = example_input();
@@ -490,17 +490,16 @@ mod tests {
         input[21] = 0.3;
         input[22] = 1.0;
         let swung = lead(&input).unwrap();
-        assert_eq!(swung[24], 1.0);
-        assert!(swung[25] > 0.3 && swung[26] > 1.5, "{:?}", &swung[24..27]);
+        assert_eq!(swung[23], 1.0);
+        assert!(swung[24] > 0.3 && swung[25] > 1.5, "{:?}", &swung[23..26]);
         // Every sample says how far out the climber is, and it changes.
         let (samples, draws) = (swung[0] as usize, swung[1] as usize);
-        let width = SAMPLE + draws + 1;
-        // (after it, where the first carabiner is)
-        let out = |i: usize| swung[HEADER + draws + i * width + SAMPLE - 4];
+        let width = SAMPLE + 4 * draws + 1;
+        let out = |i: usize| swung[HEADER + draws + i * width + SAMPLE - 1];
         assert!((out(0) - out(samples - 1)).abs() > 0.3);
         // On a slab nobody swings, whatever the page asks for.
         input[18] = -10.0;
-        assert_eq!(lead(&input).unwrap()[24], 0.0);
+        assert_eq!(lead(&input).unwrap()[23], 0.0);
     }
 
     #[test]
@@ -580,7 +579,7 @@ mod tests {
         // stood (sample 6 and 7: along and up), and the top quickdraw takes
         // more.
         let (samples, draws) = (tied[0] as usize, tied[1] as usize);
-        let width = SAMPLE + draws + 1;
+        let width = SAMPLE + 4 * draws + 1;
         for i in 0..samples {
             let at = HEADER + draws + i * width;
             assert!(tied[at + 6].hypot(tied[at + 7]) <= 0.3 + 1e-9);
