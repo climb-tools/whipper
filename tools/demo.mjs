@@ -5,11 +5,12 @@
 //   node tools/demo.mjs [gif] [mp4]       default docs/demo.gif; an mp4 too when a second path is given
 // Env: WHIPPER_URL (default http://127.0.0.1:8088/whipper.html), DEMO_PORT (Chromium's debug port, default 9280),
 // DEMO_PACE (pauses and moves scaled by it, default 0.5), DEMO_LOG=1 (when each step starts).
-import { spawn, execFileSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, rmSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { chromium } from '../tests/web/cdp.mjs';
 
 const GIF = process.argv[2] || fileURLToPath(new URL('../docs/demo.gif', import.meta.url));
 const MP4 = process.argv[3];
@@ -19,26 +20,17 @@ const work = mkdtempSync(join(process.env.TMPDIR || tmpdir(), 'whipper-demo-')),
 const PACE = +process.env.DEMO_PACE || 0.5; // all pauses and movements scaled by this: lower is faster
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms * PACE));
 
-const chrome = spawn(process.env.CHROME || 'chromium', ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', `--remote-debugging-port=${PORT}`, `--user-data-dir=${join(work, 'profile')}`, 'about:blank'], { stdio: 'ignore' });
-process.on('exit', () => { chrome.kill(); rmSync(work, { recursive: true, force: true }); });
-let wsUrl;
-for (let i = 0; i < 50 && !wsUrl; i++) { try { wsUrl = (await (await fetch(`http://127.0.0.1:${PORT}/json`)).json()).find((t) => t.type === 'page')?.webSocketDebuggerUrl; } catch (_) {} if (!wsUrl) await sleep(200); }
-if (!wsUrl) throw new Error('chromium did not start');
-const ws = new WebSocket(wsUrl); await new Promise((r) => { ws.onopen = r; });
-let id = 0; const waiting = new Map(), frames = [];
+process.on('exit', () => rmSync(work, { recursive: true, force: true }));
+const frames = [];
 let recording = false, t0 = 0;
-ws.onmessage = (m) => {
-  const d = JSON.parse(m.data);
-  if (d.id && waiting.has(d.id)) { waiting.get(d.id)(d); waiting.delete(d.id); }
-  if (d.method === 'Page.screencastFrame') {
-    const { data, metadata, sessionId } = d.params;
-    ws.send(JSON.stringify({ id: ++id, method: 'Page.screencastFrameAck', params: { sessionId } }));
-    if (recording) { const f = join(frameDir, `${String(frames.length).padStart(5, '0')}.png`); writeFileSync(f, Buffer.from(data, 'base64')); frames.push({ f, t: metadata.timestamp }); }
-  }
-};
-const send = (method, params = {}) => new Promise((res) => { const i = ++id; waiting.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
-const js = async (expr) => { const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true }); if (r.result.exceptionDetails) throw new Error(expr + ' -> ' + JSON.stringify(r.result.exceptionDetails)); return r.result.result.value; };
-const until = async (expr, ms = 30000) => { const s = Date.now(); for (;;) { try { if (await js(expr)) return true; } catch (_) {} if (Date.now() - s > ms) return false; await sleep(40); } };
+const B = await chromium({ port: PORT, profile: join(work, 'profile'), onEvent: (d) => {
+  if (d.method !== 'Page.screencastFrame') return;
+  const { data, metadata, sessionId } = d.params;
+  B.send('Page.screencastFrameAck', { sessionId });
+  if (recording) { const f = join(frameDir, `${String(frames.length).padStart(5, '0')}.png`); writeFileSync(f, Buffer.from(data, 'base64')); frames.push({ f, t: metadata.timestamp }); }
+} });
+const { send, js } = B;
+const until = (expr, ms = 30000) => B.until(expr, ms, 40 * PACE);
 
 /* ---------- the mouse, moved as a hand would ---------- */
 let mx = W * 0.62, my = H * 0.55, down = false;
