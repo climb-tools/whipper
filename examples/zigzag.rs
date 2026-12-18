@@ -222,9 +222,9 @@ fn head(title: &str) {
 }
 
 fn main() {
-    for catch in [Catch::Braced, Catch::Soft] {
+    for (name, catch) in [("Braced", Catch::Braced), ("Soft", Catch::SOFT)] {
         head(&format!(
-            "{catch:?}: quickdraws 25 cm, friction {DEFAULT_FRICTION}, load exponent 0.22"
+            "{name}: quickdraws 25 cm, friction {DEFAULT_FRICTION}, load exponent 0.22"
         ));
         for sideways in [0.0, 0.25, 0.5, 1.0, 1.5, 2.0, 2.5] {
             line(
@@ -261,9 +261,9 @@ fn main() {
 
     // Where the fall distance goes. The columns after "free" add up to the
     // fall after the rope came taut.
-    for catch in [Catch::Braced, Catch::Soft] {
+    for (name, catch) in [("Braced", Catch::Braced), ("Soft", Catch::SOFT)] {
         parts_head(&format!(
-            "{catch:?}: the fall at the climber's lowest point, in m"
+            "{name}: the fall at the climber's lowest point, in m"
         ));
         for sideways in [0.0, 0.5, 1.0, 1.5, 2.5] {
             parts(

@@ -408,31 +408,29 @@ fn run_lead(args: &[String]) {
     fall.belayer_body = body;
     fall = fall.with_catch(match options.text("--catch") {
         None | Some("braced") => Catch::Braced,
-        Some("soft") => Catch::Soft,
+        Some("soft") => Catch::Soft {
+            height: options
+                .number("--jump-height")
+                .unwrap_or(lead::DEFAULT_JUMP_HEIGHT),
+            delay: options
+                .text("--jump-delay")
+                .map_or(lead::DEFAULT_JUMP_DELAY, |delay| {
+                    delay
+                        .parse()
+                        .unwrap_or_else(|_| fail("--jump-delay needs a number of seconds"))
+                }),
+        },
         Some("hard") => Catch::Hard,
-        Some("rescue") => Catch::Rescue,
-        Some(other) => fail(&format!("unknown catch '{other}'")),
-    });
-    if options.text("--catch") == Some("rescue") {
-        fall = fall.with_rescue(
-            options
+        Some("rescue") => Catch::Rescue {
+            reaction: options
                 .number("--reaction")
                 .unwrap_or(lead::DEFAULT_REACTION),
-            options
+            ledge: options
                 .number("--ledge")
                 .unwrap_or(lead::DEFAULT_RESCUE_DROP),
-        );
-    }
-    if fall.jump_height > 0.0 {
-        if let Some(height) = options.number("--jump-height") {
-            fall.jump_height = height;
-        }
-        if let Some(delay) = options.text("--jump-delay") {
-            fall.jump_delay = delay
-                .parse()
-                .unwrap_or_else(|_| fail("--jump-delay needs a number of seconds"));
-        }
-    }
+        },
+        Some(other) => fail(&format!("unknown catch '{other}'")),
+    });
 
     let (dt, per_millisecond) = parse_step(&options);
     let duration = options.number("--duration").unwrap_or(3.0);

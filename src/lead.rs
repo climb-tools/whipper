@@ -328,16 +328,30 @@ pub const MAX_MASS_RATIO: f64 = 2.0;
 /// The jump height, the timing of the jump (as the rope comes taut) and the
 /// rescue reaction time are a belayer's own figures. The sit depth and the
 /// running figures are placeholders.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Catch {
     /// Stands still until the rope pulls.
     Braced,
-    /// Jumps as the rope comes taut.
-    Soft,
+    /// Jumps as the rope comes taut: [`LeadFall::jump_height`] and
+    /// [`LeadFall::jump_delay`].
+    Soft { height: f64, delay: f64 },
     /// Drops their weight against the rope as it comes taut.
     Hard,
-    /// Runs away from the wall during the free fall to take in rope.
-    Rescue,
+    /// Gets away from the wall during the free fall to take in rope: see
+    /// [`LeadFall::with_rescue`].
+    Rescue { reaction: f64, ledge: f64 },
+}
+
+impl Catch {
+    /// The soft and the rescue catch with the default figures.
+    pub const SOFT: Catch = Catch::Soft {
+        height: DEFAULT_JUMP_HEIGHT,
+        delay: DEFAULT_JUMP_DELAY,
+    };
+    pub const RESCUE: Catch = Catch::Rescue {
+        reaction: DEFAULT_REACTION,
+        ledge: DEFAULT_RESCUE_DROP,
+    };
 }
 
 /// Friction coefficient that reproduces the force ratio Petzl measured across
@@ -482,9 +496,9 @@ impl LeadFall {
         };
         match catch {
             Catch::Braced => still,
-            Catch::Soft => LeadFall {
-                jump_height: DEFAULT_JUMP_HEIGHT,
-                jump_delay: DEFAULT_JUMP_DELAY,
+            Catch::Soft { height, delay } => LeadFall {
+                jump_height: height,
+                jump_delay: delay,
                 ..still
             },
             Catch::Hard => LeadFall {
@@ -493,7 +507,7 @@ impl LeadFall {
                 belayer_fall_speed: still.g * SIT_LEAD,
                 ..still
             },
-            Catch::Rescue => still.with_rescue(DEFAULT_REACTION, DEFAULT_RESCUE_DROP),
+            Catch::Rescue { reaction, ledge } => still.with_rescue(reaction, ledge),
         }
     }
 
@@ -3377,7 +3391,7 @@ mod tests {
     #[test]
     fn a_soft_catch_is_gentler_and_a_hard_catch_harsher() {
         let braced = run(&LeadFall::example(), 3.0);
-        let soft = run(&LeadFall::example().with_catch(Catch::Soft), 3.0);
+        let soft = run(&LeadFall::example().with_catch(Catch::SOFT), 3.0);
         let hard = run(&LeadFall::example().with_catch(Catch::Hard), 3.0);
         assert!(soft.peak_climber_force < braced.peak_climber_force);
         assert!(hard.peak_climber_force > braced.peak_climber_force);
@@ -4159,7 +4173,7 @@ mod tests {
             friction: 0.0,
             ..LeadFall::example()
         }
-        .with_catch(Catch::Soft);
+        .with_catch(Catch::SOFT);
         let o = simulate(&fall, DT, 1.5, 10).unwrap();
         // The legs straighten at half the take-off speed for the length of
         // the push (0.30 m for a 0.3 m jump), then the body flies the jump's
@@ -4176,7 +4190,7 @@ mod tests {
     #[test]
     fn jumping_lifts_the_belayer_much_further_and_softens_the_catch() {
         let braced = run(&LeadFall::example(), 3.0);
-        let soft = run(&LeadFall::example().with_catch(Catch::Soft), 3.0);
+        let soft = run(&LeadFall::example().with_catch(Catch::SOFT), 3.0);
         assert!(soft.belayer_lift > braced.belayer_lift + 0.1);
         assert!(soft.peak_climber_force < 0.95 * braced.peak_climber_force);
     }
@@ -4188,7 +4202,7 @@ mod tests {
         let braced = run(&LeadFall::example(), 3.0);
         let hop = LeadFall {
             jump_height: 0.001,
-            ..LeadFall::example().with_catch(Catch::Soft)
+            ..LeadFall::example().with_catch(Catch::SOFT)
         };
         let hop = run(&hop, 3.0);
         assert!(close(
@@ -4199,7 +4213,7 @@ mod tests {
         // At the end of the push the belayer is no faster than the legs
         // alone would have made them, plus what the rope added while it
         // pulled harder than they weigh.
-        let soft = simulate(&LeadFall::example().with_catch(Catch::Soft), DT, 3.0, 10).unwrap();
+        let soft = simulate(&LeadFall::example().with_catch(Catch::SOFT), DT, 3.0, 10).unwrap();
         let take_off = (2.0 * G * DEFAULT_JUMP_HEIGHT).sqrt();
         let fastest = soft
             .samples
@@ -4212,7 +4226,7 @@ mod tests {
 
     #[test]
     fn a_jump_begun_early_frees_rope_and_runs_cleanly() {
-        let on_time = LeadFall::example().with_catch(Catch::Soft);
+        let on_time = LeadFall::example().with_catch(Catch::SOFT);
         let early = LeadFall {
             jump_delay: -0.15,
             ..on_time.clone()
@@ -4518,7 +4532,7 @@ mod tests {
     #[test]
     fn a_harder_catch_swings_the_climber_into_the_wall_faster() {
         let braced = on_an_overhang(10.0, 85.0, 0.0);
-        let soft = into_the_wall(&braced.clone().with_catch(Catch::Soft));
+        let soft = into_the_wall(&braced.clone().with_catch(Catch::SOFT));
         let hard = into_the_wall(&braced.clone().with_catch(Catch::Hard));
         let braced = into_the_wall(&braced);
         assert!(soft > 0.5 && soft < 0.8 * braced, "{soft} {braced}");
@@ -4555,7 +4569,7 @@ mod tests {
     #[test]
     fn under_a_steep_overhang_a_soft_catch_keeps_the_climber_off_the_rock() {
         let steep = on_an_overhang(20.0, 85.0, 0.0);
-        let soft = run(&steep.clone().with_catch(Catch::Soft), 4.0);
+        let soft = run(&steep.clone().with_catch(Catch::SOFT), 4.0);
         let hard = run(&steep.with_catch(Catch::Hard), 4.0);
         assert!(soft.climber_hit_wall.is_none());
         assert!(hard.climber_hit_wall.is_some_and(|hit| hit.speed > 1.5));
@@ -4833,7 +4847,7 @@ mod tests {
             .climber_hit_wall
             .is_some_and(|hit| hit.t > 0.0 && hit.speed > 0.1));
         // A soft catch keeps them off it.
-        assert!(run(&under_a_roof().with_catch(Catch::Soft), 4.0)
+        assert!(run(&under_a_roof().with_catch(Catch::SOFT), 4.0)
             .climber_hit_wall
             .is_none());
     }

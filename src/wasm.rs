@@ -273,24 +273,14 @@ fn parse(input: &[f64], kept: &Settings) -> Result<(LeadFall, f64, f64, f64), St
     }
     .with_catch(match catch as i64 {
         0 => Catch::Braced,
-        1 => Catch::Soft,
+        1 => Catch::Soft {
+            height: jump_height,
+            delay: jump_delay,
+        },
         2 => Catch::Hard,
-        3 => Catch::Rescue,
+        3 => Catch::Rescue { reaction, ledge },
         _ => return Err("unknown catch".into()),
     });
-    // A soft catch jumps as high and as early as the page says; a rescue
-    // catch reacts as fast as it says and has the drop it says to jump off.
-    let fall = if fall.jump_height > 0.0 {
-        LeadFall {
-            jump_height,
-            jump_delay,
-            ..fall
-        }
-    } else if catch as i64 == 3 {
-        fall.with_rescue(reaction, ledge)
-    } else {
-        fall
-    };
     Ok((fall, dt, t_end, sample_every))
 }
 

@@ -161,13 +161,15 @@ impl Case {
         };
         match self.kind {
             Kind::Braced => fall.with_catch(Catch::Braced),
-            Kind::Soft => LeadFall {
-                jump_height: 0.3,
-                jump_delay: 0.0,
-                ..fall.with_catch(Catch::Soft)
-            },
+            Kind::Soft => fall.with_catch(Catch::Soft {
+                height: 0.3,
+                delay: 0.0,
+            }),
             Kind::Hard => fall.with_catch(Catch::Hard),
-            Kind::Rescue(drop) => fall.with_rescue(0.5, drop),
+            Kind::Rescue(drop) => fall.with_catch(Catch::Rescue {
+                reaction: 0.5,
+                ledge: drop,
+            }),
         }
     }
 
