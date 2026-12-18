@@ -161,7 +161,9 @@ pub struct LeadFall {
     /// Where the loaded rope lies against the rock: one entry per entry of
     /// `draws`, `Some` where that point is not a quickdraw but a place on
     /// the rock the rope bends over, or empty when the rope touches nothing.
-    /// The first and the last point of a route are always quickdraws.
+    /// The first point can be rock (a bulge between the belayer and the
+    /// first quickdraw) and so can the last (a lip between the last quickdraw
+    /// and the climber); at least one point is a quickdraw.
     pub rock: Vec<Option<Rock>>,
     /// How far the climber's tie-in point is above the bolt of the last
     /// quickdraw, in m.
@@ -1058,6 +1060,10 @@ struct Route {
     heading: (f64, f64),
     /// Height of the last carabiner, which the climber ends up hanging below.
     top_height: f64,
+    /// The first and the last point that is a quickdraw: the first and the
+    /// last unless the rope lies on rock below or beyond them.
+    first_draw: usize,
+    last_draw: usize,
     /// Height of the climber when the fall starts.
     start_height: f64,
     /// Unstretched rope from the last carabiner to the climber, in m.
@@ -1127,10 +1133,8 @@ impl Route {
                     "there must be one entry about the rock for every point of the route, or none",
                 );
             }
-            if fall.rock.first().is_some_and(Option::is_some)
-                || fall.rock.last().is_some_and(Option::is_some)
-            {
-                return err("the first and the last point of the route must be quickdraws");
+            if fall.rock.iter().all(Option::is_some) {
+                return err("a route needs at least one quickdraw");
             }
             for rock in fall.rock.iter().flatten() {
                 let out = [rock.out.x, rock.out.y, rock.out.z];
@@ -1272,7 +1276,12 @@ impl Route {
             .zip(&lengths)
             .map(|(&b, &length)| along(b, DOWN, length))
             .collect();
-        let heading = match bolts.first() {
+        // The belayer moves toward the first quickdraw's bolt, also where the
+        // rope lies on rock below it.
+        let first_draw = (0..draws)
+            .find(|&i| fall.rock.get(i).is_none_or(Option::is_none))
+            .unwrap_or(0);
+        let heading = match bolts.get(first_draw) {
             Some(first) => {
                 let (dx, dz) = (first[0] - belay[0], first[2] - belay[2]);
                 let reach = dx.hypot(dz);
@@ -1304,6 +1313,8 @@ impl Route {
             turn_cosines: vec![0.0; draws],
             heading,
             top_height: belay[1],
+            first_draw,
+            last_draw: draws.saturating_sub(1),
             start_height: fall.belay.y + fall.height_above_last_draw,
             last_material: fall.height_above_last_draw + fall.slack,
             free_fall: 2.0 * fall.height_above_last_draw + fall.slack,
@@ -1349,8 +1360,18 @@ impl Route {
             taken_in = route.span_lengths.iter().sum::<f64>() - standing;
         }
         route.refresh_angles();
-        route.start_height = route.bolts[draws - 1][1] + fall.height_above_last_draw;
-        route.last_material = route.start_height - route.top_height + fall.slack - taken_in;
+        // The climber is above the last quickdraw. Rope on rock beyond it (a
+        // lip they fall past) takes its share of the rope that runs to them.
+        let last_draw = (0..draws)
+            .rev()
+            .find(|&i| fall.rock.get(i).is_none_or(Option::is_none))
+            .unwrap_or(draws - 1);
+        route.last_draw = last_draw;
+        let beyond: f64 = route.span_lengths[last_draw + 1..].iter().sum();
+        let last_carabiner = route.carabiners[last_draw];
+        route.start_height = route.bolts[last_draw][1] + fall.height_above_last_draw;
+        route.last_material =
+            route.start_height - last_carabiner[1] + fall.slack - taken_in - beyond;
         route.free_fall = route.start_height - route.top_height + route.last_material;
         // Where a climber who swings starts: out from the rock at their
         // height. On a slab, too: they come off it as from any rock, and
@@ -1372,7 +1393,14 @@ impl Route {
             let top = route.carabiners[draws - 1];
             let above = route.start_height - route.top_height;
             let out = start - top[0];
-            let material = out.hypot(above) + fall.slack - taken_in;
+            let material = (start - last_carabiner[0])
+                .hypot(route.start_height - last_carabiner[1])
+                + fall.slack
+                - taken_in
+                - beyond;
+            if beyond > 0.0 && out.hypot(above) >= material {
+                return err("the rope over the rock beyond the last quickdraw is too short to reach the climber");
+            }
             route.last_material = material;
             if let Some(face) = &route.face {
                 // Past an outline the flight can meet rock and ledges.
@@ -1664,31 +1692,40 @@ impl Route {
                 incoming
             };
             if i > 0 {
-                // The two strands pull a point of rock along `direction -
-                // incoming`. Rope that pulls out of the rock has lifted off.
-                let lifted = self.on_rock
-                    && self.out_of_rock[i - 1]
-                        .is_some_and(|out| dot(sub(direction, incoming), out) >= 0.0);
-                self.turn_cosines[i - 1] = if lifted {
-                    1.0
-                } else {
-                    dot(incoming, direction).clamp(-1.0, 1.0)
-                };
+                self.turn_cosines[i - 1] = self.turn_cosine(i - 1, incoming, direction);
             }
             incoming = direction;
             previous = self.carabiners[i];
         }
-        self.turn_cosines[draws - 1] = dot(incoming, DOWN).clamp(-1.0, 1.0);
+        self.turn_cosines[draws - 1] = self.turn_cosine(draws - 1, incoming, DOWN);
         self.last_incoming = incoming;
         self.top_height = previous[1];
+    }
+
+    /// The cosine of the turn at point `i` from `incoming` to `outgoing`.
+    /// The two strands pull a point of rock along `outgoing - incoming`:
+    /// rope that pulls out of the rock has lifted off, and turns nothing.
+    fn turn_cosine(&self, i: usize, incoming: V3, outgoing: V3) -> f64 {
+        let lifted = self.on_rock
+            && self.out_of_rock[i].is_some_and(|out| dot(sub(outgoing, incoming), out) >= 0.0);
+        if lifted {
+            1.0
+        } else {
+            dot(incoming, outgoing).clamp(-1.0, 1.0)
+        }
     }
 
     /// The rope leaves the last carabiner toward a climber who hangs `out`
     /// and `drop` from it, `length` away: the turn there follows them.
     fn turn_to_climber(&mut self, out: f64, drop: f64, length: f64) {
         let last = self.turn_cosines.len() - 1;
-        let cosine = (self.last_incoming[0] * out - self.last_incoming[1] * drop) / length;
-        self.turn_cosines[last] = cosine.clamp(-1.0, 1.0);
+        let cosine = if self.out_of_rock[last].is_some() {
+            let toward = [out / length, -drop / length, 0.0];
+            self.turn_cosine(last, self.last_incoming, toward)
+        } else {
+            ((self.last_incoming[0] * out - self.last_incoming[1] * drop) / length).clamp(-1.0, 1.0)
+        };
+        self.turn_cosines[last] = cosine;
         self.turn_angles[last] = quick_acos(self.turn_cosines[last]);
     }
 
@@ -1723,7 +1760,7 @@ impl Route {
     /// How far the first bolt is from the belay along the ground, as
     /// [`Route::first_carabiner`].
     fn first_bolt_reach(&self) -> f64 {
-        self.bolts.first().map_or(0.0, |b| {
+        self.bolts.get(self.first_draw).map_or(0.0, |b| {
             (b[0] - self.belay[0]) * self.heading.0 + (b[2] - self.belay[2]) * self.heading.1
         })
     }
@@ -2892,7 +2929,7 @@ pub fn simulate(
             belayer_force: tensions[0],
             top_draw_load: match draws {
                 0 => 0.0,
-                n => draw_load_squared(tensions, &route.turn_cosines, n - 1).sqrt(),
+                _ => draw_load_squared(tensions, &route.turn_cosines, route.last_draw).sqrt(),
             },
             belayer_along: belayer.along,
             belayer_up: belayer.up,
@@ -4083,10 +4120,92 @@ mod tests {
             fall.capstan_ratio_for(0.5, angle, REFERENCE_TENSION),
             1e-12
         ));
-        // Rock has to lie between two quickdraws.
-        let mut ends = over_an_edge(0.5, 1.0);
-        ends.rock.swap(2, 4);
-        assert!(simulate(&ends, DT, 1.0, 10).is_err());
+        // A route of rock alone is refused.
+        let mut all_rock = over_an_edge(0.5, 1.0);
+        all_rock.rock = vec![all_rock.rock[2]; 5];
+        assert!(simulate(&all_rock, DT, 1.0, 10).is_err());
+    }
+
+    /// Four quickdraws straight up a vertical wall, and a point of rock with
+    /// friction `friction` at `at`, first or last in the route.
+    fn rock_at_an_end(first: bool, at: Point, friction: f64) -> LeadFall {
+        let mut draws: Vec<Point> = (0..4)
+            .map(|i| Point::new(0.0, 3.0 + 2.5 * i as f64))
+            .collect();
+        let mut rock = vec![None; 4];
+        let edge = Some(Rock {
+            friction,
+            out: Point::new(1.0, 0.0),
+        });
+        if first {
+            draws.insert(0, at);
+            rock.insert(0, edge);
+        } else {
+            draws.push(at);
+            rock.push(edge);
+        }
+        LeadFall {
+            belay: Point::new(1.0, 1.0),
+            draws,
+            draw_length: 0.0,
+            rock,
+            ..LeadFall::example()
+        }
+    }
+
+    #[test]
+    fn a_bulge_between_the_belayer_and_the_first_quickdraw_holds_back_the_rope() {
+        // The rope from the belayer comes up and is bent in over the bulge.
+        let bulge = Point::new(0.9, 2.5);
+        let rough = run(&rock_at_an_end(true, bulge, 0.5), 3.0);
+        let smooth = run(&rock_at_an_end(true, bulge, 0.0), 3.0);
+        let route = survey(&rock_at_an_end(true, bulge, 0.5)).unwrap();
+        assert!(route.turn_angles[0] > 0.3, "{}", route.turn_angles[0]);
+        assert!(rough.peak_belayer_force < 0.9 * smooth.peak_belayer_force);
+        // Rock the rope would pull out of: lifted off, it holds nothing.
+        let clear = Point::new(0.2, 2.5);
+        let lifted = run(&rock_at_an_end(true, clear, 0.5), 3.0);
+        let free = run(&rock_at_an_end(true, clear, 0.0), 3.0);
+        assert!(close(
+            lifted.peak_belayer_force,
+            free.peak_belayer_force,
+            1e-3
+        ));
+        // Pulled in, they move toward the first quickdraw's bolt, not the bulge.
+        let aside = Route::new(&rock_at_an_end(true, Point::at(0.9, 2.5, 0.5), 0.5)).unwrap();
+        assert_eq!(aside.heading, (-1.0, 0.0));
+    }
+
+    #[test]
+    fn a_lip_below_the_climber_takes_the_rope_beyond_the_last_quickdraw() {
+        let lip = Point::new(0.6, 10.3);
+        let fall = rock_at_an_end(false, lip, 0.5);
+        let plain = LeadFall {
+            draws: fall.draws[..4].to_vec(),
+            rock: Vec::new(),
+            ..fall.clone()
+        };
+        let (with, without) = (survey(&fall).unwrap(), survey(&plain).unwrap());
+        // The height above the last quickdraw is counted from its bolt, and
+        // the rope paid out is the same: the lip takes some of it.
+        assert!(close(with.start_height, without.start_height, 1e-12));
+        assert!(close(with.rope_out, without.rope_out, 1e-12));
+        let over = (0.6_f64).hypot(0.2);
+        assert!(close(without.free_fall - with.free_fall, over - 0.2, 1e-9));
+        assert!(with.turn_angles[4] > 1.0, "{}", with.turn_angles[4]);
+        // The lip holds back the rope, so the last quickdraw and the
+        // belayer feel less, and the top load is the last quickdraw's.
+        let (rough, smooth) = (run(&fall, 3.0), run(&rock_at_an_end(false, lip, 0.0), 3.0));
+        assert!(rough.peak_belayer_force < 0.8 * smooth.peak_belayer_force);
+        let top = rough
+            .samples
+            .iter()
+            .map(|s| s.top_draw_load)
+            .fold(0.0, f64::max);
+        assert!(close(top, rough.peak_draw_loads[3], 0.02), "{top}");
+        // Rope that would pull out of the rock lifts off it.
+        let under = rock_at_an_end(false, Point::new(-0.3, 10.3), 0.5);
+        assert!(survey(&under).unwrap().turn_angles[4] == 0.0);
     }
 
     #[test]
