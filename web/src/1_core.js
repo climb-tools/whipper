@@ -539,8 +539,8 @@ function measure(geo, set) {
     tightAt: restY != null ? restY : Math.max(tightY, HARNESS_M), // harness height where friction holds them, or the rope comes tight (or the ground)
     hd: pr(hd), hdx: hd[0],
     boltReach: hr, // how far the first bolt is from the belayer over the ground: one who runs in is stopped under it
-    // the belayer's place, from the first bolt: level out from the wall (Side) and sideways from its plumb line (Front)
-    belayOut: Math.abs(belay3[0] - P3[0][0]), belaySide: belay3[2] - P3[0][2],
+    // the belayer's place, from the first bolt: level out from the wall (Side; below 0 behind the bolt, nearer the wall) and sideways from its plumb line (Front)
+    belayOut: belay3[0] - P3[0][0], belaySide: belay3[2] - P3[0][2],
     // for the film's quickdraws (stateAt): in space, how they hang, the bolt's way out of the rock, and which model point each is
     hang3: hang, hd3: hd, loadedPos, N3: geo.draws.map((d) => { const nn = at(prof, d).n; return [nn[0], nn[1], 0]; }) };
 }
