@@ -108,16 +108,6 @@ function catchesHTML() {
       (on && dials.length ? `<div class="ldials" role="group" aria-label="${c.name}">${dials.map((f) => fieldHTML(f, true)).join('')}</div>` : '') + '</div>';
   }).join('')}</div>`;
 }
-/* Put new HTML into an element only when it differs, and keep the keyboard focus on the same control across it. */
-function patch(el, html) {
-  if (el._html === html) return;
-  const a = document.activeElement, inside = a && el.contains(a);
-  const sel = !inside ? null : a.id ? '#' + a.id : a.dataset.act ? `[data-act="${a.dataset.act}"]` + ['k', 'v', 'd', 'i'].map((k) => (a.dataset[k] != null ? `[data-${k}="${a.dataset[k]}"]` : '')).join('') : null;
-  const top = el.scrollTop, left = el.scrollLeft;
-  el.innerHTML = html; el._html = html;
-  el.scrollTop = top; el.scrollLeft = left;
-  if (sel) { const again = el.querySelector(sel); if (again) again.focus({ preventScroll: true }); }
-}
 function renderBar() {
   const n = ALL.length, L = LETTER[S.cur], open = S.bar && S.facet, full = S.sets.length >= MAX_SETS;
   // the one main button: on the wall it simulates, on the results it goes back to the wall
@@ -175,7 +165,7 @@ const dockStepper = (lab, act, val, unit, lo, hi, aria) => `<div class="dk"><spa
 const simControls = () => dockStepper('Simulation time', 'time', S.time, 's', S.time <= TIME_MIN, S.time >= TIME_MAX, ['Shorter simulation', 'Longer simulation']).replace('class="dk"', 'class="dk sim simt"') +
   `<div class="dk sim spd"><span class="lab">Speed</span><div class="seg sm" role="radiogroup" aria-label="Playback speed">${SPEEDS.map((v) => `<button data-act="speed" data-v="${v}" role="radio" aria-checked="${v === S.speed}">${v}×</button>`).join('')}</div></div>`;
 /* the dock: the chosen section's angle (or the whole wall's), the height, the number of quickdraws; a step that would
-   change nothing looks off */
+   change nothing looks off (trying the six steps takes under 0.1 ms) */
 function renderDockBuild() {
   const c = W.ctrl, j = W.sel, h = c[c.length - 1][1], n = W.draws.length, off = (fn) => !wouldAct(fn);
   let first;
@@ -183,10 +173,7 @@ function renderDockBuild() {
   else { const a = Math.round(leanOf(c)); first = dockStepper('Wall angle', 'lean', a + '°', '', off(() => leanBy(-1)), off(() => leanBy(1)), ['Lean the whole wall back', 'Lean the whole wall out']); }
   const html = first + dockStepper('Wall height', 'wall', Math.round(h), 'm', h <= H_MIN + 1e-6 || off(() => setHeight(-1)), h >= H_MAX - 1e-6 || off(() => setHeight(1)), ['Lower the wall', 'Raise the wall']) +
     dockStepper('Quickdraws', 'qd', n, '', n <= 1, n >= MAX_DRAWS || !freeStretches(wprof(), W.draws).length, ['Remove a quickdraw', 'Add a quickdraw']) + simControls();
-  const el = $('#dockBuild'); if (el._html === html) return;
-  const a = document.activeElement, fk = a && el.contains(a) ? `[data-act="${a.dataset.act}"]` + (a.dataset.v != null ? `[data-v="${a.dataset.v}"]` : `[data-d="${a.dataset.d}"]`) : null;
-  el.innerHTML = html; el._html = html;
-  if (fk) { const again = el.querySelector(fk); if (again) again.focus({ preventScroll: true }); }
+  patch($('#dockBuild'), html, true);
 }
 const viewSwitch = () => `<div class="viewsw" role="group" aria-label="View of the wall"><button data-act="view" data-v="side" aria-pressed="${S.view === 'side'}">${IC.vside}<span>Side</span></button><button data-act="view" data-v="front" aria-pressed="${S.view === 'front'}">${IC.vfront}<span>Front</span></button></div>`;
 /* Scroll to zoom: while on, the wheel, two fingers and + and − zoom the picture; turned off, the whole wall comes back */
@@ -227,7 +214,7 @@ function renderStageTop() {
     h = (many ? `<div class="sstep" role="group" aria-label="Set on the wall"><button data-act="step" data-d="-1" aria-label="Previous set">${IC.prev}</button><b class="sl">${LETTER[S.cur]}</b><span title="${esc(setName(S.cur))}">${esc(setName(S.cur))}</span><button data-act="step" data-d="1" aria-label="Next set">${IC.next}</button></div>` : '') +
       (rd.length > 1 ? `<div class="sstep cstep${many ? ' second' : ''}" role="group" aria-label="Catch drawn solid"><button data-act="stepf" data-d="-1" aria-label="Previous catch">${IC.prev}</button><i class="cdot" style="background:${f.color}"></i><span>${esc(f.name)}</span><button data-act="stepf" data-d="1" aria-label="Next catch">${IC.next}</button></div>` : '') + tools;
   }
-  const top = $('#stagetop'); if (top._html === h) return; top.innerHTML = h; top._html = h;
+  const top = $('#stagetop'); if (!put(top, h)) return;
   const tb = top.querySelector('.tools.build'), wide = tb && tb.offsetTop < 4 && tb.offsetLeft > 0; // the steps stop short of the buttons on the right, when they share their row
   top.querySelectorAll('.sstep').forEach((step) => { step.style.maxWidth = (wide ? Math.max(120, tb.offsetLeft - 10) : Math.max(120, top.clientWidth)) + 'px'; });
   svg.setAttribute('aria-label', (front ? 'Front' : 'Side') + ' view of the climbing wall with the climber, the quickdraws, the rope and the belayer');

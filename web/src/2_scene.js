@@ -237,8 +237,19 @@ function wallPath(prof) {
   const far = Math.min(-80, X(Math.min(...pts.map((p) => p[0])) - 5));
   return d + `L${n1(far)} ${n1(T[1])}L${n1(far)} ${gy + 4}Z`;
 }
-/* a layer is written only when it changes: during most drags the scenery stays as it is */
-const put = (el, h) => { if (el._html !== h) { el.innerHTML = h; el._html = h; } };
+/* An element is written only when its HTML changes (during most drags the scenery stays as it is); true when it was.
+   patch also keeps the keyboard focus on the same control, found again by its id or by data-act and data-k/v/d/i, and,
+   unless still (what does not scroll, and is written during drags: reading the scroll would lay the page out), the scroll. */
+const put = (el, h) => { if (el._html === h) return false; el.innerHTML = h; el._html = h; return true; };
+function patch(el, html, still) {
+  if (el._html === html) return;
+  const a = document.activeElement, inside = a && el.contains(a);
+  const sel = !inside ? null : a.id ? '#' + a.id : a.dataset.act ? `[data-act="${a.dataset.act}"]` + ['k', 'v', 'd', 'i'].map((k) => (a.dataset[k] != null ? `[data-${k}="${a.dataset[k]}"]` : '')).join('') : null;
+  const top = still ? 0 : el.scrollTop, left = still ? 0 : el.scrollLeft;
+  put(el, html);
+  if (!still) { el.scrollTop = top; el.scrollLeft = left; }
+  if (sel) { const again = el.querySelector(sel); if (again) again.focus({ preventScroll: true }); }
+}
 /* What both views have: the rock's patterns, laid from ox on the ground; the sky; the rock; the ground, with the strip in
    front of the wall (GROUND_M deep) from x, w wide. The belayer's labels and handle sit under that strip, at groundY(). */
 const GROUND_M = 0.36;
@@ -397,9 +408,7 @@ function stateAt(D, run, s) {
     vb = (sample(sc, 'belayer_up_m', Math.min(tm, t + 0.03)) - sample(sc, 'belayer_up_m', Math.max(0, t - 0.03))) / 0.06;
     force = sample(sc, 'climber_force_kN', t);
     tau = clamp(sample(sc, 'belayer_force_kN', t) / 1.2, 0.25, 1);
-    // tension in each piece of rope, belayer to climber
-    const x = clamp(t / DT, 0, sc.series.climber_height_m.length - 1), i0 = Math.min(sc.series.climber_height_m.length - 2, Math.floor(x));
-    pieces = sc.series.piece_kN.map((a) => lerp(a[i0], a[i0 + 1], x - i0));
+    pieces = sc.series.piece_kN.map((a) => interp(a, t)); // tension in each piece of rope, belayer to climber
     phase = 'caught';
   }
   const dTop = dist(top, H);
@@ -446,7 +455,7 @@ function loadedDraws(D, sc, t, pieces, along, up, y) {
     const sv = [(c[0] - p[0]) / cl, (c[1] - p[1]) / cl, (c[2] - p[2]) / cl], rd = R > 1e-9 ? [o[0] / R, o[1] / R, o[2] / R] : sv;
     let d = [lerp(sv[0], rd[0], a), lerp(sv[1], rd[1], a), lerp(sv[2], rd[2], a)];
     if (i === 0 && m === 0 && sc.raw && sc.raw.firstAt) { // where the model has the first carabiner: a belayer pulled into it pushes it up the rope
-      const e = sc.raw.firstAt.map((a) => { const x = clamp(t / DT, 0, a.length - 1), k = Math.max(0, Math.min(a.length - 2, Math.floor(x))); return a.length > 1 ? lerp(a[k], a[k + 1], x - k) : a[0]; });
+      const e = sc.raw.firstAt.map((a) => interp(a, t));
       const hq = [p[0] + h[0] * L, p[1] + h[1] * L, p[2] + h[2] * L], q = [lerp(hq[0], e[0], w), lerp(hq[1], e[1], w), lerp(hq[2], e[2], w)];
       out[i] = D.front ? [q[2], q[1]] : [q[0], q[1]];
       continue;
@@ -644,6 +653,8 @@ function fallDims(D) {
   if (rest) return { h, lab: pill(X(P[0]) + Math.max(0.9 * k, 30), Y(P[1]) + 30, 'stops on the rock', { anchor: 'start', bg: INK, fg: '#fff' }) };
   return { h, lab: hit ? pill(X(xf) + 12, Y(0) - 46, 'hits the ground first', { anchor: 'start', bg: CRIT, fg: '#fff' }) : '' };
 }
+/* the belayer's distance on the ground at screen height by: a bracket from x (the first bolt's plumb line) to the belayer */
+const belayBracket = (D, x, by) => `<path d="M${n1(X(x))} ${n1(by - 5)}v10M${n1(X(x))} ${n1(by)}H${n1(X(D.belay[0]))}M${n1(X(D.belay[0]))} ${n1(by - 5)}v10" stroke="#fff" stroke-width="2" stroke-linecap="round" fill="none" opacity=".8"/>`;
 /* right of the climber's grip, or left of the climber where the picture has no room */
 const climbKnob = (D) => [X(D.start[0]) + Math.max(0.85 * cam.k, 30), Y(D.start[1])];
 function buildLive(D) {
@@ -659,7 +670,7 @@ function buildLive(D) {
   // belayer distance and slack
   // the belayer's distance: level, from under the first bolt (the first quickdraw hangs from it toward them when the rope pulls)
   const by = groundY(), fx = D.P[0][0];
-  h += `<path d="M${n1(X(fx))} ${n1(by - 5)}v10M${n1(X(fx))} ${n1(by)}H${n1(X(D.belay[0]))}M${n1(X(D.belay[0]))} ${n1(by - 5)}v10" stroke="#fff" stroke-width="2" stroke-linecap="round" fill="none" opacity=".8"/>`;
+  h += belayBracket(D, fx, by);
   lab += gpill(X(Math.max(D.belay[0], fx)) + 22, by, f1(D.belayOut) + ' m', { anchor: 'start', g: 'dist', m: 'dist', bg: drag && drag.kind === 'belayer' ? SUN : '#3c3f67', fg: drag && drag.kind === 'belayer' ? INK : '#fff' });
   const low = loopLow(st);
   lab += gpill(X(Math.max(low[0], D.belay[0]) + 0.75) + 8, Y(Math.max(low[1], 0.25)) - 2, f1(D.slack) + ' m', { anchor: 'start', g: 'slack', m: 'slack', bg: drag && drag.kind === 'slack' ? SUN : '#fff' });
@@ -688,7 +699,7 @@ function buildLiveFront(D) {
   const fd = fallDims(D); h += fd.h; lab += fd.lab;
   // the belayer's distance sideways from the first bolt's plumb line, as in Side out from it; the slack is set in Side
   const by = groundY(), fz = D.P[0][0], hotB = drag && drag.kind === 'belayer';
-  if (Math.abs(D.belaySide) >= 0.05) h += `<path d="M${n1(X(fz))} ${n1(by - 5)}v10M${n1(X(fz))} ${n1(by)}H${n1(X(D.belay[0]))}M${n1(X(D.belay[0]))} ${n1(by - 5)}v10" stroke="#fff" stroke-width="2" stroke-linecap="round" fill="none" opacity=".8"/>`;
+  if (Math.abs(D.belaySide) >= 0.05) h += belayBracket(D, fz, by);
   lab += gpill(X(Math.max(D.belay[0], fz)) + 22, by, f1(Math.abs(D.belaySide)) + ' m', { anchor: 'start', g: 'dist', m: 'dist', bg: hotB ? SUN : '#3c3f67', fg: hotB ? INK : '#fff' });
   lLive.innerHTML = h + act.h + lab;
   return { st };

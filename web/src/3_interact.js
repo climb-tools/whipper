@@ -54,14 +54,19 @@ function faceHit(prof, from, to) { // the wall's edge, as a wide invisible strok
 const PLUS = '<g id="plusmark" opacity="0" pointer-events="none"><circle r="12" fill="#ffd23f" stroke="#171a4a" stroke-width="2.500"/><path d="M-5 0h10M0 -5v10" stroke="#171a4a" stroke-width="2.500" stroke-linecap="round"/></g>';
 const DETACHED = (p) => `<g pointer-events="none" ${tr(p)}><circle r="15" fill="#fff" stroke="${CRIT}" stroke-width="3" stroke-dasharray="4 4"/><path d="M-5 -5l10 10M5 -5l-10 10" stroke="${CRIT}" stroke-width="2.600" stroke-linecap="round"/></g>`;
 const drawLabel = (D, i) => `Quickdraw ${i + 1}, ${f1(S.geo.draws[i])} m along the wall${D.front ? ', ' + sideText(sideOf(i)) + '. Arrows move it' : '. Up and down slide it'}, Delete removes it.`;
+/* the quickdraws' grips, each as large as its neighbours and the climber's grip (climb) leave room for */
+function drawHandles(D, climb) {
+  const pts = D.P.map(P2), nn = nearestPx(pts.concat([climb])).slice(0, pts.length);
+  return pts.map((p, i) => hd('draw', i, p, RING, Math.min(12.5, Math.max(6, nn[i] / 2 - 2)), drawLabel(D, i), '', hitR(nn[i]))).join('');
+}
 function placeHandles(D, info, boxes) {
   const c = W.ctrl, k = cam.k, prof = D.prof, climb = climbKnob(D);
   HPTS = [];
   let h = '';
   if (D.front) {
-    const top = prof.top[1], pts = D.P.map(P2), nn = nearestPx(pts.concat([climb])).slice(0, pts.length);
+    const top = prof.top[1];
     h += `<rect class="facehit" id="facehit" tabindex="-1" x="${n1(X(-WALL_HALF))}" y="${n1(Y(top))}" width="${n1(2 * WALL_HALF * k)}" height="${n1(top * k)}" fill="transparent"/>`;
-    pts.forEach((p, i) => { h += hd('draw', i, p, RING, Math.min(12.5, Math.max(6, nn[i] / 2 - 2)), drawLabel(D, i), '', hitR(nn[i])); });
+    h += drawHandles(D, climb);
   } else {
     h += faceHit(prof, 0.4, prof.L - 0.4) + PLUS;
     if (S.tool === 'wall') {
@@ -73,8 +78,7 @@ function placeHandles(D, info, boxes) {
           fading ? '<circle r="19" fill="none" stroke="#171a4a" stroke-width="2" stroke-dasharray="3 4"/>' : '', hitR(nn[j]));
       });
     } else {
-      const pts = D.P.map(P2), nn = nearestPx(pts.concat([climb])).slice(0, pts.length);
-      pts.forEach((p, i) => { h += hd('draw', i, p, RING, Math.min(12.5, Math.max(6, nn[i] / 2 - 2)), drawLabel(D, i), '', hitR(nn[i])); });
+      h += drawHandles(D, climb);
     }
   }
   // the climber's grip right of them, at least 30 px off so that it stays clear of the wall's handles; the belayer's under the floor

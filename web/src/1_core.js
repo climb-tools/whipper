@@ -286,9 +286,10 @@ function solve(r) {
 /* With the worker: one fall at a time, the one needed first: the fall drawn solid, the rest of the shown set, then the
    sets next to it. The answer goes to every fall that is still waiting for it (ALL may have been made anew meanwhile). */
 let sent = null;
+const nearShown = (a, b) => Math.abs(a.si - S.cur) - Math.abs(b.si - S.cur) || a.si - b.si; // the sets next to the shown one first
 function solveOff() {
   if (sent) return;
-  const f = focusRun(), r = f && f.pending ? f : RUNS.find((x) => x.pending) || ALL.filter((x) => x.pending).sort((a, b) => Math.abs(a.si - S.cur) - Math.abs(b.si - S.cur) || a.si - b.si)[0];
+  const f = focusRun(), r = f && f.pending ? f : RUNS.find((x) => x.pending) || ALL.filter((x) => x.pending).sort(nearShown)[0];
   const key = sent = r.key;
   modelRun(r.set, r.kind, runLeadOff).then((res) => {
     sent = null; keep(key, res); STAT.falls++;
@@ -332,7 +333,7 @@ function pump() {
   if (WORKER) { solveOff(); return; }
   pumpT = setTimeout(() => {
     if (S.tab !== 'results') return;
-    const left = ALL.filter((r) => r.pending).sort((a, b) => Math.abs(a.si - S.cur) - Math.abs(b.si - S.cur) || a.si - b.si), t0 = performance.now();
+    const left = ALL.filter((r) => r.pending).sort(nearShown), t0 = performance.now();
     let i = 0;
     do solve(left[i++]); while (i < left.length && performance.now() - t0 < 12);
     if (i >= left.length || performance.now() - lastPaint > 140) { lastPaint = performance.now(); renderResults(); }
@@ -551,11 +552,14 @@ function fixGeo(geo) {
   geo.belayZ = clamp(geo.belayZ, -SIDE_MAX, SIDE_MAX);
 }
 
-/* value of a stored series at time t after the rope comes tight */
-function sample(sc, key, t) {
-  const a = sc.series[key], x = clamp(t / DT, 0, a.length - 1), i = Math.min(a.length - 2, Math.floor(x));
+/* a series sampled every DT, at time t: straight between its samples, held at its ends */
+function interp(a, t) {
+  if (a.length < 2) return a[0];
+  const x = clamp(t / DT, 0, a.length - 1), i = Math.min(a.length - 2, Math.floor(x));
   return lerp(a[i], a[i + 1], x - i);
 }
+/* value of a stored series at time t after the rope comes tight */
+const sample = (sc, key, t) => interp(sc.series[key], t);
 /* where the climber is s seconds after letting go and before the rope comes tight, [out, up], on the way the model gives past
    the wall's outline (flying, then sliding down a slab); null where it gives none, and the free fall is a parabola */
 function flightAt(sc, s) {
