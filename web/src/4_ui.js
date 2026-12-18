@@ -58,19 +58,25 @@ $('#fbar').addEventListener('focusout', (e) => { if (onUndo(e)) undoLater(); });
 function focusChip(i) { const c = $(`#fbar .sset[data-v="${i}"]`); if (c) c.focus({ preventScroll: true }); }
 
 /* ---------- set-up panel ---------- */
+/* The Overview's numbers before simulating. The free fall is the straight-down one (derive): twice the height above the
+   last bolt and the last quickdraw's length, plus the slack. Heights above the ground are the harness's. When friction
+   holds the climber on the rock before the rope comes tight, there is no free fall and no fall factor: they slide and stop. */
 function measHTML(D) {
-  const hit = D.restY == null && D.tightY <= HARNESS_M;
-  return `<div class="m"><div class="v">${f1(D.ropeOut)}<small>m</small></div><div class="l">Rope paid out</div><div class="f">belayer to climber, with slack</div></div>
-  <div class="m"><div class="v">${f1(D.freeFall)}<small>m</small></div><div class="l">Free fall</div><div class="f">twice the ${fl((D.freeFall - D.slack) / 2)} m above the last carabiner, plus ${f1(D.slack)} m slack</div></div>
-  <div class="m"><div class="v">${f2(D.ff)}</div><div class="l">Fall factor</div><div class="f">free fall ÷ rope paid out</div></div>
-  ${D.restY != null ? `<div class="m"><div class="v">${f1(D.restY - HARNESS_M)}<small>m</small></div><div class="l">Left to the ground</div><div class="f">the climber stops on the rock; the rope does not come tight</div></div>` : `<div class="m${hit ? ' bad' : ''}"><div class="v">${f1(Math.max(0, D.tightY - HARNESS_M))}<small>m</small></div><div class="l">${hit ? 'Hits the ground' : 'Left to the ground'}</div><div class="f">${hit ? 'the climber lands before the rope comes tight' : 'when the rope comes tight'}</div></div>`}`;
+  const card = (v, unit, l, f, cls) => `<div class="m${cls ? ' ' + cls : ''}"><div class="v">${v}${unit ? `<small>${unit}</small>` : ''}</div><div class="l">${l}</div><div class="f">${f}</div></div>`;
+  const out = card(f1(D.ropeOut), 'm', 'Rope paid out', 'belayer to climber, with slack');
+  if (D.restY != null) return out + card(f1(D.yh - D.restY), 'm', 'Slides down the rock', 'then friction holds the climber; the rope does not come tight') +
+    card(f1(D.restY), 'm', 'Left to the ground', 'harness height where the climber stops');
+  const hit = D.tightY <= HARNESS_M, len = D.lens[D.lens.length - 1];
+  return out + card(f1(D.freeFall), 'm', 'Free fall', `straight down: twice the ${fl(S.geo.above)} m above the last bolt and the ${cm(len)} quickdraw, plus ${f1(D.slack)} m slack`) +
+    card(f2(D.ff), '', 'Fall factor', 'free fall ÷ rope paid out') +
+    (hit ? card(f1(HARNESS_M), 'm', 'Hits the ground', 'harness height as the climber lands, before the rope comes tight', 'bad') : card(f1(D.tightY), 'm', 'Left to the ground', 'harness height when the rope comes tight'));
 }
 const sideText = (z) => (Math.abs(z) < 0.05 ? 'in line' : f1(Math.abs(z)) + ' m ' + (z > 0 ? 'right' : 'left'));
 function qdHTML(D) {
   const n = D.P.length, own = lens0().some((l) => l != null), rock = rockById(curSet().rock);
   const lenStepper = (i, v, what) => `<span class="step in"><button data-act="qlen" data-i="${i}" data-d="-1" aria-label="Shorter, ${what}">${IC.minus}</button><output>${cm(v)}</output><button data-act="qlen" data-i="${i}" data-d="1" aria-label="Longer, ${what}">${IC.plus}</button></span>`;
   const place = (i) => sideText(sideOf(i));
-  const rockRow = (c) => `<tr class="rk"><td><span class="dotr"></span>Rope on rock · ${rockLen(c.len)}</td><td colspan="3">${esc(rock.name.toLowerCase())}, friction ${f2(c.mu)}</td><td>${Math.round(c.turn)}°</td><td title="tension ratio ${c.hold.toFixed(3)}">${Math.round((1 - 1 / c.hold) * 100)} %</td></tr>`;
+  const rockRow = (c) => `<tr class="rk"><td><span class="dotr"></span>Rope on rock${c.len >= 0.05 ? ' · ' + rockLen(c.len) : ''}</td><td colspan="3">${esc(rock.name.toLowerCase())}, friction ${f2(c.mu)}</td><td>${Math.round(c.turn)}°</td><td title="tension ratio ${c.hold.toFixed(3)}">${Math.round((1 - 1 / c.hold) * 100)} %</td></tr>`;
   // the way back from quickdraws of their own length is a small symbol behind "Length": it has its place whether it shows or not, so nothing on the page moves when it comes and goes
   let h = `<div class="qdw"><table class="qd"><thead><tr><th>Quickdraw</th><th>Along the wall</th><th>Off the line</th><th>Length<button class="qreset" data-act="qsame" title="Make all ${cm(D.L)} again" aria-label="Make all quickdraws ${cm(D.L)} again"${own ? '' : ' disabled'}>${IC.reset}</button></th><th>Rope turns</th><th>Friction loss</th></tr></thead><tbody>`;
   for (let i = n - 1; i >= 0; i--) h += D.contacts.filter((c) => c.after === i).reverse().map(rockRow).join('') + `<tr><td><span class="dotq"></span>${i === n - 1 ? 'Last' : i === 0 ? 'First' : 'No. ' + (i + 1)}</td><td>${f1(S.geo.draws[i])} m</td><td>${place(i)}</td><td class="${lenOf(i) != null ? 'own' : ''}">${lenStepper(i, D.lens[i], 'quickdraw ' + (i + 1))}</td><td>${Math.round(D.turns[i])}°${i === n - 1 ? ' <span class="note">in the fall</span>' : ''}</td><td>${Math.round((1 - 1 / D.holds[i]) * 100)} %</td></tr>`;
@@ -191,10 +197,12 @@ const toolSwitch = (gone) => `<div class="viewsw toolsw"${gone ? ' style="visibi
 let infoOn = false;
 const keyRow = (mark, text) => `<div>${mark}<span>${text}</span></div>`;
 const swatch = (c) => `<i style="background:${c}"></i>`;
-const infoKey = (front) => `<div class="infop" id="infop" data-act="info" role="note" aria-label="What the marks in the picture mean"><button class="x" data-act="info" aria-label="Close">${IC.x}</button>` +
-  keyRow(swatch(RULE.above), 'Height above the last quickdraw') + keyRow(swatch(INK), 'Free fall') + keyRow(swatch(RULE.tight[0]), 'Where the rope comes tight: height above the ground') +
+const infoKey = (front, rest) => `<div class="infop" id="infop" data-act="info" role="note" aria-label="What the marks in the picture mean"><button class="x" data-act="info" aria-label="Close">${IC.x}</button>` +
+  keyRow(swatch(RULE.above), 'Height above the last bolt') + keyRow(`<i style="background:${RULE.above};width:3px;margin:0 6.5px"></i>`, 'Last quickdraw') +
+  (rest ? keyRow(swatch(INK), 'Slide down the rock') + keyRow(swatch(RULE.tight[0]), 'Where the climber stops: harness height above the ground') // friction holds the climber on the rock: no free fall
+    : keyRow(swatch(INK), 'Free fall, straight down') + keyRow(swatch(RULE.tight[0]), 'Where the rope comes tight: harness height above the ground')) +
   keyRow(glyphIcon('turn'), 'How much the rope turns at a quickdraw') + (front ? '' : keyRow(glyphIcon('slack'), 'Slack')) +
-  keyRow(glyphIcon('dist'), front ? 'Belayer from the middle' : 'Belayer from the wall') + '</div>';
+  keyRow(glyphIcon('dist'), front ? 'Belayer from the first bolt: sideways' : 'Belayer from the first bolt: out from the wall') + '</div>';
 /* A press anywhere outside the open key only closes it: the press and the click after it reach nothing else (no drag, no switch) */
 let eatClick = 0;
 document.addEventListener('pointerdown', (e) => {
@@ -204,7 +212,7 @@ document.addEventListener('pointerdown', (e) => {
   infoOn = false; renderStageTop();
 }, true);
 document.addEventListener('click', (e) => { if (eatClick && performance.now() - eatClick < 1500) { eatClick = 0; e.preventDefault(); e.stopPropagation(); } }, true);
-const infoButton = () => `<button class="pill zoomb tinfo" data-act="info" aria-expanded="${infoOn}" aria-controls="infop" aria-label="What the marks mean" title="What the marks mean"><span>i</span></button>` + (infoOn ? infoKey(S.view === 'front') : '');
+const infoButton = () => `<button class="pill zoomb tinfo" data-act="info" aria-expanded="${infoOn}" aria-controls="infop" aria-label="What the marks mean" title="What the marks mean"><span>i</span></button>` + (infoOn ? infoKey(S.view === 'front', derive(S.geo).restY != null) : '');
 function renderStageTop() {
   const mode = stageEl.dataset.mode, front = S.view === 'front';
   if (mode !== 'build') infoOn = false; // closed again when the wall comes back

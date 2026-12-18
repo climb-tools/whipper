@@ -127,7 +127,8 @@ const nextHeight = (h, dir) => clamp(dir > 0 ? Math.floor(h / 5 + 1e-6) * 5 + 5 
 const stretch = (ctrl, f) => { const t = ctrl[ctrl.length - 1], k = (t[0] - ctrl[0][0]) / t[1]; return ctrl.map((p, i) => (i ? [p[0] + p[1] * (f - 1) * k, p[1] * f] : p.slice())); };
 
 /* ---------- the belayer's place ----------
-   The belayer stands on the ground BELAY_MIN to BELAY_MAX m out from the foot of the wall (under an overhang too), where the
+   The belayer stands on the ground BELAY_MIN to BELAY_MAX m out from the first bolt, level (the base: its x; the foot of
+   the wall where there are no quickdraws to go by), under an overhang too, where the
    figure as drawn is clear of the rock by BELAY_PAD. W.belayX is where they stand; a change of the wall leaves them there
    unless the figure would be in the rock, and then moves them the least way outwards that frees it (in steps of 10 cm),
    inwards only if nothing is free outwards. They do not go back by themselves. BELAY_MAX is a cap with no word at it. */
@@ -139,8 +140,8 @@ function belayerClear(prof, x) {
   return segs.every(([a, b]) => [0, 0.5, 1].every((t) => { const p = mixp(a, b, t); return !inRock(prof, [p[0], Math.max(p[1], 0.06)], 0.07 + BELAY_PAD); }));
 }
 /* where the belayer stands: x if the figure is clear there, else the nearest clear place in range; null if there is none */
-function belayAt(prof, x) {
-  const f = prof.foot[0], lo = Math.round((f + BELAY_MIN) * 10), hi = Math.round((f + BELAY_MAX) * 10), x0 = clamp(Math.round(x * 10), lo, hi);
+function belayAt(prof, x, base) {
+  const f = base == null ? prof.foot[0] : base, lo = Math.round((f + BELAY_MIN) * 10), hi = Math.round((f + BELAY_MAX) * 10), x0 = clamp(Math.round(x * 10), lo, hi);
   for (let v = x0; v <= hi; v++) if (belayerClear(prof, v / 10)) return v / 10; // outwards first, never through the rock into a pocket
   for (let v = x0 - 1; v >= lo; v--) if (belayerClear(prof, v / 10)) return v / 10;
   return null;

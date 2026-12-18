@@ -182,7 +182,7 @@ pub struct LeadFall {
     /// far the wall overhangs, in radians past vertical (negative for a
     /// slab). The face rises from the line `x = 0` on the ground, so at
     /// height `y` it stands at `x = y tan(overhang)`. `None` is no wall: the
-    /// belayer is then stopped only under the first quickdraw.
+    /// belayer running in is then stopped only under the first bolt.
     pub wall_overhang: Option<f64>,
     /// How the climber's and the belayer's body give under the rope's pull.
     /// `None` is a rigid mass, as in a drop test with a block of steel.
@@ -430,6 +430,10 @@ pub const HARNESS_HEIGHT: f64 = 1.0;
 /// The belayer cannot come closer to the first quickdraw than this, in m.
 const STOP_SHORT: f64 = 0.3;
 
+/// How close to the first carabiner a belayer makes the quickdraws follow
+/// them with fewer sweeps, in m ([`Route::follow`]).
+const NEAR_DRAW: f64 = 0.6;
+
 impl LeadFall {
     /// A six-bolt sport route: belayer one metre out from the wall, bolts
     /// every two metres up to 13 m, climber 1.5 m above the last one with
@@ -621,9 +625,13 @@ impl LeadFall {
         f64::INFINITY
     }
 
-    /// Distance the climber falls before the rope comes taut, in m: twice
-    /// their height above the last carabiner as it hangs loaded, plus the
-    /// slack.
+    /// Distance the climber falls before the rope comes taut, in m. Falling
+    /// plumb it is their height above the last carabiner as it hangs loaded
+    /// (from the bolt, toward the rope's pull) twice over, plus the slack,
+    /// less what the belayer takes in. A climber who comes off away from
+    /// the wall is taut on a circle around that carabiner and falls less;
+    /// past a wall outline it is the drop of their flight or slide. Without
+    /// a route, twice the height above the last bolt plus the slack.
     pub fn free_fall(&self) -> f64 {
         Route::new(self).map_or(2.0 * self.height_above_last_draw + self.slack, |route| {
             route.free_fall
@@ -1416,19 +1424,19 @@ impl Route {
     /// As in [`Route::settle`], quickdraws clear of the rock swing freely
     /// and are looked at once afterwards; only while one rests on the rock
     /// is every sweep stopped by it.
-    fn follow(&mut self, from: V3) {
+    fn follow(&mut self, from: V3, sweeps: usize) {
         if !self.swings {
             return;
         }
         let Some(face) = self.face.take() else {
-            self.swing::<false>(from, 8, 1e-8, None);
+            self.swing::<false>(from, sweeps, 1e-8, None);
             return;
         };
         if !self.resting {
             let mut start = std::mem::take(&mut self.spare);
             start.clear();
             start.extend_from_slice(&self.carabiners);
-            self.swing::<false>(from, 8, 1e-8, None);
+            self.swing::<false>(from, sweeps, 1e-8, None);
             if self.in_rock(&face) {
                 self.carabiners.copy_from_slice(&start);
                 self.resting = true;
@@ -1436,9 +1444,78 @@ impl Route {
             self.spare = start;
         }
         if self.resting {
-            self.resting = self.swing::<true>(from, 8, 1e-8, Some(&face));
+            self.resting = self.swing::<true>(from, sweeps, 1e-8, Some(&face));
         }
         self.face = Some(face);
+    }
+
+    /// A belayer at `from` who comes closer than `stop_short` to the first
+    /// carabiner pushes it ahead of them with their belay device, along the
+    /// rope toward the second carabiner: a quickdraw is a sling, which only
+    /// pulls. It goes as far as its sling lets it, its length from the
+    /// bolt, and there it stops them ([`BelayerBody::constrain`]). So with a
+    /// long quickdraw a belayer hauled straight up is stopped up to its
+    /// length above the bolt, `stop_short` below the carabiner. Not into the
+    /// rock: there it stays where it was.
+    fn push_first(&mut self, from: V3, stop_short: f64) {
+        let (Some(&bolt), Some(&length)) = (self.bolts.first(), self.lengths.first()) else {
+            return;
+        };
+        let here = self.carabiners[0];
+        if length == 0.0 || norm(sub(here, from)) >= stop_short {
+            return;
+        }
+        let next = match self.carabiners.get(1) {
+            Some(&c) => c,
+            None => along(here, DOWN, -1.0),
+        };
+        let ahead = sub(next, from);
+        let ahead_length = norm(ahead);
+        if ahead_length < 1e-9 {
+            return;
+        }
+        let mut there = along(from, ahead, stop_short / ahead_length);
+        let sling = sub(there, bolt);
+        let sling_length = norm(sling);
+        if sling_length > length {
+            there = along(bolt, sling, length / sling_length);
+        }
+        if let Some(face) = &self.face {
+            if face.holds_back(&self.mounts[0], [there[0], there[1]]) {
+                return;
+            }
+        }
+        self.carabiners[0] = there;
+    }
+
+    /// Where the first carabiner goes while its sling is slack, after a
+    /// belayer pushed it up ([`Route::push_first`]): the rope from the
+    /// belayer at `from` runs straight through it, and it rides on the rope
+    /// where it is nearest, until it is the sling's length from the bolt
+    /// and swings again. `None` while the sling is taut.
+    fn slack_first(&self, from: V3) -> Option<V3> {
+        let (bolt, length, here) = (self.bolts[0], self.lengths[0], self.carabiners[0]);
+        if norm(sub(here, bolt)) >= length * (1.0 - 1e-9) {
+            return None;
+        }
+        let next = match self.carabiners.get(1) {
+            Some(&c) => c,
+            None => along(here, DOWN, -1.0),
+        };
+        let line = sub(next, from);
+        let t = (dot(sub(here, from), line) / dot(line, line).max(1e-18)).clamp(0.0, 1.0);
+        let mut there = along(from, line, t);
+        let sling = sub(there, bolt);
+        let sling_length = norm(sling);
+        if sling_length > length {
+            there = along(bolt, sling, length / sling_length);
+        }
+        if let Some(face) = &self.face {
+            if face.holds_back(&self.mounts[0], [there[0], there[1]]) {
+                return Some(here);
+            }
+        }
+        Some(there)
     }
 
     /// Whether any quickdraw lies in the rock of `face`.
@@ -1470,6 +1547,13 @@ impl Route {
                     continue;
                 }
                 let here = self.carabiners[i];
+                if i == 0 {
+                    if let Some(slack) = self.slack_first(from) {
+                        largest_move = largest_move.max(norm(sub(slack, here)));
+                        self.carabiners[0] = slack;
+                        continue;
+                    }
+                }
                 let below = sub(if i == 0 { from } else { self.carabiners[i - 1] }, here);
                 let below_length = norm(below).max(1e-9);
                 // Unit pulls of the two strands, plus the quickdraw's own weight.
@@ -1564,6 +1648,14 @@ impl Route {
         for (angle, cosine) in self.turn_angles.iter_mut().zip(&self.turn_cosines) {
             *angle = quick_acos(*cosine);
         }
+    }
+
+    /// How far the first bolt is from the belay along the ground, as
+    /// [`Route::first_carabiner`].
+    fn first_bolt_reach(&self) -> f64 {
+        self.bolts.first().map_or(0.0, |b| {
+            (b[0] - self.belay[0]) * self.heading.0 + (b[2] - self.belay[2]) * self.heading.1
+        })
     }
 
     /// Where the first carabiner is from the belay: distance along the
@@ -2066,10 +2158,16 @@ struct BelayerBody {
     inv_mass: f64,
     g: f64,
     ground_friction: f64,
-    /// Where the first quickdraw is from the starting position.
+    /// Where the first quickdraw's carabiner is from the starting position:
+    /// what the rope pulls the belayer toward.
     reach: f64,
     rise: f64,
-    /// Closest the belayer can come to the first quickdraw.
+    /// Where the first bolt is from the starting position: a belayer who
+    /// runs in over the ground is stopped under it.
+    bolt_reach: f64,
+    /// Closest the belayer can come to the first carabiner. Closer, they
+    /// push it ahead of them ([`Route::push_first`]), and it stops them
+    /// only where its sling is taut.
     stop_short: f64,
     /// Farthest a tether lets them move from where they stood.
     tether: f64,
@@ -2162,17 +2260,16 @@ impl BelayerBody {
     }
 
     /// Keep the belayer above the ground, within their step back and tether,
-    /// on their side of the first quickdraw and no closer to it than
-    /// `stop_short`. Nothing bounces. Returns the speed toward the first
+    /// on their side of the first bolt and no closer to the first carabiner
+    /// than `stop_short`. Nothing bounces. Returns the speed toward the first
     /// quickdraw if they have just run into it.
     ///
     /// `along_before` is where they were over the ground before this step.
-    /// The point under the first quickdraw stops a belayer who runs into it;
-    /// it does not move one who is not heading that way. The carabiner
-    /// swings as the rope loads, and for a belayer who stands right under
-    /// the first bolt it can swing past them: they stay where they are.
+    /// The point under the first bolt stops a belayer who runs into it; it
+    /// does not move one who is not heading that way. A belayer who stands
+    /// past it already stays where they are.
     ///
-    /// Keeping them `stop_short` from the quickdraw can put them back into
+    /// Keeping them `stop_short` from the carabiner can put them back into
     /// the ground or the rock, and those can bring them closer again: the
     /// corrections are repeated until all hold, and ground and rock have the
     /// last say.
@@ -2212,7 +2309,7 @@ impl BelayerBody {
         hit
     }
 
-    /// The ground, the step back, the point under the first quickdraw, the
+    /// The ground, the step back, the point under the first bolt, the
     /// rock and the tether of [`BelayerBody::constrain`].
     fn hold_off(&mut self, along_before: f64, reached_limit: &mut bool, face: Option<&Face>) {
         if self.up < self.floor {
@@ -2224,8 +2321,8 @@ impl BelayerBody {
             self.speed_along = self.speed_along.max(0.0);
             self.stepping_back = false;
         }
-        if self.along > self.reach && self.along > along_before {
-            self.along = self.reach.max(along_before);
+        if self.along > self.bolt_reach && self.along > along_before {
+            self.along = self.bolt_reach.max(along_before);
             if self.speed_along > 0.0 {
                 self.ran_in.get_or_insert(self.speed_along);
                 self.speed_along = 0.0;
@@ -2352,6 +2449,9 @@ pub struct Sample {
     /// How far out from the foot of the wall the climber is, in m: under
     /// the last carabiner unless they swing.
     pub climber_out: f64,
+    /// Where the first carabiner is, in m, as the quickdraws are given (the
+    /// belay if there are none): a belayer pulled into it pushes it up.
+    pub first_carabiner: [f64; 3],
 }
 
 /// The climber reaching the ground.
@@ -2560,6 +2660,7 @@ pub fn simulate(
 
     // Belayer. A fixed belay is a belayer who cannot move.
     let (reach, rise) = route.first_carabiner();
+    let bolt_reach = route.first_bolt_reach();
     let wall_slope = match fall.belayer_mass {
         Some(_) => fall.wall_overhang.map(f64::tan),
         None => None,
@@ -2570,7 +2671,14 @@ pub fn simulate(
         ground_friction: fall.ground_friction,
         reach,
         rise,
-        stop_short: STOP_SHORT.min(first_span),
+        bolt_reach,
+        // A quickdraw that starts closer than that is pushed away; a bolt
+        // without one does not move, and they are not pushed off it.
+        stop_short: if route.lengths.first().is_some_and(|&l| l > 0.0) {
+            STOP_SHORT
+        } else {
+            STOP_SHORT.min(first_span)
+        },
         tether: fall.belayer_tether.unwrap_or(f64::INFINITY),
         step_back: fall.belayer_step_back,
         stepping_back: false,
@@ -2693,9 +2801,11 @@ pub fn simulate(
                   rope: &Spans,
                   tensions: &[f64],
                   belayer: &BelayerBody,
-                  cosines: &[f64],
+                  route: &Route,
                   out: f64| {
+        let cosines = &route.turn_cosines;
         Sample {
+            first_carabiner: route.carabiners.first().copied().unwrap_or(route.belay),
             climber_out: out,
             t,
             climber_height: height,
@@ -2738,7 +2848,7 @@ pub fn simulate(
             &rope,
             merged.tensions(&rope),
             &belayer,
-            &route.turn_cosines,
+            &route,
             rest_out,
         ));
         out.span_tension_samples
@@ -2760,7 +2870,7 @@ pub fn simulate(
             &rope,
             merged.tensions(&rope),
             &belayer,
-            &route.turn_cosines,
+            &route,
             landed_out,
         ));
         out.span_tension_samples
@@ -2787,7 +2897,7 @@ pub fn simulate(
             &rope,
             merged.tensions(&rope),
             &belayer,
-            &route.turn_cosines,
+            &route,
             route.carabiners.last().map_or(route.belay[0], |c| c[0]),
         ));
         out.span_tension_samples
@@ -2804,7 +2914,7 @@ pub fn simulate(
         &rope,
         merged.tensions(&rope),
         &belayer,
-        &route.turn_cosines,
+        &route,
         out_there,
     ));
     out.span_tension_samples
@@ -2869,6 +2979,18 @@ pub fn simulate(
         let along_before = belayer.along;
         belayer.along += belayer.speed_along * dt + 0.5 * a_along * dt * dt;
         belayer.up += belayer.speed_up * dt + 0.5 * a_up * dt * dt;
+        if draws > 0 && belayer.rope_line().0 < belayer.stop_short {
+            // Into the first carabiner: they push it ahead of them as far as
+            // its sling lets it, and are stopped only there.
+            let (hx, hz) = route.heading;
+            let position = [
+                route.belay[0] + hx * belayer.along,
+                route.belay[1] + belayer.up,
+                route.belay[2] + hz * belayer.along,
+            ];
+            route.push_first(position, belayer.stop_short);
+            (belayer.reach, belayer.rise) = route.first_carabiner();
+        }
         if let Some(hit) =
             belayer.constrain(along_before, &mut out.belayer_reached_limit, belayer_rock)
         {
@@ -2885,7 +3007,11 @@ pub fn simulate(
                 route.belay[1] + belayer.up,
                 route.belay[2] + hz * belayer.along,
             ];
-            route.follow(position);
+            // Close to the first carabiner the rope through it runs nearly
+            // straight, and its pulls give it hardly a direction: the sweeps
+            // would chase that to no end, so fewer are made.
+            let near = belayer.rope_line().0 < belayer.stop_short + NEAR_DRAW;
+            route.follow(position, if near { 2 } else { 8 });
             route.measure(position);
             let spans = merged.lengths(&route.span_lengths);
             for (i, &length) in spans.iter().enumerate().skip(1) {
@@ -3045,7 +3171,7 @@ pub fn simulate(
                 &rope,
                 merged.tensions(&rope),
                 &belayer,
-                &route.turn_cosines,
+                &route,
                 out_there,
             ));
             out.span_tension_samples
@@ -3767,6 +3893,42 @@ mod tests {
         for s in &o.samples {
             let gap = (reach - s.belayer_along).hypot(rise - s.belayer_up);
             assert!(gap >= STOP_SHORT - 1e-9, "{gap}");
+        }
+    }
+
+    /// A quickdraw is a sling: a light belayer hauled straight up into a
+    /// long first quickdraw pushes its carabiner up the rope until the sling
+    /// is taut, and is stopped [`STOP_SHORT`] below it, nearly its length
+    /// above the bolt, not at the bolt.
+    #[test]
+    fn a_belayer_hauled_into_a_long_first_quickdraw_pushes_it_up_its_length() {
+        for (length, belay_x) in [(1.0, 0.3), (1.0, 1.5), (0.25, 0.3), (1.0, 4.0)] {
+            let fall = LeadFall {
+                belay: Point::new(belay_x, 1.0),
+                climber_mass: 100.0,
+                belayer_mass: Some(55.0),
+                draws: (0..5)
+                    .map(|i| Point::new(0.0, 2.0 + 2.0 * i as f64))
+                    .collect(),
+                draw_length: 0.25,
+                draw_lengths: vec![length, 0.25, 0.25, 0.25, 0.25],
+                rock: Vec::new(),
+                ..LeadFall::example()
+            };
+            let o = simulate(&fall, DT, 3.0, 10).unwrap();
+            assert!(o.belayer_hit_draw.is_some(), "{length} {belay_x}");
+            // Highest harness above the bolt, 1 m above the belay.
+            let top = o
+                .samples
+                .iter()
+                .map(|s| s.belayer_up)
+                .fold(f64::NEG_INFINITY, f64::max)
+                - 1.0;
+            // The rope runs straight up from them to the second quickdraw.
+            assert!(
+                (top - (length - STOP_SHORT)).abs() < 0.02,
+                "{length} {belay_x}: {top}"
+            );
         }
     }
 
@@ -4757,8 +4919,8 @@ mod tests {
         let (mut stopped, mut swung) = (route, free);
         for k in 1..=40 {
             let at = [1.5 - 0.03 * k as f64, 1.0 + 0.02 * k as f64, 0.0];
-            stopped.follow(at);
-            swung.follow(at);
+            stopped.follow(at, 8);
+            swung.follow(at, 8);
             assert!(!quickdraws_in_rock(&stopped, &rock), "{k}");
         }
         assert!(quickdraws_in_rock(&swung, &rock));

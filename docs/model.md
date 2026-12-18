@@ -86,11 +86,14 @@ Two things end a fall badly, and both are reported:
 - **Ground fall.** The climber is on the ground when their tie-in point is 1 m above
   it. The simulation ends there and gives the landing speed. A fall that lands before
   the rope comes taut is reported without simulating anything.
-- **Belayer into the first quickdraw.** They are stopped 0.3 m short of it without a
-  bounce, the speed of the impact is recorded, and from then on the belay acts as a
-  fixed point.
+- **Belayer into the first quickdraw.** A quickdraw is a sling: it only pulls. A
+  belayer who comes within 0.3 m of the first carabiner pushes it ahead of them, along
+  the rope toward the second quickdraw, until its sling is taut. There they are stopped
+  0.3 m short of it without a bounce, and the speed of the impact is recorded. With the
+  rope running straight up, a 1 m quickdraw stops them 0.7 m above its bolt. While the
+  sling is slack the carabiner rides on the rope where it runs straight.
 - **Belayer pulled all the way in.** A belayer who is dragged to the point under the
-  first quickdraw is stopped there, and the speed at which they arrive is recorded.
+  first bolt is stopped there, and the speed at which they arrive is recorded.
 - **Belayer into the wall.** With `--wall <degrees>` (the page always passes its wall
   angle) the rock face rises from `x = 0` on the ground, tilted that many degrees past
   vertical. A belayer's harness comes no closer to it than 0.25 m: one who is dragged

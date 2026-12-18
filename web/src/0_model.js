@@ -11,7 +11,7 @@ function pace(q) {
   const top = q.draws.length ? q.draws[q.draws.length - 1][1] : 0, long = q.draws.length > 10;
   return { dt: long ? 2.5e-4 : MODEL_DT, every: long ? 40 : SAMPLE_EVERY, end: q.time > 0 ? q.time : top <= 20 ? T_END : Math.min(4, Math.round((T_END + (top - 20) * 0.02) * 10) / 10) };
 }
-const OUT_HEADER = 27, OUT_SAMPLE = 10;
+const OUT_HEADER = 27, OUT_SAMPLE = 13;
 let MODEL = null, MODEL_BYTES = null;
 function loadModel() {
   const bin = atob(WASM_B64), bytes = new Uint8Array(bin.length);
@@ -78,6 +78,7 @@ function runLead(q) {
     steps: Math.round(Math.max(pace(q).end, x[1] || 0) / pace(q).dt), dt: MODEL_DT * SAMPLE_EVERY,
     drawPeaks: Array.from(o.subarray(OUT_HEADER, OUT_HEADER + nd), kN),
     height: col(1), speed: col(2), climberForce: col(3, kN), belayerForce: col(4, kN), topDrawLoad: col(5, kN), belayerAlong: col(6), belayerUp: col(7), slipSeries: col(8), climberOut: col(9),
+    firstAt: [col(10), col(11), col(12)], // the model's first route point (the first carabiner, unless the rope lies on rock below it): x, y, z
     pieces: Array.from({ length: nd + 1 }, (_, p) => col(OUT_SAMPLE + p, kN)),
     // each piece of rope, belayer to climber: at the climber's peak its tension (kN) and stretch (m), and the unstretched
     // rope in it (m) when the rope came tight, at that peak and at the end; only for studying the model

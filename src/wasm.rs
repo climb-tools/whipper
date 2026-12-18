@@ -104,7 +104,7 @@ static EXTRA: Mutex<Vec<f64>> = Mutex::new(Vec::new());
 
 /// Numbers before the per-quickdraw loads, and numbers per sample.
 const HEADER: usize = 27;
-const SAMPLE: usize = 10;
+const SAMPLE: usize = 13;
 /// Input numbers before the belay position.
 const FIXED_INPUTS: usize = 24;
 /// Input numbers for each point of the route above the belay.
@@ -409,6 +409,7 @@ fn lead_with(input: &[f64], settings: &Settings) -> Result<(Vec<f64>, Vec<f64>),
             belayer_up,
             device_slip,
             climber_out,
+            first_carabiner: [cx, cy, cz],
         },
     ) in outcome.samples.iter().enumerate()
     {
@@ -423,6 +424,9 @@ fn lead_with(input: &[f64], settings: &Settings) -> Result<(Vec<f64>, Vec<f64>),
             belayer_up,
             device_slip,
             climber_out,
+            cx,
+            cy,
+            cz,
         ]);
         out.extend_from_slice(&outcome.span_tension_samples[i * spans..(i + 1) * spans]);
     }
@@ -518,7 +522,8 @@ mod tests {
         // Every sample says how far out the climber is, and it changes.
         let (samples, draws) = (swung[0] as usize, swung[1] as usize);
         let width = SAMPLE + draws + 1;
-        let out = |i: usize| swung[HEADER + draws + i * width + SAMPLE - 1];
+        // (after it, where the first carabiner is)
+        let out = |i: usize| swung[HEADER + draws + i * width + SAMPLE - 4];
         assert!((out(0) - out(samples - 1)).abs() > 0.3);
         // On a slab nobody swings, whatever the page asks for.
         input[18] = -10.0;

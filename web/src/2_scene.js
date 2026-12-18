@@ -153,11 +153,14 @@ function gpill(x, y, text, o) {
   return `<g class="gp"${o.m ? ` data-m="${o.m}"` : ''}><rect x="${n1(ax)}" y="${n1(y - h / 2)}" width="${n1(w)}" height="${h}" rx="${h / 2}" fill="${o.bg || '#fff'}"/>${o.g ? GLYPH[o.g](n1(ax + 8), n1(y), fg) : ''}<text x="${n1(ax + 8 + gw)}" y="${n1(y + fs * 0.36)}" font-size="${fs}" font-weight="700" fill="${fg}">${esc(text)}</text></g>`;
 }
 /* The height scale as a measuring rule while the wall is built: beside the metres, bars for the height above the last
-   quickdraw (coral), the free fall (white on the rock, ink on the sky) and where the rope comes tight, down to the ground
-   (pale); each with its number, and a faint line across to the climber, the last quickdraw and where the rope comes tight. */
+   bolt (coral, and thin below it the last quickdraw's length), the free fall straight down (white on the rock, ink on the
+   sky) and where the rope comes tight, down to the ground (pale); each with its number, and a faint line across to the
+   climber, the last bolt and where the rope comes tight. The free fall is twice the coral bar and the quickdraw, plus the
+   slack (derive). When friction holds the climber on the rock before the rope comes tight, the middle bar is the drop
+   sliding down the rock and the pale one starts where they stop. Heights above the ground are the harness's. */
 const RULE = { above: '#f04a3a', free: ['#fff', INK], tight: ['#9aa6f0', '#b9c1f5'], x: 28, px: 46 };
 function ruleAt(D) {
-  const n = D.P.length, hit = D.tightY <= HARNESS_M, ty = Math.max(D.tightY, HARNESS_M), lb = D.P[n - 1][1];
+  const n = D.P.length, rest = D.restY != null, hit = !rest && D.tightY <= HARNESS_M, ty = rest ? D.restY : Math.max(D.tightY, HARNESS_M), lb = D.P[n - 1][1];
   const rb = cam.rb != null ? cam.rb : -1e9, ph = 22;
   let y1 = Math.max(Y(D.yh) - 11, rb + 14);
   let y2 = Math.max(Y((D.yh + ty) / 2) + 5, y1 + ph + 2);
@@ -165,20 +168,22 @@ function ruleAt(D) {
   // on a low wall drawn small the stack would reach down to the foot, the belayer and the slack: it goes up instead, onto the sky
   const yEnd = hit ? y2 : y3, lim = cam.gy - 30;
   if (yEnd > lim) { const up = Math.min(yEnd - lim, Math.max(0, y1 - (rb + 14))); y1 -= up; y2 -= up; y3 -= up; }
-  const pills = [[y1, f1(S.geo.above), 'above'], [y2, f1(D.freeFall), 'free']].concat(hit ? [] : [[y3, f1(D.tightY), 'tight']]);
+  const pills = [[y1, f1(S.geo.above), 'above']].concat(rest ? [[y2, f1(D.yh - D.restY), 'slide'], [y3, f1(D.restY), 'rest']] : [[y2, f1(D.freeFall), 'free']].concat(hit ? [] : [[y3, f1(D.tightY), 'tight']]));
   D.boxes = pills.map((p) => ({ x0: RULE.px, x1: RULE.px + tw(p[1], '700 12px Figtree') + 16, y: p[0] }));
-  return { hit, ty, lb, pills, yh: D.yh, y0: Math.min(y1, Y(D.yh)) };
+  return { hit, ty, lb, len: D.lens[n - 1], pills, yh: D.yh, y0: Math.min(y1, Y(D.yh)) };
 }
 function ruleSVG(D, onRock) {
   const r = ruleAt(D), n = D.P.length, i = onRock ? 0 : 1, lc = onRock ? '#fff' : '#4b4f7d', x = RULE.x, hot = drag && drag.kind === 'climber';
-  const bar = (bx, a, b, c) => `<rect x="${bx}" y="${n1(Y(Math.max(a, b)))}" width="6" height="${n1(Math.max(0, Math.abs(a - b) * cam.k))}" rx="2" fill="${c}"/>`;
+  const bar = (bx, a, b, c, w = 6) => `<rect x="${bx}" y="${n1(Y(Math.max(a, b)))}" width="${w}" height="${n1(Math.max(0, Math.abs(a - b) * cam.k))}" rx="${w / 3}" fill="${c}"/>`;
   const across = (y, to) => `<path d="M${RULE.px - 2} ${n1(Y(y))}H${n1(X(to))}" stroke="${lc}" stroke-width="1" stroke-dasharray="2 4" opacity=".6"/>`;
-  let h = across(D.yh, D.start[0]) + across(r.lb, D.P[n - 1][0]) + (r.hit ? '' : across(r.ty, D.top[0]));
-  h += bar(x, D.yh, r.lb, RULE.above) + bar(x + 8, D.yh, r.ty, RULE.free[i]) + (r.hit ? '' : bar(x + 8, r.ty, HARNESS_M, RULE.tight[i]));
-  const look = { above: hot ? { bg: SUN, fg: INK } : { bg: RULE.above, fg: '#fff' }, free: { bg: INK, fg: '#fff' }, tight: { bg: '#fff', fg: INK } };
+  let h = across(D.yh, D.start[0]) + across(r.lb, D.P[n - 1][0]) + (r.hit ? '' : across(r.ty, D.restY != null ? stopAt(D)[0] : D.top[0]));
+  h += bar(x, D.yh, r.lb, RULE.above) + bar(x + 2, r.lb, r.lb - r.len, RULE.above, 2) + bar(x + 8, D.yh, r.ty, RULE.free[i]) + (r.hit ? '' : bar(x + 8, r.ty, 0, RULE.tight[i]));
+  const look = { above: hot ? { bg: SUN, fg: INK } : { bg: RULE.above, fg: '#fff' }, free: { bg: INK, fg: '#fff' }, slide: { bg: INK, fg: '#fff' }, tight: { bg: '#fff', fg: INK }, rest: { bg: '#fff', fg: INK } };
   r.pills.forEach(([y, t, m]) => { h += gpill(RULE.px, y, t, { anchor: 'start', m, minX: RULE.px, ...look[m] }); });
   return `<g class="hrule">${h}</g>`;
 }
+/* where friction holds the climber on the rock before the rope comes tight: their harness by the rock at that height */
+const stopAt = (D) => [D.front ? D.start[0] : faceAt(D.prof, D.restY) + HX, D.restY];
 /* the boxes of what is written on the rock beside the scale, for the other labels to keep clear of */
 const boxHit = (D, x0, x1, y, dy) => (D.boxes || []).some((b) => x0 < b.x1 && x1 > b.x0 && Math.abs(y - b.y) < dy);
 const shade = (hex, f) => {
@@ -204,7 +209,7 @@ const resetBottom = () => { // how far down the top left corner is taken: by Res
 function scaleSVG(col, rim, rule) {
   const k = cam.k, W_ = cam.W, big = k >= 22 ? 2 : k >= 11 ? 5 : 10, small = k >= 11 ? 1 : 5, top = Math.floor(rim);
   const rb = cam.rb != null ? cam.rb : resetBottom(); // what stands in the top left corner: the scale gives way under it (read in renderScene)
-  // beside the rule (rule: ruleAt) a metre's number gives way to the rule's numbers and to the bar above the last quickdraw
+  // beside the rule (rule: ruleAt) a metre's number gives way to the rule's numbers and to the bar above the last bolt
   const free = (m) => !rule || (rule.pills.every((p) => Math.abs(Y(m) - p[0]) > 16) && !(Y(m) > rule.y0 - 6 && Y(m) < Y(rule.lb) + 6));
   const named = (m) => m % big === 0 && m <= rim - 9 / k && Y(m) > Math.max(-12, rb) && Y(m) < cam.H + 12 && free(m); // only what is on the screen
   let h = '', last = 0;
@@ -372,7 +377,7 @@ function stateAt(D, run, s) {
     phase = s < tff ? 'fall' : 'tight'; vy = way ? (y - flightAt(sc, Math.max(0, ss - 0.02))[1]) / Math.max(1e-3, Math.min(ss, 0.02)) : -G * ss;
     if (sc) { // a belayer who is already moving when the rope comes tight: running out, or pushing off early
       const u = smooth(clamp((ss / tff - 0.35) / 0.65, 0, 1));
-      along = sc.series.belayer_along_m[0] * u; up = sc.series.belayer_up_m[0] * u; takenIn = Math.max(0, D.freeFall - sc.summary.free_fall_m) * u;
+      along = sc.series.belayer_along_m[0] * u; up = sc.series.belayer_up_m[0] * u; takenIn = Math.max(0, D.modelFall - sc.summary.free_fall_m) * u;
     }
   } else {
     const tm = (sc.series.climber_height_m.length - 1) * DT;
@@ -392,13 +397,8 @@ function stateAt(D, run, s) {
   if (phase === 'fall' || phase === 'tight') { spare = Math.max(0, Ltop - dTop); loop = clamp(D.slack - takenIn - Math.max(0, dTop - Ltop), 0, D.slack); if (dTop > Ltop) tau = 0.12; }
   if (phase === 'caught') loop = 0;
   const B = [D.belay[0] + D.hd[0] * along, D.belay[1] + up]; // run toward the wall, lifted off the ground
-  // Each quickdraw hangs from its bolt until the rope loads it, then swings to where the model says it settles.
-  const bolts = D.P, w = phase === 'caught' ? smooth(tau * 2) : phase === 'ready' ? 0 : smooth(tau * 4);
-  const C = D.P.map((p, i) => {
-    const m = mixp(D.HG[i], D.CL[i], w), v = [m[0] - p[0], m[1] - p[1]], l = Math.hypot(v[0], v[1]) || 1;
-    const far = Math.max(Math.hypot(D.HG[i][0] - p[0], D.HG[i][1] - p[1]), Math.hypot(D.CL[i][0] - p[0], D.CL[i][1] - p[1]), 0.03);
-    return add(p, v, Math.min(1, far / l)); // keep it on its sling while it swings
-  });
+  // Each quickdraw hangs from its bolt while the rope is slack, and points where the rope pulls it while it is loaded
+  const bolts = D.P, C = phase === 'caught' && pieces ? loadedDraws(D, sc, t, pieces, along, up, H[1]) : D.HG;
   if (phase === 'caught') H = [!D.front && sc.summary.climber_swings ? sample(sc, 'climber_out_m', t) : onLedge ? D.start[0] : C[n - 1][0], H[1]];
   // the rope's way up: through every carabiner, and over the rock wherever it lies on it
   const path = [], pathS = []; // and how far along the wall each of them is, for laying the drawn rope over the corners
@@ -410,6 +410,45 @@ function stateAt(D, run, s) {
   // a belayer who has jumped off a drop has the ground that far below their stance
   const floorY = sc && sc.summary.ledge_m > 0 && up < -0.3 ? -sc.summary.ledge_m : 0;
   return { H, B, C, path, pathS, bolts, loop, spare, phase, t, tau, force, along, up, vy, vb, tff, s, floorY, pieces };
+}
+
+/* The quickdraws while the rope holds the climber (display only; the model's fall is not changed by it). Each points from
+   its bolt the way the rope pulls its carabiner: the sum of the rope's tensions on either side of it (piece_kN), each along
+   the rope to the point before and after it, in space. The ends move: the belayer as they are pulled in or lifted, the
+   climber as they drop and swing; the points between keep the places the model settled them in (derive), so the first
+   quickdraw turns toward the belayer and the last follows the climber. Where the rope runs almost straight through, the
+   sum says little about the direction, and the quickdraw keeps the model's settled one. It does not point into the rock it
+   is bolted to further than it hangs (hangOf). With little rope tension through it (under 0.3 kN) it eases back to hanging,
+   so it hangs again when the rope goes slack. pieces: the tension in each piece of the model's route, belayer to climber;
+   along, up: the belayer's way; y: the climber's height. */
+function loadedDraws(D, sc, t, pieces, along, up, y) {
+  const n = D.P.length, nr = D.route.draws.length, P3 = D.P3, out = new Array(n);
+  if (!D.loadedPos) { D.loadedPos = D.route.draws.slice(); D.qIdx.forEach((m, i) => { D.loadedPos[m] = D.C3[i]; }); } // the route's points as loaded: the carabiners, and the rope on rock
+  const pos = D.loadedPos;
+  const B3 = [D.belay3[0] + D.hd3[0] * along, D.belay3[1] + up, D.belay3[2] + D.hd3[2] * along];
+  const H3 = [sc.summary.climber_swings ? sample(sc, 'climber_out_m', t) : D.C3[n - 1][0], y, D.C3[n - 1][2]];
+  const toward = (a, c, k, o) => { const d = Math.hypot(a[0] - c[0], a[1] - c[1], a[2] - c[2]) || 1; o[0] += (a[0] - c[0]) / d * k; o[1] += (a[1] - c[1]) / d * k; o[2] += (a[2] - c[2]) / d * k; };
+  for (let i = 0; i < n; i++) {
+    const m = D.qIdx[i], c = D.C3[i], p = P3[i], L = D.lens[i], hg = D.hang3[i], nn = D.N3[i], o = [0, 0, 0];
+    const ta = pieces[m] || 0, tb = pieces[m + 1] || 0, T = Math.max(ta, tb);
+    toward(m ? pos[m - 1] : B3, c, ta, o); toward(m < nr - 1 ? pos[m + 1] : H3, c, tb, o);
+    const R = Math.hypot(o[0], o[1], o[2]), w = smooth(T / 0.3), a = T > 1e-9 ? smooth(R / T / 0.2) : 0; // a: how far the rope bends there (0.2: about 12°)
+    const h = [(hg[0] - p[0]) / L, (hg[1] - p[1]) / L, (hg[2] - p[2]) / L], cl = Math.hypot(c[0] - p[0], c[1] - p[1], c[2] - p[2]) || 1;
+    const sv = [(c[0] - p[0]) / cl, (c[1] - p[1]) / cl, (c[2] - p[2]) / cl], rd = R > 1e-9 ? [o[0] / R, o[1] / R, o[2] / R] : sv;
+    let d = [lerp(sv[0], rd[0], a), lerp(sv[1], rd[1], a), lerp(sv[2], rd[2], a)];
+    if (i === 0 && m === 0 && sc.raw && sc.raw.firstAt) { // where the model has the first carabiner: a belayer pulled into it pushes it up the rope
+      const e = sc.raw.firstAt.map((a) => { const x = clamp(t / DT, 0, a.length - 1), k = Math.max(0, Math.min(a.length - 2, Math.floor(x))); return a.length > 1 ? lerp(a[k], a[k + 1], x - k) : a[0]; });
+      const hq = [p[0] + h[0] * L, p[1] + h[1] * L, p[2] + h[2] * L], q = [lerp(hq[0], e[0], w), lerp(hq[1], e[1], w), lerp(hq[2], e[2], w)];
+      out[i] = D.front ? [q[2], q[1]] : [q[0], q[1]];
+      continue;
+    }
+    const into = Math.max(0, h[0] * nn[0] + h[1] * nn[1]) - (d[0] * nn[0] + d[1] * nn[1]); // no further into the rock than it hangs
+    if (into > 0) d = [d[0] + nn[0] * into, d[1] + nn[1] * into, d[2]];
+    const dl = Math.hypot(d[0], d[1], d[2]) || 1, v = [lerp(h[0], d[0] / dl, w), lerp(h[1], d[1] / dl, w), lerp(h[2], d[2] / dl, w)], l = Math.hypot(v[0], v[1], v[2]) || 1;
+    const q = [p[0] + v[0] / l * L, p[1] + v[1] / l * L, p[2] + v[2] / l * L];
+    out[i] = D.front ? [q[2], q[1]] : [q[0], q[1]];
+  }
+  return out;
 }
 
 /* ---------- figures (rig: 0_wall.js) ---------- */
@@ -584,13 +623,16 @@ function dimV(x, y1, y2, col) { // vertical measure with end ticks, world coords
   return `<path d="M${n1(X(x) - 5)} ${n1(Y(y1))}h10M${n1(X(x))} ${n1(Y(y1))}V${n1(Y(y2))}M${n1(X(x) - 5)} ${n1(Y(y2))}h10" stroke="${col}" stroke-width="2" stroke-linecap="round" fill="none"/>`;
 }
 /* Where the climber falls to before the rope comes tight: a dotted line down and their shape there (the heights are on the
-   rule at the left edge, ruleSVG); red, with a word, when they reach the ground first. */
+   rule at the left edge, ruleSVG); red, with a word, when they reach the ground first. When friction holds them on the
+   rock before that: the line down the rock to where they stop, their shape there and a word. */
 function fallDims(D) {
-  const k = cam.k, hit = D.tightY <= HARNESS_M, ty = Math.max(D.tightY, HARNESS_M);
-  const gr = rig([D.top[0], ty], 0.3, -0.08, [[D.top[0] + 0.01, ty + 0.62], [D.top[0], ty + 0.46]], [[D.top[0] - 0.6, ty - 0.3], [D.top[0] - 0.5, ty - 0.54]], [1, 1, -1, -1]);
+  const k = cam.k, rest = D.restY != null, hit = !rest && D.tightY <= HARNESS_M, ty = Math.max(D.tightY, HARNESS_M);
+  const P = rest ? stopAt(D) : [D.top[0], ty], from = rest ? D.start : D.top;
+  const gr = rig(P, 0.3, -0.08, [[P[0] + 0.01, P[1] + 0.62], [P[0], P[1] + 0.46]], [[P[0] - 0.6, P[1] - 0.3], [P[0] - 0.5, P[1] - 0.54]], [1, 1, -1, -1]);
   const q = (a) => a.map((p, i) => (i ? 'L' : 'M') + pt(p)).join('');
-  const h = `<g fill="none" stroke="${hit ? CRIT : INK}" stroke-width="2" stroke-dasharray="1 5.5" stroke-linecap="round" opacity=".75"><path d="M${pt(D.top)}L${pt([D.top[0], ty])}"/><path d="${q([gr.neck, gr.eL, gr.hL]) + q([gr.hip, gr.kL, gr.fL]) + q([gr.neck, gr.eR, gr.hR]) + q([gr.hip, gr.kR, gr.fR]) + q([gr.hip, gr.neck])}"/><circle cx="${n1(X(gr.head[0]))}" cy="${n1(Y(gr.head[1]))}" r="${n1(k * 0.155)}"/></g>`;
+  const h = `<g fill="none" stroke="${hit ? CRIT : INK}" stroke-width="2" stroke-dasharray="1 5.5" stroke-linecap="round" opacity=".75"><path d="M${pt(from)}L${pt(P)}"/><path d="${q([gr.neck, gr.eL, gr.hL]) + q([gr.hip, gr.kL, gr.fL]) + q([gr.neck, gr.eR, gr.hR]) + q([gr.hip, gr.kR, gr.fR]) + q([gr.hip, gr.neck])}"/><circle cx="${n1(X(gr.head[0]))}" cy="${n1(Y(gr.head[1]))}" r="${n1(k * 0.155)}"/></g>`;
   const xf = D.front ? WALL_HALF + 0.75 : D.top[0] + 1.25;
+  if (rest) return { h, lab: pill(X(P[0]) + Math.max(0.9 * k, 30), Y(P[1]) + 30, 'stops on the rock', { anchor: 'start', bg: INK, fg: '#fff' }) };
   return { h, lab: hit ? pill(X(xf) + 12, Y(0) - 46, 'hits the ground first', { anchor: 'start', bg: CRIT, fg: '#fff' }) : '' };
 }
 /* right of the climber's grip, or left of the climber where the picture has no room */
@@ -606,9 +648,10 @@ function buildLive(D) {
   if (big && big.turn >= 3) lab += pill(X(bp[0]) + 16, Y(bp[1]) + 2, 'rope on rock ' + rockLen(big.len) + ', turns ' + Math.round(big.turn) + '°', { anchor: 'start', bg: '#ff8a1f', fg: INK });
   const fd = fallDims(D); h += fd.h;
   // belayer distance and slack
-  const by = groundY(), fx = D.prof.foot[0];
+  // the belayer's distance: level, from under the first bolt (the first quickdraw hangs from it toward them when the rope pulls)
+  const by = groundY(), fx = D.P[0][0];
   h += `<path d="M${n1(X(fx))} ${n1(by - 5)}v10M${n1(X(fx))} ${n1(by)}H${n1(X(D.belay[0]))}M${n1(X(D.belay[0]))} ${n1(by - 5)}v10" stroke="#fff" stroke-width="2" stroke-linecap="round" fill="none" opacity=".8"/>`;
-  lab += gpill(X(D.belay[0]) + 22, by, f1(D.belay[0] - fx) + ' m', { anchor: 'start', g: 'dist', m: 'dist', bg: drag && drag.kind === 'belayer' ? SUN : '#3c3f67', fg: drag && drag.kind === 'belayer' ? INK : '#fff' });
+  lab += gpill(X(Math.max(D.belay[0], fx)) + 22, by, f1(D.belayOut) + ' m', { anchor: 'start', g: 'dist', m: 'dist', bg: drag && drag.kind === 'belayer' ? SUN : '#3c3f67', fg: drag && drag.kind === 'belayer' ? INK : '#fff' });
   const low = loopLow(st);
   lab += gpill(X(Math.max(low[0], D.belay[0]) + 0.75) + 8, Y(Math.max(low[1], 0.25)) - 2, f1(D.slack) + ' m', { anchor: 'start', g: 'slack', m: 'slack', bg: drag && drag.kind === 'slack' ? SUN : '#fff' });
   lab += fd.lab; // a fall that reaches the ground: its word on top
@@ -634,8 +677,10 @@ function buildLiveFront(D) {
     if (turn) lab += gpill(x2, y, t + '°', { anchor: out > 0 ? 'start' : 'end', g: 'turn', m: 'turn', bg: on ? SUN : '#fff' });
   }
   const fd = fallDims(D); h += fd.h; lab += fd.lab;
-  const by = groundY(), bz = S.geo.belayZ, hotB = drag && drag.kind === 'belayer';
-  lab += gpill(X(D.belay[0]) + 22, by, f1(Math.abs(bz)) + ' m', { anchor: 'start', g: 'dist', m: 'dist', bg: hotB ? SUN : '#3c3f67', fg: hotB ? INK : '#fff' }); // from the middle; the slack is set in Side
+  // the belayer's distance sideways from the first bolt's plumb line, as in Side out from it; the slack is set in Side
+  const by = groundY(), fz = D.P[0][0], hotB = drag && drag.kind === 'belayer';
+  if (Math.abs(D.belaySide) >= 0.05) h += `<path d="M${n1(X(fz))} ${n1(by - 5)}v10M${n1(X(fz))} ${n1(by)}H${n1(X(D.belay[0]))}M${n1(X(D.belay[0]))} ${n1(by - 5)}v10" stroke="#fff" stroke-width="2" stroke-linecap="round" fill="none" opacity=".8"/>`;
+  lab += gpill(X(Math.max(D.belay[0], fz)) + 22, by, f1(Math.abs(D.belaySide)) + ' m', { anchor: 'start', g: 'dist', m: 'dist', bg: hotB ? SUN : '#3c3f67', fg: hotB ? INK : '#fff' });
   const low = loopLow(st);
   lLive.innerHTML = h + act.h + lab;
   return { st, low };
@@ -666,7 +711,7 @@ function watchLive() {
   if (tl.preview) {
     const D = derive(S.geo), a = actorSVG(D, null, S.s, { color: baseRun().color });
     h = a.h;
-    if (a.st.phase === 'tight') ov += pill(X(a.st.H[0]) + 46, Y(a.st.H[1]), 'the rope comes tight here, ' + f1(D.tightY) + ' m up', { anchor: 'start', bg: INK, fg: '#fff' });
+    if (a.st.phase === 'tight' && D.restY == null) ov += pill(X(a.st.H[0]) + 46, Y(a.st.H[1]), 'the rope comes tight here, ' + f1(D.tightY) + ' m up', { anchor: 'start', bg: INK, fg: '#fff' });
     lLive.innerHTML = h + ov; return;
   }
   const tags = []; // the labels, laid out together at the end so that none covers another
