@@ -579,7 +579,10 @@ table.t.as td:last-child{width:28%;color:var(--ink2)}
   .tools.build .viewsw:not(.toolsw){grid-row:1;grid-column:2}
   .tools.build .ztog{grid-row:1;grid-column:3}
   .tools.build .viewsw{padding:3px}
-  .tools.build .viewsw button{padding:0 8px;gap:4px}
+  /* the chosen button shows its word, the other only its icon; every button keeps its width, so nothing moves when switching */
+  .tools.build .viewsw button{justify-content:center;width:34px;padding:0;gap:5px}
+  .tools.build .viewsw button[aria-pressed="true"]{width:76px}
+  .tools.build .viewsw button[aria-pressed="false"] span{display:none}
   .tools.build .viewsw button svg{width:13px;height:13px}
   .stagetop .sstep{top:48px;left:48px;right:0}
   .stagetop .sstep.second{top:92px}
