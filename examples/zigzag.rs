@@ -24,12 +24,10 @@
 use whipper::lead::{
     simulate, survey, Body, Catch, LeadFall, Point, Rock, Swing, BODY_STIFFNESS, DEFAULT_FRICTION,
 };
-use whipper::Rope;
 
 fn route(sideways: f64, draw_length: f64, friction: f64, exponent: f64) -> LeadFall {
     let lean = 10.0_f64.to_radians();
     LeadFall {
-        rope: Rope::cobra(),
         climber_mass: 70.0,
         belayer_mass: Some(70.0),
         belay: Point::at(1.5, 1.0, 0.0),
@@ -44,15 +42,11 @@ fn route(sideways: f64, draw_length: f64, friction: f64, exponent: f64) -> LeadF
             })
             .collect(),
         draw_length,
-        height_above_last_draw: 1.5,
-        slack: 0.5,
         friction,
         friction_load_exponent: exponent,
         wall_overhang: Some(lean),
         climber_body: Some(Body::person()),
         belayer_body: Some(Body::person()),
-        climber_rock_friction: whipper::lead::DEFAULT_CLIMBER_ROCK_FRICTION,
-        wall_profile: Vec::new(),
         climber_swing: Some(Swing {
             standoff: 0.34,
             push_off: 0.5,

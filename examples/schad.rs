@@ -21,7 +21,6 @@
 //! through half a circle in all whatever the split.
 
 use whipper::lead::{simulate, Body, LeadFall, Point, DEFAULT_FRICTION};
-use whipper::Rope;
 
 /// Belayer's mass in kg, the fall's nominal length in m (twice the height
 /// above the carabiner), then measured: force on the climber and on the
@@ -43,7 +42,6 @@ const BY_HEIGHT: [Fall; 4] = [
 
 fn fall(belayer: f64, nominal: f64, friction: f64) -> LeadFall {
     LeadFall {
-        rope: Rope::cobra(),
         climber_mass: 73.7,
         belay: Point::new(0.4, 1.0),
         belayer_mass: Some(belayer),
@@ -52,11 +50,8 @@ fn fall(belayer: f64, nominal: f64, friction: f64) -> LeadFall {
         height_above_last_draw: nominal / 2.0,
         slack: 0.0,
         friction,
-        wall_overhang: None,
         climber_body: Some(Body::person()),
         belayer_body: Some(Body::person()),
-        climber_rock_friction: whipper::lead::DEFAULT_CLIMBER_ROCK_FRICTION,
-        wall_profile: Vec::new(),
         ..LeadFall::example()
     }
 }

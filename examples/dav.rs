@@ -26,7 +26,6 @@
 //! 0.14 there; the model's 0.17 gives 1.63. Both are run.
 
 use whipper::lead::{simulate, LeadFall, Point, Rock, DEFAULT_FRICTION};
-use whipper::Rope;
 
 /// Device, brake factor, then measured: lift in m, pull on the belay
 /// weight, force on the falling weight and load on the redirect in kN.
@@ -48,10 +47,8 @@ const MEASURED: [(&str, f64, f64, f64, f64, f64); 12] = [
 fn rig(brake_factor: f64, friction: f64) -> LeadFall {
     let bend = 15.0_f64.to_radians();
     LeadFall {
-        rope: Rope::cobra(),
         climber_mass: 90.0,
         belay: Point::new(0.0, 0.6),
-        belayer_mass: Some(80.0),
         // A carabiner the rope runs straight through, then the device as a
         // point with its own friction, then the redirect.
         draws: vec![
@@ -75,11 +72,6 @@ fn rig(brake_factor: f64, friction: f64) -> LeadFall {
         // One coefficient at every load, so that the device holds back by
         // its brake factor whatever the tension.
         friction_load_exponent: 0.0,
-        wall_overhang: None,
-        climber_body: None,
-        belayer_body: None,
-        climber_rock_friction: whipper::lead::DEFAULT_CLIMBER_ROCK_FRICTION,
-        wall_profile: Vec::new(),
         ..LeadFall::example()
     }
 }

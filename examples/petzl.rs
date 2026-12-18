@@ -11,8 +11,8 @@
 //! with bodies that give in the harness (`Body::person`, which was fitted
 //! to these nine numbers).
 
-use whipper::lead::{simulate, Body, LeadFall, Point, DEFAULT_FRICTION};
-use whipper::{Rope, G};
+use whipper::lead::{simulate, Body, LeadFall, Point};
+use whipper::Rope;
 
 struct Test {
     name: &'static str,
@@ -66,32 +66,13 @@ fn main() {
                 belay: Point::new(0.0, 21.0),
                 belayer_mass: Some(80.0),
                 belayer_tether: test.tether,
-                belayer_start_speed: 0.0,
-                belayer_step_back: 0.0,
-                jump_height: 0.0,
-                jump_delay: 0.0,
-                sit_depth: 0.0,
-                belayer_head_start: 0.0,
-                belayer_drop: 0.0,
-                belayer_fall_speed: 0.0,
-                ledge_height: 0.0,
-                ground_friction: whipper::lead::DEFAULT_GROUND_FRICTION,
                 draw_length: 0.0,
-                draw_lengths: Vec::new(),
-                rock: Vec::new(),
-                friction_load_exponent: whipper::lead::DEFAULT_FRICTION_LOAD_EXPONENT,
-                device_slip_force: None,
                 draws: vec![Point::new(0.0, 21.0 + test.to_redirect)],
                 height_above_last_draw: test.above,
                 slack: 0.0,
-                friction: DEFAULT_FRICTION,
-                g: G,
-                wall_overhang: None,
                 climber_body: body,
                 belayer_body: body,
-                climber_rock_friction: whipper::lead::DEFAULT_CLIMBER_ROCK_FRICTION,
-                wall_profile: Vec::new(),
-                climber_swing: None,
+                ..LeadFall::example()
             };
             let o = simulate(&fall, 1e-4, 3.0, 10).unwrap();
             let sim = [
