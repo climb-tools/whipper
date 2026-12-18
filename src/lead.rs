@@ -621,9 +621,13 @@ impl LeadFall {
         f64::INFINITY
     }
 
-    /// Distance the climber falls before the rope comes taut, in m: twice
-    /// their height above the last carabiner as it hangs loaded, plus the
-    /// slack.
+    /// Distance the climber falls before the rope comes taut, in m. Falling
+    /// plumb it is their height above the last carabiner as it hangs loaded
+    /// (from the bolt, toward the rope's pull) twice over, plus the slack,
+    /// less what the belayer takes in. A climber who comes off away from
+    /// the wall is taut on a circle around that carabiner and falls less;
+    /// past a wall outline it is the drop of their flight or slide. Without
+    /// a route, twice the height above the last bolt plus the slack.
     pub fn free_fall(&self) -> f64 {
         Route::new(self).map_or(2.0 * self.height_above_last_draw + self.slack, |route| {
             route.free_fall

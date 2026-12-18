@@ -9,8 +9,10 @@ function valueAt(r, key, s) {
 const signed = (v, d) => (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v).toFixed(d);
 let CH = [], hoverS = null;
 /* ---------- the numbers of a fall, in the order they are listed ---------- */
+/* what the fall distance is made of, the same words on the cards, the table's heading and in Concepts */
+const FALL_T = 'Fall distance: the free fall, the drop as the climber swings in under the last quickdraw, the rope stretch, and what the belayer gives or the device lets slip';
 const MEAS = [
-  { k: 'total_fall_m', t: 'Fall distance', s: 'Fall', u: 'm', d: 1 },
+  { k: 'total_fall_m', t: FALL_T, s: 'Fall', u: 'm', d: 1 },
   { k: 'peak_climber_kN', t: 'Peak force on the climber', s: 'Climber', u: 'kN', us: 'peak kN', d: 1 },
   { k: 'peak_climber_g', t: 'Peak g-force on the climber: the peak force ÷ their own weight', s: 'G-force', u: 'g', us: 'peak g', d: 1 }, // how hard the catch is for this climber: 70 kg and 90 kg feel the same kN differently
   { k: 'peak_belayer_kN', t: 'Peak force on the belayer', s: 'Belayer', u: 'kN', us: 'peak kN', d: 1 },
@@ -84,7 +86,7 @@ function fallBar(r, cx, y, wd) {
 /* one word per number, so that four cards fit side by side; the whole of it is the tooltip */
 const nb = (t) => t.replace(/\w+-\w+/g, '<span class="nb">$&</span>'); // G-force stays in one piece
 const two = (long, short) => `<span class="lg">${long}</span><span class="sh">${short}</span>`; // a card with room says it in full
-const NUMS = [['total_fall_m', two('Fall distance', 'Fall'), 'm', 'Fall distance: free fall, rope stretch and what the belayer gives'], ['lowest_height_m', two('Ground clearance', 'Ground'), 'm', 'Ground clearance: the lowest height above the ground'], ['peak_climber_kN', two('Peak force, climber', 'Climber'), 'kN', 'Peak force on the climber'], ['peak_climber_g', two('Peak g-force, climber', 'G-force'), 'g', 'Peak g-force on the climber: the peak force ÷ their own weight'], ['peak_belayer_kN', two('Peak force, belayer', 'Belayer'), 'kN', 'Peak force on the belayer']];
+const NUMS = [['total_fall_m', two('Fall distance', 'Fall'), 'm', FALL_T], ['lowest_height_m', two('Ground clearance', 'Ground'), 'm', 'Ground clearance: the lowest harness height above the ground'], ['peak_climber_kN', two('Peak force, climber', 'Climber'), 'kN', 'Peak force on the climber'], ['peak_climber_g', two('Peak g-force, climber', 'G-force'), 'g', 'Peak g-force on the climber: the peak force ÷ their own weight'], ['peak_belayer_kN', two('Peak force, belayer', 'Belayer'), 'kN', 'Peak force on the belayer']];
 const WALL_T = 'Impact speed into the wall';
 const swings = (r) => r.sc.summary.climber_swings && !r.sc.summary.ground_hit;
 /* friction holds the climber on the rock before the rope comes tight */
@@ -275,9 +277,11 @@ const csvText = (rows) => rows.map((r) => r.map((v) => { const t = v == null ? '
 function fallsCSV(list) {
   const nd = Math.max(...list.map((r) => r.sc.summary.peak_draw_loads_kN.length));
   const C = [['fall', (r) => r.full], ['set', (r) => LETTER[r.si]], ['rope', (r) => r.sc.setup.rope], ['belay_device', (r) => r.sc.setup.device], ['catch', (r) => r.sc.setup.catch], ['based_on_guesses', (r) => (r.prov ? 'yes' : 'no')],
-    ['climber_kg', (r) => r.sc.setup.climber_kg], ['belayer_kg', (r) => r.sc.setup.belayer_kg], ['slack_m', (r) => r.sc.setup.slack_m], ['quickdraw_m', (r) => r.sc.setup.draw_m], ['above_last_quickdraw_m', (r) => r.sc.setup.above_last_draw_m],
+    ['climber_kg', (r) => r.sc.setup.climber_kg], ['belayer_kg', (r) => r.sc.setup.belayer_kg], ['slack_m', (r) => r.sc.setup.slack_m], ['above_last_bolt_m', (r) => r.sc.setup.above_last_bolt_m], ['last_quickdraw_m', (r) => r.sc.setup.draw_lengths_m[r.sc.setup.draw_lengths_m.length - 1]],
+    ['belayer_from_first_bolt_m', (r) => r.sc.setup.belayer_from_first_bolt_m],
     ['bodies', (r) => r.sc.setup.bodies], ['carabiner_friction', (r) => r.sc.setup.carabiner_friction], ['grip_on_the_ground', (r) => r.sc.setup.grip], ['soft_catch_jump_m', (r) => r.sc.setup.jump_m], ['soft_catch_jump_after_tight_s', (r) => r.sc.setup.jump_delay_s],
     ['rescue_catch_reaction_s', (r) => r.sc.setup.reaction_s], ['rescue_catch_drop_m', (r) => (r.kind === 'rescue' ? r.sc.summary.ledge_m : null)]];
+  for (let i = 0; i < nd; i++) C.push(['quickdraw_' + (i + 1) + '_m', (r) => r.sc.setup.draw_lengths_m[i]]); // each quickdraw's length, from the ground up
   const sm = (k, n) => C.push([n || k, (r) => r.sc.summary[k]]);
   sm('free_fall_m'); sm('free_fall_time_s'); sm('impact_speed_m_s', 'speed_when_rope_comes_tight_m_s'); sm('climber_start_height_m'); sm('lowest_height_m'); sm('total_fall_m', 'fall_m'); sm('rest_height_m');
   C.push(['push_off_m_s', (r) => (r.sc.summary.climber_swings ? r.sc.summary.push_off_m_s : '')], ['into_wall_m_s', (r) => { const s = r.sc.summary; return !s.climber_swings || s.ground_hit || s.climber_on_slab ? '' : s.climber_wall_hit ? s.climber_wall_hit.speed_m_s : 0; }],
@@ -338,9 +342,9 @@ function drawStrips(el, list, f) {
   const strips = [...el.querySelectorAll('.strip')]; if (!strips.length) return;
   const mxOf = (k) => Math.max(...list.map((r) => Math.max(...r.sc.series[k])));
   const cap = (k) => Math.max(1, Math.ceil(mxOf(k) + 0.25)), PX = 27;
-  const lastQ = derive(S.geo).P3[S.geo.draws.length - 1][1];
+  const lastB = derive(S.geo).P3[S.geo.draws.length - 1][1];
   const cf = {
-    h: { key: 'climber_height_m', title: 'Climber height above the ground', unitLabel: 'm', unit: 'm', max: 16, step: 4, h: 168, first: true, refs: [[lastQ, 'last quickdraw ' + f1(lastQ) + ' m']] },
+    h: { key: 'climber_height_m', title: 'Climber height above the ground', unitLabel: 'm', unit: 'm', max: 16, step: 4, h: 168, first: true, refs: [[lastB, 'last bolt ' + f1(lastB) + ' m']] },
     t: { key: 'top_draw_load_kN', title: 'Force on the last quickdraw', unitLabel: 'kN', unit: 'kN', max: cap('top_draw_load_kN'), step: 2, peak: true },
     c: { key: 'climber_force_kN', title: 'Force on the climber', unitLabel: 'kN', unit: 'kN', max: cap('climber_force_kN'), step: 2, peak: true },
     b: { key: 'belayer_force_kN', title: 'Force on the belayer', unitLabel: 'kN', unit: 'kN', max: cap('belayer_force_kN'), step: 1, peak: true },
