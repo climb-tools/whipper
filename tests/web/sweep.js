@@ -117,6 +117,7 @@ function ropeOnRock(pg) {
   }
   ok(!less, 'no contact holds less than before'); ok(!uns, 'no unsettled steps in the study\'s walls but the tall one');
   cornerSweep(pg, ok);
+  wholeRope(pg, ok);
   console.log(fails.length ? fails.length + ' rope-on-rock check(s) FAILED' : 'all rope-on-rock checks passed');
   if (fails.length) process.exitCode = 1;
 }
@@ -163,4 +164,28 @@ function cornerSweep(pg, ok) {
       console.log(`note ${what}: largest step per cm ${turnStep[0].toFixed(1)}° in the contacts' turn (at ${turnStep[1].toFixed(2)}), ${(move[0] * 100).toFixed(1)} cm of the carabiner (at ${move[1].toFixed(2)})`);
     }
   }
+}
+/* Rope on rock over the whole fall (rockMean in 1_core.js): from the belayer to the climber, where everyone goes in the
+   fall. A bulge over the belayer holds the rope only when they stand close to it; a lip below the last quickdraw holds
+   the rope that runs down to the climber; a wall with no rock in the way is simulated once, as before. */
+function wholeRope(pg, ok) {
+  const { W, S } = pg;
+  const fall = (ctrl, draws, out, set) => {
+    pg.loadShape('example'); W.ctrl = ctrl; pg.setDraws(pg.fitDraws(draws, pg.wprof()));
+    if (out != null) W.belayX = pg.at(pg.wprof(), W.draws[0]).p[0] + out;
+    pg.fixGeo(W);
+    set = Object.assign(pg.newSet(), set); S.sets = [set];
+    return pg.modelRun(set, 'braced');
+  };
+  const bulge = [[0, 0], [1.5, 4], [1.5, 4.5], [0.5, 6], [1.5, 25]], heavy = { belayer_kg: 120, climber_kg: 50, slack_m: 0, grip: 1.2 };
+  const near = fall(bulge, [6.9, 8.5, 10.5, 12.5, 14.5], 0.8, heavy), far = fall(bulge, [6.9, 8.5, 10.5, 12.5, 14.5], 4, heavy);
+  const nc = near.route2 ? near.route2.contacts : [];
+  ok(nc.length === 1 && nc[0].after === -1 && near.route2.route.rock[0] && near.raw.passes === 2 && !far.route2 && !far.raw.passes,
+    `a bulge over the belayer holds the rope when they stand 0.8 m out (${nc.map((c) => c.turn.toFixed(0) + '°').join(' ')}), not 4 m out`);
+  ok(near.summary.peak_belayer_kN < far.summary.peak_belayer_kN, `and the belayer feels less (${near.summary.peak_belayer_kN.toFixed(2)} against ${far.summary.peak_belayer_kN.toFixed(2)} kN)`);
+  const lip = fall([[0, 0], [4.29, 16], [6.29, 16], [5.0, 25]], [3.3, 5.3, 7.3, 9.3, 11.3, 13.3, 15.3, 19.6]), lc = lip.route2 ? lip.route2.contacts : [], n = W.draws.length;
+  ok(lc.some((c) => c.after === n - 1) && lip.route2.route.rock[lip.route2.route.rock.length - 1] && lip.summary.peak_top_draw_kN === lip.summary.peak_draw_loads_kN[n - 1],
+    `a lip below the last quickdraw holds the rope down to the climber (${lc.map((c) => c.after + ': ' + c.turn.toFixed(0) + '°').join(', ')})`);
+  const plain = fall(pg.SHAPES.example(), [3.3, 5.3, 7.3, 9.3]);
+  ok(!plain.route2 && !plain.raw.passes, 'no rock in the way: one simulation');
 }

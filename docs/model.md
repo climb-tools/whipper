@@ -306,8 +306,13 @@ Nothing is allocated inside the time loop.
 - Rope on rock is a point, not a surface. `LeadFall::rock` marks points of the route
   where the loaded rope bends over rock instead of running through a carabiner: they
   do not swing, have their own friction coefficient, and cost nothing while the rope
-  would lift off them. Finding those points is left to the caller; the page does it
-  for the bulges and dimples drawn there. Past an outline a quickdraw whose swing would
+  would lift off them. The first point can be rock (a bulge between the belayer and
+  the first quickdraw), and so can the last (a lip the climber falls past); the height
+  above the last bolt is still counted from the last quickdraw. Finding those points is
+  left to the caller. The page does it twice for a fall with rock: once with everyone
+  where they start, and once with the rock the whole rope touches over the fall, on
+  average from the rope coming tight to the end, from the belayer to the climber. It
+  simulates the fall again with those points when they differ. Past an outline a quickdraw whose swing would
   take it into the rock stops at the rock.
 - The catches are simple. `--catch soft` is a jump: the legs push the belayer up for
   a quarter of a second, hard enough for a jump of `--jump-height` (0.3 m, a belayer's

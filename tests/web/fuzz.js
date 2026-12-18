@@ -228,7 +228,11 @@ function runCase(pg, runner, c, opt) {
       fail(legit ? 'refused-by-rule' : 'refused-unexpected', kind + ': ' + res.error); out.falls.push({ kind, error: res.error }); continue;
     }
     const s = res.summary, se = res.series, raw = res.raw || pg.lastLead(); // an older page keeps no raw: the model's last answer
-    out.falls.push({ kind, ms, s, raw });
+    out.falls.push({ kind, ms, s, raw, passes: raw.passes || 1 });
+    // the contacts of the whole fall (rockMean), when the fall was simulated a second time with them
+    (res.route2 ? res.route2.contacts : []).forEach((k, i) => {
+      if (!(k.hold >= 1 - 1e-9) || !finite(k.mu) || !finite(k.r) || !finite(k.len) || !finite(k.turn)) fail('mean-contact-nan', `${kind}: contact ${i + 1} turn ${k.turn} hold ${k.hold} mu ${k.mu} len ${k.len}`);
+    });
     if (ms > 500) fail('slow', `${kind} ${Math.round(ms)} ms, ${raw.steps} steps`);
     const nums = ['free_fall_m', 'impact_speed_m_s', 'peak_climber_kN', 'peak_belayer_kN', 'peak_top_draw_kN', 'total_fall_m', 'lowest_height_m', 'rope_out_m', 'belayer_travel_m', 'belayer_lift_m', 'time_of_peak_s'];
     const bad = nums.filter((k) => !finite(s[k])).concat(s.peak_draw_loads_kN.some((v) => !finite(v)) ? ['peak_draw_loads'] : [], s.peak_rock_loads_kN.some((v) => !finite(v)) ? ['peak_rock_loads'] : []);
@@ -324,7 +328,7 @@ async function main() {
     const heavy = c.set.belayer_kg && c.set.climber_kg >= 2 * c.set.belayer_kg;
     if (heavy) { res.fails = res.fails.filter((f) => !(f.cls === 'refused-by-rule' && /twice/.test(f.detail))); if (res.falls.some((f) => !f.error)) res.fails.push({ cls: 'accepted-should-refuse', detail: 'climber ≥ 2× belayer accepted' }); }
     for (const f of res.fails) { (stats.classes[f.cls] = stats.classes[f.cls] || { n: 0, cases: new Set(), first: null }).n++; stats.classes[f.cls].cases.add(seed); if (!stats.classes[f.cls].first) stats.classes[f.cls].first = { seed, hash: toHash(c), detail: f.detail }; }
-    res.falls.forEach((f) => { if (f.raw) stats.unsettled.push({ seed, fam: c.fam, kind: f.kind, n: f.raw.unsettled, steps: f.raw.steps, hitDraw: !!f.s.belayer_hit, ranIn: !!f.s.belayer_ran_in, hitWall: !!f.s.belayer_hit_wall, ground: !!f.s.ground_hit, minSpan: res.minSpan, contacts: res.contacts, body: c.set.body, draws: c.draws.length, ms: f.ms, len: c.len ? Math.max(...c.len) : c.set.draw_m, peaks: f.s ? [f.s.peak_climber_kN, f.s.peak_belayer_kN, f.s.peak_top_draw_kN] : null }); });
+    res.falls.forEach((f) => { if (f.raw) stats.unsettled.push({ seed, fam: c.fam, kind: f.kind, n: f.raw.unsettled, steps: f.raw.steps, hitDraw: !!f.s.belayer_hit, ranIn: !!f.s.belayer_ran_in, hitWall: !!f.s.belayer_hit_wall, ground: !!f.s.ground_hit, minSpan: res.minSpan, contacts: res.contacts, body: c.set.body, draws: c.draws.length, ms: f.ms, passes: f.passes, len: c.len ? Math.max(...c.len) : c.set.draw_m, peaks: f.s ? [f.s.peak_climber_kN, f.s.peak_belayer_kN, f.s.peak_top_draw_kN] : null }); });
     stats.slow.push({ seed, ms: res.slowest, fam: c.fam, draws: c.draws.length }); stats.slow.sort((a, b) => b.ms - a.ms); stats.slow.length = Math.min(stats.slow.length, 10);
     if (res.fails.length) write({ seed, fam: c.fam, hash: toHash(c), fails: res.fails, contacts: res.contacts });
     // a tiny change must change the results a little

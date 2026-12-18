@@ -28,7 +28,7 @@ make fuzz       # random setups through the page's code
   changing one means changing both and the test vector together. Falls run in a Web
   Worker.
 - Page: `0_wall.js` the wall; `1_core.js` state, settings sets, rope on rock
-  (`rockContacts`, `contactRuns`, `ROCK_CONTACT`), `modelRun`, `measure()` (everything
+  (`rockContacts`, `contactRuns`, `ROCK_CONTACT`, `rockMean`), `modelRun`, `measure()` (everything
   read off the drawing, cached by `derive`); `2_scene.js` drawing; `3_interact.js` drags;
   `4_ui.js` controls; `5_results.js` results (each number's words once, in `NUM`);
   `6_player.js` playback and URL options. A fall is simulated exactly the Simulation
@@ -64,7 +64,10 @@ warning says what happens, why it matters and what to change.
   little long. Guesses, listed in the page's Assumptions.
 - A rigid quickdraw cannot bend over a corner: its carabiner can jump 25–40 cm as the
   bolt passes a lip.
-- Rope may pass through rock below the first quickdraw and above the last.
+- Rope on rock over the fall (`rockMean`): a time average over the first simulation's
+  positions, then a second simulation. The carabiners but the first are taken where
+  they settle before the fall, and the averaged contacts stay put in the second.
+  The Overview's table shows the contacts as everyone starts; the film shows the fall's.
 - Unsettled solver steps remain in some falls (e.g. the 60 m wall with two roofs, soft
   catch): being diagnosed.
 - A ledge's result card says "hits the ground". Not tried on real phones, Firefox,

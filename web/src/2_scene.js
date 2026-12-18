@@ -424,7 +424,9 @@ function stateAt(D, run, s) {
   // the rope's way up: through every carabiner, and over the rock wherever it lies on it
   const path = [], pathS = []; // and how far along the wall each of them is, for laying the drawn rope over the corners
   const mi = [-1]; // which point of the model each point of the way is: a contact's corners are all one point there
-  C.forEach((c, i) => { path.push(c); pathS.push(S.geo.draws[i]); mi.push(D.qIdx[i]); D.rocks.forEach((r) => { if (r.after === i) { path.push(r.p); pathS.push(D.prof.S[r.j]); mi.push(D.contacts[r.contact].at); } }); });
+  const rocksAfter = (i) => D.rocks.forEach((r) => { if (r.after === i) { path.push(r.p); pathS.push(D.prof.S[r.j]); mi.push(D.contacts[r.contact].at); } });
+  rocksAfter(-1); // a bulge between the belayer and the first quickdraw
+  C.forEach((c, i) => { path.push(c); pathS.push(S.geo.draws[i]); mi.push(D.qIdx[i]); rocksAfter(i); });
   mi.push(D.route.draws.length);
   // the tension along each piece of the way drawn; over a contact, halfway between the rope coming in and going out
   if (pieces) pieces = mi.slice(1).map((b, k) => (mi[k] === b ? (pieces[b] + pieces[b + 1]) / 2 : pieces[mi[k] + 1]));
@@ -562,7 +564,7 @@ function ropePath(D, st) {
     d += 'Q' + pt([mid[0] + sag * 0.75 + 0.1, mid[1] - sag * 0.55]) + ' ' + pt(top);
   } else d += 'L' + pt(top);
   for (let i = n - 2; i >= 0; i--) { over(st.path[i + 1], st.pathS[i + 1], st.path[i], st.pathS[i]).forEach((c) => { d += 'L' + pt(c.p3); }); d += 'L' + pt(st.path[i]); }
-  const low = over(st.C[0], st.pathS[0], st.B, 0); // a roof low over the belayer: the rope goes round its edge, with no loop
+  const low = over(st.path[0], st.pathS[0], st.B, 0); // a roof low over the belayer: the rope goes round its edge, with no loop
   low.forEach((c) => { d += 'L' + pt(c.p3); });
   const lc = low.length ? null : loopCtrl(st.B, st.C[0], st.loop);
   d += lc ? 'C' + pt(lc[1]) + ' ' + pt(lc[0]) + ' ' + pt(st.B) : 'L' + pt(st.B);
@@ -742,8 +744,8 @@ function watchLive() {
     h += `<rect x="${n1(x0)}" y="${cam.gy - 1}" width="${n1(x1 - x0)}" height="${n1(cam.pit * k + 1)}" fill="#e6ecff"/><path d="M${n1(x0)} ${cam.gy}V${n1(cam.gy + cam.pit * k)}H${n1(x1)}" fill="none" stroke="#8ea0ff" stroke-width="3"/>`;
     tags.push([x0 + 10, cam.gy + cam.pit * k - 14, f1(cam.pit) + ' m drop', { anchor: 'start', bg: INK, fg: '#fff' }]);
   }
-  rd.filter((r) => r !== main).forEach((r) => { h += actorSVG(derive(S.geo, r.set), r, S.s, { color: r.color, ghost: true }).h; });
-  const D = derive(S.geo, main.set), a = actorSVG(D, main, S.s, { color: main.color }), st = a.st, sm = main.sc.summary;
+  rd.filter((r) => r !== main).forEach((r) => { h += actorSVG(fallGeo(r), r, S.s, { color: r.color, ghost: true }).h; });
+  const D = fallGeo(main), a = actorSVG(D, main, S.s, { color: main.color }), st = a.st, sm = main.sc.summary;
   // start marker, and how far the climber has dropped so far
   const fallen = D.yh - (S.s <= 0 ? D.yh : st.phase === 'caught' ? Math.min(...main.sc.series.climber_height_m.slice(0, Math.max(1, Math.round(st.t / DT) + 1))) : st.H[1]);
   const xb = D.start[0] + 0.95;
@@ -772,7 +774,7 @@ function watchLive() {
     const bw = sm.belayer_hit_wall;
     if (bw && st.t >= bw.t_s && st.t < bw.t_s + 0.6) ov += warnAt(st.B, 40, -30, 'hits the wall at ' + kmh(bw.speed_m_s) + ' km/h', bw.level, tags);
     const bh = sm.belayer_hit;
-    if (bh && st.t >= bh.t_s) ov += warnAt(st.B, 40, -30, 'hits the first quickdraw at ' + kmh(bh.speed_m_s) + ' km/h', bh.level, tags);
+    if (bh && st.t >= bh.t_s) ov += warnAt(st.B, 40, -30, (bh.rock ? 'hits the rock at ' : 'hits the first quickdraw at ') + kmh(bh.speed_m_s) + ' km/h', bh.level, tags);
   }
   const gh = sm.ground_hit;
   if (gh && S.s >= sm.free_fall_time_s + Math.max(0, gh.t_s) - 1e-6) { const gl = gh.ledge_m || 0; ov += burst([X(st.H[0]), Y(gl + 0.1)], k); tags.push([X(st.H[0]) + 46, Y(gl + 1.9), (gh.ledge_m != null ? 'lands on a ledge at ' : 'hits the ground at ') + kmh(gh.speed_m_s) + ' km/h', { anchor: 'start', bg: CRIT, fg: '#fff' }]); }
