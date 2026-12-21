@@ -7,7 +7,7 @@
 const fs = require('fs'), path = require('path');
 const MODEL_NAMES = ['loadModel', 'runLead', 'runRoute'];
 const NAMES = MODEL_NAMES.concat(['W', 'S', 'SHAPES', 'loadShape', 'wprof', 'makeProf', 'at', 'nearest', 'derive', 'modelRun',
-  'rockContacts', 'ropeOver', 'contactRuns', 'ROCK_CONTACT', 'ROCKS', 'rockById', 'BASE', 'newSet', 'EXPONENT', 'DERIVED', 'fitDraws',
+  'rockPlaces', 'ropeOver', 'ROCKS', 'rockById', 'BASE', 'newSet', 'EXPONENT', 'DERIVED', 'fitDraws',
   'setDraws', 'validate', 'fixGeo', 'inRock', 'noGo', 'faceAt', 'maxTop', 'MIN_GAP', 'SIDE_MAX', 'BELAY_Y', 'HARNESS_M', 'HX', 'FIELDS', 'segX', 'belayAt']);
 module.exports = function loadPage(o = {}) {
   const dir = o.dir || path.join(__dirname, '../..'), src = (f) => fs.readFileSync(path.join(dir, 'web/src', f), 'utf8');

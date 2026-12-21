@@ -25,7 +25,9 @@
 //! swing) and how fast they leave the wall in m/s, the friction between the
 //! climber and rock that leans back, which they slide down (0.4), how far
 //! a belayer tied to a ground anchor can move from where they stood, in m
-//! (0 = not tied; negative or not a number: refused), belay x y z, then eight numbers for every point of the route, from the bottom:
+//! (0 = not tied; negative or not a number: refused), the friction
+//! coefficient at 2 kN of the rope on the rock of an outline (below), belay
+//! x y z, then eight numbers for every point of the route, from the bottom:
 //! x y z, the length of the quickdraw there (negative: no quickdraw, the
 //! rope lies on the rock at this point), the friction coefficient of that
 //! rock, and x y z of the direction out of it (all four zero at a quickdraw).
@@ -77,10 +79,32 @@
 //!   then how far the climber slid down the rock before the rope came
 //!   taut, in m (0 without an outline), and last whether friction held
 //!   them on the rock before it came taut (1 or 0): then nothing is caught;
+//!   then the rock the rope pressed on during the catch, past an outline:
+//!   the number of edges, and `PER_ROCK_LOAD` numbers for each, from the
+//!   belayer's end of the route up: which point of the outline it is
+//!   (counted from 0), where the rope lay on it (x, y, z in m), the point of
+//!   the route the rope reached next (the number of points for the
+//!   climber), the hardest it pressed there in N, the angle it turned
+//!   through over that place then, in radians, and the place it was part
+//!   of then (edges with rock under the rope all the way between them are
+//!   one place, named by its lowest-numbered edge, and share load and
+//!   angle);
+//!   then the rope's way at every recorded instant: for each, the number of
+//!   things the rope ran through or over between belayer and climber, and
+//!   two numbers for each of them from the belayer's end: the number of the
+//!   route's point (0 or more), or an edge of the outline as -1 less the
+//!   number of its point, and how far along the wall it is there (z) in m;
 //! * after `rf_route`: 0 whether the climber swings (1 or 0), 1 how far out
 //!   from the foot of the wall their harness starts, in m (0 if they do not
 //!   swing), 2 whether friction holds them on the rock before the rope
-//!   comes taut (1 or 0), 3 at what height, in m (0 if not).
+//!   comes taut (1 or 0), 3 at what height, in m (0 if not); then the rock
+//!   the rope lies on as it comes taut, past an outline: the number of
+//!   edges, and `PER_ROCK` numbers for each, from the belayer's end: which
+//!   point of the outline it is, where the rope lies on it (x, y, z in m),
+//!   the point of the route the rope reaches next, the angle it turns
+//!   through there in radians, the tension ratio the rock holds there at
+//!   2 kN, the friction coefficient and the length of rope on rock (in m)
+//!   of the place it is part of, and that place (as above).
 //!
 //! Header 23 (whether the climber swings) is what the model did, so it is 0
 //! on a slab given as a plane.
@@ -101,14 +125,17 @@ static EXTRA: Mutex<Vec<f64>> = Mutex::new(Vec::new());
 const HEADER: usize = 26;
 const SAMPLE: usize = 10;
 /// Input numbers before the belay position.
-const FIXED_INPUTS: usize = 25;
+const FIXED_INPUTS: usize = 26;
 /// Input numbers for each point of the route above the belay.
 const PER_POINT: usize = 8;
 /// Numbers in `rf_extra` after `rf_lead` and after `rf_route`.
 const EXTRA_LEAD: usize = 4;
+
 /// Numbers in `rf_extra` after `rf_lead` for every piece of rope, after those.
 const PER_PIECE: usize = 5;
 const EXTRA_ROUTE: usize = 4;
+const PER_ROCK: usize = 10;
+const PER_ROCK_LOAD: usize = 8;
 
 /// The settings that stay between calls.
 struct Settings<'a> {
@@ -209,7 +236,7 @@ fn parse(input: &[f64], kept: &Settings) -> Result<(LeadFall, f64, f64, f64), St
     let (settings, points) = input.split_at(FIXED_INPUTS);
     let (belay, points) = points.split_at(3);
     let points = points.as_chunks::<PER_POINT>().0;
-    let &[rope, climber_mass, belayer_mass, catch, device_slip, above, slack, friction, friction_load_exponent, ground_friction, draw_length, jump_height, jump_delay, reaction, ledge, dt, t_end, sample_every, wall_degrees, body_stiffness, body_damping, standoff, push_off, rock_friction, tether] =
+    let &[rope, climber_mass, belayer_mass, catch, device_slip, above, slack, friction, friction_load_exponent, ground_friction, draw_length, jump_height, jump_delay, reaction, ledge, dt, t_end, sample_every, wall_degrees, body_stiffness, body_damping, standoff, push_off, rock_friction, tether, wall_friction] =
         settings
     else {
         unreachable!()
@@ -245,6 +272,7 @@ fn parse(input: &[f64], kept: &Settings) -> Result<(LeadFall, f64, f64, f64), St
         ground_friction,
         draw_length,
         draw_lengths: points.iter().map(|p| p[3].max(0.0)).collect(),
+        brakes: Vec::new(),
         rock: points
             .iter()
             .map(|p| {
@@ -269,6 +297,7 @@ fn parse(input: &[f64], kept: &Settings) -> Result<(LeadFall, f64, f64, f64), St
         climber_swing: (standoff >= 0.0 && (outline || wall_degrees >= 0.0))
             .then_some(Swing { standoff, push_off }),
         climber_rock_friction: rock_friction,
+        wall_friction,
         wall_profile: kept
             .wall
             .as_chunks::<2>()
@@ -308,13 +337,30 @@ fn route_with(input: &[f64], settings: &Settings) -> Result<(Vec<f64>, Vec<f64>)
     for (i, c) in survey.carabiners.iter().enumerate() {
         out.extend_from_slice(&[c.x, c.y, c.z, survey.turn_angles[i], survey.hold_ratios[i]]);
     }
-    let extra = vec![
+    let mut extra = vec![
         f64::from(u8::from(survey.climber_start_out.is_some())),
         survey.climber_start_out.unwrap_or(0.0),
         f64::from(u8::from(survey.climber_rest_height.is_some())),
         survey.climber_rest_height.unwrap_or(0.0),
     ];
     debug_assert_eq!(extra.len(), EXTRA_ROUTE);
+    extra.push(survey.rock.len() as f64);
+    for rock in &survey.rock {
+        let before = extra.len();
+        extra.extend_from_slice(&[
+            rock.corner as f64,
+            rock.at.x,
+            rock.at.y,
+            rock.at.z,
+            rock.before as f64,
+            rock.turn_angle,
+            rock.hold_ratio,
+            rock.friction,
+            rock.length,
+            rock.place as f64,
+        ]);
+        debug_assert_eq!(extra.len() - before, PER_ROCK);
+    }
     Ok((out, extra))
 }
 
@@ -422,19 +468,66 @@ fn lead_with(input: &[f64], settings: &Settings) -> Result<(Vec<f64>, Vec<f64>),
     extra.extend(outcome.flight.iter().flatten());
     extra.push(outcome.climber_slid);
     extra.push(f64::from(u8::from(outcome.climber_rest)));
+    extra.push(outcome.rock_loads.len() as f64);
+    for rock in &outcome.rock_loads {
+        let before = extra.len();
+        extra.extend_from_slice(&[
+            rock.corner as f64,
+            rock.at.x,
+            rock.at.y,
+            rock.at.z,
+            rock.before as f64,
+            rock.peak_load,
+            rock.turn_angle,
+            rock.place as f64,
+        ]);
+        debug_assert_eq!(extra.len() - before, PER_ROCK_LOAD);
+    }
+    let mut way = outcome.way_samples.as_chunks::<2>().0.iter();
+    for &contacts in &outcome.way_counts {
+        extra.push(contacts as f64);
+        for contact in way.by_ref().take(contacts) {
+            extra.extend_from_slice(contact);
+        }
+    }
     Ok((out, extra))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::hyp;
 
     /// The numbers a page would send for the built-in example route.
     fn example_input() -> Vec<f64> {
         let fall = LeadFall::example();
         let mut input = vec![
-            0.0, 80.0, 80.0, 0.0, 0.0, 1.5, 0.5, 0.17, 0.22, 0.6, 0.25, 0.5, 0.0, 0.3, 0.0, 1e-4,
-            2.0, 100.0, 90.0, 0.0, 0.0, -1.0, 0.0, 0.4, 0.0,
+            0.0,
+            80.0,
+            80.0,
+            0.0,
+            0.0,
+            1.5,
+            0.5,
+            0.17,
+            1.0 / 3.0,
+            0.6,
+            0.25,
+            0.5,
+            0.0,
+            0.3,
+            0.0,
+            1e-4,
+            2.0,
+            100.0,
+            90.0,
+            0.0,
+            0.0,
+            -1.0,
+            0.0,
+            0.4,
+            0.0,
+            0.3,
         ];
         input.extend_from_slice(&[fall.belay.x, fall.belay.y, fall.belay.z]);
         for p in &fall.draws {
@@ -516,8 +609,9 @@ mod tests {
         input[18] = 90.0;
         let (out, extra) = lead_with(&input, &outlined).unwrap();
         assert_eq!(out.len(), plane.len());
-        for (a, b) in plane.iter().zip(&out) {
-            assert!((a - b).abs() <= 1e-6 * a.abs().max(1.0), "{a} {b}");
+        // The same but for the rounding in the rope's way.
+        for (i, (a, b)) in plane.iter().zip(&out).enumerate() {
+            assert!((a - b).abs() <= 1e-4 * a.abs().max(1.0), "{i}: {a} {b}");
         }
         assert_eq!(extra[..EXTRA_LEAD], [0.0, 2.0, 0.0, 0.0]);
         // Then each piece of rope: its tension at the climber's peak (the
@@ -528,10 +622,17 @@ mod tests {
         let flown = extra[EXTRA_LEAD + PER_PIECE * pieces] as usize;
         let way = &extra[EXTRA_LEAD + PER_PIECE * pieces + 1..];
         assert!(flown > 10 && way[0] == 0.0 && way[3] > 0.0, "{flown}");
-        assert_eq!(
-            extra.len(),
-            EXTRA_LEAD + PER_PIECE * pieces + 1 + 3 * flown + 2
-        );
+        // Then no rock that the rope pressed on, and at every recorded
+        // instant the rope's way: through the six quickdraws in their order.
+        let samples = out[0] as usize;
+        let rock = EXTRA_LEAD + PER_PIECE * pieces + 1 + 3 * flown + 2;
+        assert_eq!(extra[rock], 0.0);
+        assert_eq!(extra.len(), rock + 1 + samples * (1 + 2 * 6));
+        let last = &extra[extra.len() - 13..];
+        assert_eq!(last[0], 6.0);
+        for i in 0..6 {
+            assert_eq!(last[1 + 2 * i], i as f64);
+        }
         let piece = |i: usize, k: usize| extra[EXTRA_LEAD + PER_PIECE * i + k];
         assert!((piece(pieces - 1, 0) - out[4]).abs() < 1e-9);
         for k in [3, 4] {
@@ -582,7 +683,7 @@ mod tests {
         let width = SAMPLE + 4 * draws + 1;
         for i in 0..samples {
             let at = HEADER + draws + i * width;
-            assert!(tied[at + 6].hypot(tied[at + 7]) <= 0.3 + 1e-9);
+            assert!(hyp(tied[at + 6], tied[at + 7]) <= 0.3 + 1e-9);
         }
         assert!(tied[HEADER + draws - 1] > free[HEADER + draws - 1]);
         for bad in [-0.1, f64::NAN, f64::INFINITY] {

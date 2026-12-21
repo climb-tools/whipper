@@ -14,18 +14,18 @@
 //! The article gives, for each device, how far the belay weight ended up
 //! lifted, the rope's pull on it, the force on the falling weight, the load
 //! on the redirect, and a brake factor: the tension above the device over
-//! the tension below it. Here a device is a point on the rope that holds
-//! back by exactly that factor, which is how a carabiner works and only
-//! roughly how a device that pinches the rope does. So the rows with a
-//! factor near 1 test the model (a quickdraw and a weight that is lifted),
-//! and the rows with a large factor show what happens as the belay end is
+//! the tension below it. Here a device is a quickdraw that holds back by
+//! exactly that factor at any load ([`Brake`]). So the rows with a factor
+//! near 1 test the model (a quickdraw and a weight that is lifted), and
+//! the rows with a large factor show what happens as the belay end is
 //! held harder, which is what a heavier belayer does too.
 //!
 //! The measured force on the falling weight over the tension below the
-//! redirect is 1.26 to 1.51, which is a friction coefficient of 0.08 to
-//! 0.14 there; the model's 0.17 gives 1.63. Both are run.
+//! redirect is 1.36 to 1.49 in eleven of the twelve, which is a friction
+//! coefficient of 0.14 at 2 kN there, a new rope's; the model's 0.17 is a
+//! rope that has been climbed on. Both are run.
 
-use whipper::lead::{simulate, LeadFall, Point, Rock, DEFAULT_FRICTION};
+use whipper::lead::{simulate, Brake, LeadFall, Point, DEFAULT_FRICTION};
 
 /// Device, brake factor, then measured: lift in m, pull on the belay
 /// weight, force on the falling weight and load on the redirect in kN.
@@ -58,26 +58,24 @@ fn rig(brake_factor: f64, friction: f64) -> LeadFall {
         ],
         draw_length: 0.1,
         draw_lengths: vec![0.1, 0.0, 0.1],
-        rock: vec![
+        brakes: vec![
             None,
-            Some(Rock {
-                friction: brake_factor.ln() / bend,
-                out: Point::new(-1.0, 0.0),
+            Some(Brake {
+                toward_climber: brake_factor,
+                toward_belayer: brake_factor,
             }),
             None,
         ],
-        height_above_last_draw: 1.0,
+        // 1 m above the redirect's carabiner, which hangs 0.1 m under its bolt
+        height_above_last_draw: 0.9,
         slack: 0.0,
         friction,
-        // One coefficient at every load, so that the device holds back by
-        // its brake factor whatever the tension.
-        friction_load_exponent: 0.0,
         ..LeadFall::example()
     }
 }
 
 fn main() {
-    for friction in [DEFAULT_FRICTION, 0.125] {
+    for friction in [DEFAULT_FRICTION, 0.14] {
         println!("\nfriction at the redirect {friction}: model / measured");
         println!(
             "{:<19}{:>6}{:>16}{:>18}{:>20}{:>18}",

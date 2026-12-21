@@ -206,7 +206,7 @@ function wrap(A, B, cand, ends) {
 }
 /* Where the rope from a (at sa along the wall) to b (at sb) lies on the rock: the corners between the two along the wall, each
    as { p3: the point in space, j: the corner's index in the outline, out: the direction out of the rock there }. a and b in
-   space: [x, y, z]. One search serves the picture and the model. */
+   space: [x, y, z]. For the picture of the slack rope only: the model lays the loaded rope for itself. */
 function ropeOver(prof, a, sa, b, sb) {
   if (sa > sb) return ropeOver(prof, b, sb, a, sa).reverse(); // asked downwards (the picture does): the search works upwards, or it would take the inside corners
   const s0 = Math.min(sa, sb), s1 = Math.max(sa, sb), cand = [], idx = [];

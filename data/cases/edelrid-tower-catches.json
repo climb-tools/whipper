@@ -1,0 +1,77 @@
+{
+  "id": "edelrid-tower-catches",
+  "title": "A weight bag dropped onto a person's belay in a test tower, the belayer doing nothing, with and without a brake at the first bolt",
+  "source": {
+    "citation": "Edelrid Knowledge Base, Can you give soft catches with common assisted braking resistors? (video, Edelrid test tower)",
+    "url": "https://www.youtube.com/watch?v=jKbv-QNDyCg",
+    "what_is_stored": "The masses, the two heights and the peak forces at the anchor that the video's narration and banners give, and positions estimated from its frames. No picture or text of the video."
+  },
+  "notes": [
+    "A weight bag of 65 kg (strapped fabric, the rope knotted to its top), a person of 65 kg belaying with an assisted-braking device, 2 m of free fall, the anchor 7.5 m up: a bracket about 0.8 m out from the wall with a load cell hanging under it and the rope's carabiner about 0.4 m below the bracket. The force is that load cell's, read after each drop; one drop each.",
+    "From the frames, to about 0.2 m: a quickdraw on the wall 3.4 m up in every drop (the Ohm hangs there in the two with high friction), the belayer who does nothing 0.8 m out from the wall, the rope's knot 1 m above the carabiner at the start. Until December 2026 this file had no first quickdraw without the Ohm and 2.2 m of free fall.",
+    "The video names no rope (a green single rope) and no slack (a slight sag at the belayer): the model's Cobra 10.3 mm and none.",
+    "The Ohm is a brake that holds back 1.72 times, the factor the DAV measured for the Ohm 2 (dav-brake-assistants.json), not a number of this source. The film has the belayer lifted about 1.05 m without it and 0.8 m with it; the model 0.3 m with it, so in this fall the Ohm held less than 1.72.",
+    "The weight bag is taken to give like a person in a harness. As a rigid mass the model has 4.9 and 5.5 kN; with the Joker 3.7 and 4.2 kN. The agreement of the two cases rests on those two choices.",
+    "Not simulated: the two drops with a belayer who 'uses body dynamic', 2.9 kN without the Ohm and 2.6 kN with it. In the frames that belayer starts 2 m out, crouches, steps in, jumps and runs up the wall, and is lifted 2.3 to 2.8 m. What they did cannot be set up from the film; the model's soft catch, a jump of 0.3 m, gives 3.3 and 3.7 kN, a jump of 1.0 m 2.8 and 3.1 kN. That the drop with the Ohm came out the softer of the two is one drop against another."
+  ],
+  "tolerance_basis": "a guess: 10 % of the force, for one drop each and a setup that is known in part",
+  "defaults": {
+    "model": "lead",
+    "rope": "cobra",
+    "climber_kg": 65,
+    "belayer_kg": 65,
+    "belay": [
+      0.8,
+      1.0
+    ],
+    "draws": [
+      [
+        0.1,
+        3.4
+      ],
+      [
+        0.8,
+        7.1
+      ]
+    ],
+    "draw_length_m": 0,
+    "above_m": 1.0,
+    "slack_m": 0,
+    "duration_s": 4
+  },
+  "cases": [
+    {
+      "id": "passive",
+      "setup": {},
+      "measured": [
+        {
+          "quantity": "peak_draw_load_kN",
+          "value": 4.0,
+          "tolerance": 0.4,
+          "index": 1
+        }
+      ]
+    },
+    {
+      "id": "ohm-passive",
+      "setup": {
+        "brakes": [
+          {
+            "point": 1,
+            "factors": [
+              1.72
+            ]
+          }
+        ]
+      },
+      "measured": [
+        {
+          "quantity": "peak_draw_load_kN",
+          "value": 4.6,
+          "tolerance": 0.46,
+          "index": 1
+        }
+      ]
+    }
+  ]
+}

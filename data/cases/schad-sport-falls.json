@@ -1,0 +1,287 @@
+{
+  "id": "schad-sport-falls",
+  "title": "Real lead falls with belayers of different weight and falls of different length",
+  "source": {
+    "citation": "R. Schad et al., Experimental Analysis of the Mechanics of Sport Climbing Falls, J. Eng. Res. Rep. 24(2), 28-38, 2023, doi:10.9734/jerr/2023/v24i2800 (CC BY 4.0); the first manuscript of August 2020 (Safety Analysis of Sport Climbing Falls, University of Alabama) for the sensor and its raw trace",
+    "url": "https://pages.physics.ua.edu/faculty/schad/research",
+    "what_is_stored": "The markers of the paper's figures 2, 3, 5 and 6, read from the drawing commands of the PDF to 3 N and 0.005 m. No text or figure of the paper."
+  },
+  "notes": [
+    "Sandrock, Alabama. The catching carabiner is 6.40 m above the ground on a bolt at 6.7 m, at the lip between a vertical wall above and an overhang below. One more bolt, in the overhang, leads the rope aside; the belayer stands plumb under it, not anchored, and does nothing. A Grigri (no rope slipped, checked with a mark), no slack, a used Edelrid Cobra 10.3 mm, a Petzl Vulcan as the catching carabiner (6 mm radius where the rope runs). Climber 73.7 kg with gear.",
+    "The lower bolt's place is not given in numbers. The paper's figure 1, which is not to scale, has it just under the lip: here 0.5 m below the catching carabiner and 0.5 m aside. The belay device's height is not given either: 1.3 m here, which with the rest gives the paper's fall factors of 0.23 and 0.47 to 0.01. Moving either changes the forces by under 1 %.",
+    "The nominal fall height is the free fall: the tie-in starts half of it above the catching carabiner (the paper's ground-fall line confirms it). The model's above_m counts from the bolt, 0.3 m higher. Until December 2026 this file counted it from the carabiner with a 0.1 m quickdraw, which made every free fall 0.2 m too long.",
+    "Forces are not from a load cell. They are the person's mass times the largest reading of an acceleration sensor at the hip bone (17 g, 50 samples a second, the magnitude of two of its three axes, gravity not subtracted), which for a rigid body is the rope's pull. In the one published trace the sensor reads 9.0 to 9.3 m/s² at rest, 5 to 8 % low, and the belayer's plotted value is 11 % under the trace's largest sample. The paper's own theory with rigid masses is 27 to 76 % over its measured forces.",
+    "Fall and lift are from a tape along the rope once everyone hung still, at the tie-in knot; one length of the belay loop was added to the climber's fall, so that is about 0.1 m more than the rope's end travelled.",
+    "The falls do not rise evenly with the height: both 1.93 m falls were harder (2.44 kN) than the 2.54 m fall (2.24 kN), and fell 1.85 to 1.90 m further than their nominal height where the 2.54 m fall fell 1.70 m further. The lift stays at 1.07 to 1.22 m from 1.93 m to 3.15 m of fall; the paper gives no reason, and its theory has 1.0, 1.7 and 2.1 m.",
+    "The climber's force over the belayer's is 1.48 to 1.99 in these numbers, across both carabiners together (a half turn in all); the paper's text says 1.7 to 1.9. It falls as the belayer gets heavier: 1.80 at 60 kg, 1.48 at 98 kg.",
+    "Eight falls. The 67 kg fall of 2.54 m belongs to both of the paper's series and is here once. The two falls of 1.93 m are the paper's only repeat: 0.7 % apart in the climber's force, 2.4 % in the belayer's, 0.05 m in fall, 0.15 m in lift."
+  ],
+  "tolerance_basis": "10 % on forces: the step between the 1.93 m and the 2.54 m falls, and a sensor that may read 5 to 8 % low (like falls differ by 1 to 2 %). 0.15 m on fall and lift: the repeat's 0.15 m of lift, and the belay loop's length in the fall.",
+  "defaults": {
+    "model": "lead",
+    "rope": "cobra",
+    "climber_kg": 73.7,
+    "belay": [
+      0.5,
+      1.3
+    ],
+    "draws": [
+      [
+        0.5,
+        6.0
+      ],
+      [
+        0.0,
+        6.7
+      ]
+    ],
+    "draw_lengths_m": [
+      0.1,
+      0.3
+    ],
+    "slack_m": 0,
+    "duration_s": 8
+  },
+  "cases": [
+    {
+      "id": "height-series-67kg-1.32m",
+      "nominal_fall_m": 1.32,
+      "setup": {
+        "belayer_kg": 67.13,
+        "above_m": 0.36
+      },
+      "measured": [
+        {
+          "quantity": "peak_climber_force_kN",
+          "value": 1.797,
+          "tolerance": 0.18
+        },
+        {
+          "quantity": "peak_belayer_force_kN",
+          "value": 0.905,
+          "tolerance": 0.09
+        },
+        {
+          "quantity": "fall_at_end_m",
+          "value": 2.309,
+          "tolerance": 0.15
+        },
+        {
+          "quantity": "belayer_lift_at_end_m",
+          "value": 0.128,
+          "tolerance": 0.15
+        }
+      ]
+    },
+    {
+      "id": "height-series-67kg-1.93m-a",
+      "nominal_fall_m": 1.93,
+      "setup": {
+        "belayer_kg": 67.13,
+        "above_m": 0.665
+      },
+      "measured": [
+        {
+          "quantity": "peak_climber_force_kN",
+          "value": 2.435,
+          "tolerance": 0.243
+        },
+        {
+          "quantity": "peak_belayer_force_kN",
+          "value": 1.409,
+          "tolerance": 0.141
+        },
+        {
+          "quantity": "fall_at_end_m",
+          "value": 3.778,
+          "tolerance": 0.15
+        },
+        {
+          "quantity": "belayer_lift_at_end_m",
+          "value": 1.07,
+          "tolerance": 0.15
+        }
+      ]
+    },
+    {
+      "id": "height-series-67kg-1.93m-b",
+      "nominal_fall_m": 1.93,
+      "setup": {
+        "belayer_kg": 67.13,
+        "above_m": 0.665
+      },
+      "measured": [
+        {
+          "quantity": "peak_climber_force_kN",
+          "value": 2.452,
+          "tolerance": 0.245
+        },
+        {
+          "quantity": "peak_belayer_force_kN",
+          "value": 1.443,
+          "tolerance": 0.144
+        },
+        {
+          "quantity": "fall_at_end_m",
+          "value": 3.828,
+          "tolerance": 0.15
+        },
+        {
+          "quantity": "belayer_lift_at_end_m",
+          "value": 1.219,
+          "tolerance": 0.15
+        }
+      ]
+    },
+    {
+      "id": "both-series-67kg-2.54m",
+      "nominal_fall_m": 2.54,
+      "setup": {
+        "belayer_kg": 67.13,
+        "above_m": 0.97
+      },
+      "measured": [
+        {
+          "quantity": "peak_climber_force_kN",
+          "value": 2.237,
+          "tolerance": 0.224
+        },
+        {
+          "quantity": "peak_belayer_force_kN",
+          "value": 1.342,
+          "tolerance": 0.134
+        },
+        {
+          "quantity": "fall_at_end_m",
+          "value": 4.238,
+          "tolerance": 0.15
+        },
+        {
+          "quantity": "belayer_lift_at_end_m",
+          "value": 1.12,
+          "tolerance": 0.15
+        }
+      ]
+    },
+    {
+      "id": "height-series-67kg-3.15m",
+      "nominal_fall_m": 3.15,
+      "setup": {
+        "belayer_kg": 67.13,
+        "above_m": 1.275
+      },
+      "measured": [
+        {
+          "quantity": "peak_climber_force_kN",
+          "value": 2.827,
+          "tolerance": 0.283
+        },
+        {
+          "quantity": "peak_belayer_force_kN",
+          "value": 1.678,
+          "tolerance": 0.168
+        },
+        {
+          "quantity": "fall_at_end_m",
+          "value": 5.359,
+          "tolerance": 0.15
+        },
+        {
+          "quantity": "belayer_lift_at_end_m",
+          "value": 1.169,
+          "tolerance": 0.15
+        }
+      ]
+    },
+    {
+      "id": "belayer-series-60kg-2.54m",
+      "nominal_fall_m": 2.54,
+      "setup": {
+        "belayer_kg": 60.05,
+        "above_m": 0.97
+      },
+      "measured": [
+        {
+          "quantity": "peak_climber_force_kN",
+          "value": 2.31,
+          "tolerance": 0.231
+        },
+        {
+          "quantity": "peak_belayer_force_kN",
+          "value": 1.284,
+          "tolerance": 0.128
+        },
+        {
+          "quantity": "fall_at_end_m",
+          "value": 4.7,
+          "tolerance": 0.15
+        },
+        {
+          "quantity": "belayer_lift_at_end_m",
+          "value": 1.5,
+          "tolerance": 0.15
+        }
+      ]
+    },
+    {
+      "id": "belayer-series-87kg-2.54m",
+      "nominal_fall_m": 2.54,
+      "setup": {
+        "belayer_kg": 86.64,
+        "above_m": 0.97
+      },
+      "measured": [
+        {
+          "quantity": "peak_climber_force_kN",
+          "value": 2.49,
+          "tolerance": 0.249
+        },
+        {
+          "quantity": "peak_belayer_force_kN",
+          "value": 1.645,
+          "tolerance": 0.165
+        },
+        {
+          "quantity": "fall_at_end_m",
+          "value": 3.479,
+          "tolerance": 0.15
+        },
+        {
+          "quantity": "belayer_lift_at_end_m",
+          "value": 0.61,
+          "tolerance": 0.15
+        }
+      ]
+    },
+    {
+      "id": "belayer-series-98kg-2.54m",
+      "nominal_fall_m": 2.54,
+      "setup": {
+        "belayer_kg": 97.97,
+        "above_m": 0.97
+      },
+      "measured": [
+        {
+          "quantity": "peak_climber_force_kN",
+          "value": 2.763,
+          "tolerance": 0.276
+        },
+        {
+          "quantity": "peak_belayer_force_kN",
+          "value": 1.862,
+          "tolerance": 0.186
+        },
+        {
+          "quantity": "fall_at_end_m",
+          "value": 3.728,
+          "tolerance": 0.15
+        },
+        {
+          "quantity": "belayer_lift_at_end_m",
+          "value": 0.56,
+          "tolerance": 0.15
+        }
+      ]
+    }
+  ]
+}

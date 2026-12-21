@@ -470,55 +470,46 @@ function stateAt(D, run, s) {
   if (phase === 'caught') loop = 0;
   const B = [D.belay[0] + D.hd[0] * along, D.belay[1] + up]; // run toward the wall, lifted off the ground
   // Each quickdraw hangs from its bolt while the rope is slack, and points where the rope pulls it while it is loaded
-  const bolts = D.P, C = phase === 'caught' && pieces ? loadedDraws(D, sc, t, pieces, along, up, H[1]) : D.HG;
+  const bolts = D.P, C = phase === 'caught' && pieces ? loadedDraws(D, sc, t, pieces) : D.HG;
   if (phase === 'caught') H = [!D.front && sc.summary.climber_swings ? sample(sc, 'climber_out_m', t) : onLedge ? D.start[0] : C[n - 1][0], H[1]];
-  // the rope's way up: through every carabiner, and over the rock wherever it lies on it
-  const path = [], pathS = []; // and how far along the wall each of them is, for laying the drawn rope over the corners
-  const mi = [-1]; // which point of the model each point of the way is: a contact's corners are all one point there
-  const rocksAfter = (i) => D.rocks.forEach((r) => { if (r.after === i) { path.push(r.p); pathS.push(D.prof.S[r.j]); mi.push(D.contacts[r.contact].at); } });
-  rocksAfter(-1); // a bulge between the belayer and the first quickdraw
-  C.forEach((c, i) => { path.push(c); pathS.push(S.geo.draws[i]); mi.push(D.qIdx[i]); rocksAfter(i); });
-  mi.push(D.route.draws.length);
-  // the tension along each piece of the way drawn; over a contact, halfway between the rope coming in and going out
-  if (pieces) pieces = mi.slice(1).map((b, k) => (mi[k] === b ? (pieces[b] + pieces[b + 1]) / 2 : pieces[mi[k] + 1]));
+  // The rope's way up: through every carabiner, and over the rock wherever it lies on it. While the rope holds the
+  // climber that is the model's way at this instant (raw.ways); before, the way the model laid the loaded rope (D.rocks).
+  // path: its points; pathS: how far along the wall each is, for laying the drawn rope over the corners; into: which
+  // piece of the model's rope leads to each, counted in quickdraws passed
+  const path = [], pathS = [], into = [], ways = phase === 'caught' && sc.raw && sc.raw.ways;
+  const carabiner = (i) => { path.push(C[i]); pathS.push(S.geo.draws[i]); into.push(i); };
+  const onRock = (j, p3, passed) => { path.push(D.pr(p3)); pathS.push(D.prof.S[j]); into.push(passed); };
+  if (ways && ways.length) {
+    const way = ways[clamp(Math.round(t / DT), 0, ways.length - 1)];
+    let passed = 0;
+    for (let k = 0; k + 1 < way.length; k += 2) {
+      if (way[k] >= 0) { carabiner(way[k]); passed = way[k] + 1; }
+      else { const j = -1 - way[k], c = D.prof.pts[j]; onRock(j, [c[0], c[1], way[k + 1]], passed); }
+    }
+  } else {
+    const rocksAfter = (i) => D.rocks.forEach((r) => { if (r.after === i) onRock(r.j, r.p3, i + 1); });
+    rocksAfter(-1); // a bulge between the belayer and the first quickdraw
+    C.forEach((c, i) => { carabiner(i); rocksAfter(i); });
+  }
+  // the tension along each piece of the way drawn: that of the model's piece between the same two quickdraws
+  if (pieces) pieces = into.concat([n]).map((k) => pieces[k]);
   // a belayer who has jumped off a drop has the ground that far below their stance
   const floorY = sc && sc.summary.ledge_m > 0 && up < -0.3 ? -sc.summary.ledge_m : 0;
   return { H, B, C, path, pathS, bolts, loop, spare, phase, t, tau, force, along, up, vy, vb, tff, s, floorY, pieces };
 }
 
-/* The quickdraws while the rope holds the climber (display only; the model's fall is not changed by it). Each points from
-   its bolt the way the rope pulls its carabiner: the sum of the rope's tensions on either side of it (piece_kN), each along
-   the rope to the point before and after it, in space. The ends move: the belayer as they are pulled in or lifted, the
-   climber as they drop and swing; the points between keep the places the model settled them in (derive), so the first
-   quickdraw turns toward the belayer and the last follows the climber. Where the rope runs almost straight through, the
-   sum says little about the direction, and the quickdraw keeps the model's settled one. It does not point into the rock it
-   is bolted to further than it hangs (hangOf). With little rope tension through it (under 0.3 kN) it eases back to hanging,
-   so it hangs again when the rope goes slack. pieces: the tension in each piece of the model's route, belayer to climber;
-   along, up: the belayer's way; y: the climber's height. */
-function loadedDraws(D, sc, t, pieces, along, up, y) {
-  const n = D.P.length, nr = D.route.draws.length, P3 = D.P3, out = new Array(n);
-  const pos = D.loadedPos;
-  const B3 = [D.belay3[0] + D.hd3[0] * along, D.belay3[1] + up, D.belay3[2] + D.hd3[2] * along];
-  const H3 = [sc.summary.climber_swings ? sample(sc, 'climber_out_m', t) : D.C3[n - 1][0], y, D.C3[n - 1][2]];
-  const toward = (a, c, k, o) => { const d = Math.hypot(a[0] - c[0], a[1] - c[1], a[2] - c[2]) || 1; o[0] += (a[0] - c[0]) / d * k; o[1] += (a[1] - c[1]) / d * k; o[2] += (a[2] - c[2]) / d * k; };
+/* The quickdraws while the rope holds the climber: each carabiner where the model has it at that instant (raw.pointsAt;
+   without it, where the model settled it under load, derive). The model lays the rope as if it were always loaded, so
+   with little tension through a quickdraw (under 0.3 kN) it is eased back to hanging here, and hangs again when the
+   rope goes slack. pieces: the tension in each piece of the model's rope, belayer to climber. */
+function loadedDraws(D, sc, t, pieces) {
+  const n = D.P.length, out = new Array(n), at = sc.raw && sc.raw.pointsAt;
   for (let i = 0; i < n; i++) {
-    const m = D.qIdx[i], c = D.C3[i], p = P3[i], L = D.lens[i], hg = D.hang3[i], nn = D.N3[i], o = [0, 0, 0];
-    const ta = pieces[m] || 0, tb = pieces[m + 1] || 0, T = Math.max(ta, tb);
-    toward(m ? pos[m - 1] : B3, c, ta, o); toward(m < nr - 1 ? pos[m + 1] : H3, c, tb, o);
-    const R = Math.hypot(o[0], o[1], o[2]), w = smooth(T / 0.3), a = T > 1e-9 ? smooth(R / T / 0.2) : 0; // a: how far the rope bends there (0.2: about 12°)
-    const h = [(hg[0] - p[0]) / L, (hg[1] - p[1]) / L, (hg[2] - p[2]) / L], cl = Math.hypot(c[0] - p[0], c[1] - p[1], c[2] - p[2]) || 1;
-    const sv = [(c[0] - p[0]) / cl, (c[1] - p[1]) / cl, (c[2] - p[2]) / cl], rd = R > 1e-9 ? [o[0] / R, o[1] / R, o[2] / R] : sv;
-    let d = [lerp(sv[0], rd[0], a), lerp(sv[1], rd[1], a), lerp(sv[2], rd[2], a)];
-    if (i === 0 && sc.raw && sc.raw.pointsAt) { // where the model has the first carabiner: a belayer pulled into it pushes it up the rope
-      const e = sc.raw.pointsAt[m].map((a) => interp(a, t));
-      const hq = [p[0] + h[0] * L, p[1] + h[1] * L, p[2] + h[2] * L], q = [lerp(hq[0], e[0], w), lerp(hq[1], e[1], w), lerp(hq[2], e[2], w)];
-      out[i] = D.front ? [q[2], q[1]] : [q[0], q[1]];
-      continue;
-    }
-    const into = Math.max(0, h[0] * nn[0] + h[1] * nn[1]) - (d[0] * nn[0] + d[1] * nn[1]); // no further into the rock than it hangs
-    if (into > 0) d = [d[0] + nn[0] * into, d[1] + nn[1] * into, d[2]];
-    const dl = Math.hypot(d[0], d[1], d[2]) || 1, v = [lerp(h[0], d[0] / dl, w), lerp(h[1], d[1] / dl, w), lerp(h[2], d[2] / dl, w)], l = Math.hypot(v[0], v[1], v[2]) || 1;
-    const q = [p[0] + v[0] / l * L, p[1] + v[1] / l * L, p[2] + v[2] / l * L];
+    const p = D.P3[i], L = D.lens[i], hg = D.hang3[i], w = smooth(Math.max(pieces[i] || 0, pieces[i + 1] || 0) / 0.3);
+    const e = at ? at[i].map((a) => interp(a, t)) : D.C3[i], el = Math.hypot(e[0] - p[0], e[1] - p[1], e[2] - p[2]) || 1;
+    // turned from hanging to where the model has it, the sling as long as it is there (a belayer pulled into the first carabiner pushes it up the rope)
+    const v = [0, 1, 2].map((k) => lerp((hg[k] - p[k]) / L, (e[k] - p[k]) / el, w)), l = Math.hypot(v[0], v[1], v[2]) || 1, len = lerp(L, el, w);
+    const q = [p[0] + v[0] / l * len, p[1] + v[1] / l * len, p[2] + v[2] / l * len];
     out[i] = D.front ? [q[2], q[1]] : [q[0], q[1]];
   }
   return out;
@@ -603,9 +594,9 @@ function loopCtrl(B, C1, slack) {
   for (let i = 0; i < 16; i++) { const m = (lo + hi) / 2, c = make(m); if (bezLen(B, c[0], c[1], C1) < want) lo = m; else hi = m; }
   return make((lo + hi) / 2);
 }
-/* The rope as drawn, climber to belayer: straight from the climber to the last carabiner. Before the rope is loaded the
-   rope below is laid over the corners it would cut through (the same search as for the model), so that it never runs
-   through the rock; once caught it runs as the model has it, piece by piece. */
+/* The rope as drawn, climber to belayer: straight from the climber to the last point of its way. Before the rope is
+   loaded the rope below is laid over the corners it would cut through (ropeOver, for the picture only), so that it
+   never runs through the rock; once caught it runs as the model has it, piece by piece. */
 function ropePath(D, st) {
   const wrapOn = !D.front && st.phase !== 'caught', over = (a, sa, b, sb) => (wrapOn ? ropeOver(D.prof, [a[0], a[1], 0], sa, [b[0], b[1], 0], sb) : []);
   const n = st.path.length, top = st.path[n - 1];
@@ -893,13 +884,13 @@ function watchLive() {
     lLive.innerHTML = a.h + filmLabels(D, a.st, S.s <= 0 ? 0 : D.yh - a.st.H[1], 0, tags); return;
   }
   let h = '', ov = '';
-  const main = filmFall(tl), D = fallGeo(main);
+  const main = filmFall(tl), D = derive(S.geo, main.set);
   if (cam.pit > 0) { // the drop the rescue belayer jumps off: the ground falls away on the far side of their stance, and how deep
     const w0 = D.front ? D.belay[0] - 0.7 : D.belay[0] + 0.02, x0 = X(w0), x1 = D.front ? X(D.belay[0] + 0.7) : cam.W, xd = w0 + 12 / k;
     h += `<rect x="${n1(x0)}" y="${cam.gy - 1}" width="${n1(x1 - x0)}" height="${n1(cam.pit * k + 1)}" fill="#e6ecff"/><path d="M${n1(x0)} ${cam.gy}V${n1(cam.gy + cam.pit * k)}H${n1(x1)}" fill="none" stroke="#8ea0ff" stroke-width="3"/>`;
     h += dimV(xd, 0, -cam.pit, INK); tags.push([X(xd) + 10, Y(-cam.pit / 2), f1(cam.pit) + ' m', { anchor: 'start', g: 'drop', m: 'drop', ...FILM_LOOK.drop }]);
   }
-  ready().filter((r) => r !== main).forEach((r) => { h += actorSVG(fallGeo(r), r, S.s, { color: r.color, ghost: true }).h; });
+  ready().filter((r) => r !== main).forEach((r) => { h += actorSVG(derive(S.geo, r.set), r, S.s, { color: r.color, ghost: true }).h; });
   const a = actorSVG(D, main, S.s, { color: main.color }), st = a.st, sm = main.sc.summary;
   if (main.kind === 'anchored') ov += anchorSVG(D, st, a.br, main.set.sling); // over the belayer's legs, which would hide it
   // how far the climber has dropped and the belayer been lifted so far (upTo: the samples so far)

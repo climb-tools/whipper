@@ -1,13 +1,17 @@
 // Fuzz test of the whole fall through the page's own code: random but valid walls, quickdraws, people and settings,
 // seeded and reproducible, each checked for faults (exceptions, NaN, unsettled steps, physics wrong on its face, rope
-// through rock, contacts where the rope does not touch, jumps under tiny changes, slow falls). Finds, does not fix.
+// through rock at any instant of the fall, rope on rock it does not touch, jumps under tiny changes, slow falls).
+// The rope's way is the model's own (raw.ways, raw.pointsAt). Finds, does not fix.
 //   node tests/web/fuzz.js [--seed 1] [--cases 500] [--minutes 0] [--out file.jsonl] [--src DIR]
+//                          [--jobs N]        the cases shared out among N processes
+//                          [--rope joker]    every case on this rope
+//                          [--known a,b]     exit 1 on any class of finding but these, or an unsettled step
 //        --src DIR: load web/src/0_model.js, 0_wall.js, 1_core.js and out/whipper.wasm from DIR instead (another checkout's page)
 //   node tests/web/fuzz.js replay '<case>'      one case, every check, the falls' numbers
 //   node tests/web/fuzz.js shrink '<case>' CLASS   the smallest input that still shows CLASS
 // A case is written as the page's address options where it has them (kinks= draws= side= len= above= belayx= belayz=
 // climber= belayer= catches= rock= push= drawlen= ledge= reaction=) and fuzz-only ones for the rest (rope= device=
-// slack= cfric= grip= jump= delay= rigid= rc=rMin,rMax,near mus= the rocks' coefficients scaled).
+// slack= cfric= grip= jump= delay= rigid= mus= the rocks' coefficients scaled).
 'use strict';
 const fs = require('fs'), path = require('path');
 
@@ -91,9 +95,9 @@ function randomCase(pg, seed) {
   const set = { rope: r.pick(['cobra', 'joker']), device: r.pick(['locks', 'locks', 'tube']), slack_m: R2(r.end(0, 3)), draw_m: R2(r.end(0.1, 1.2)), climber_kg: climber, belayer_kg: belayer,
     push: r.pick([0, 0.5, 1.5]), body: r() < 0.7, rock: r.pick(['limestone', 'gneiss', 'granite']), friction: R2(r.end(0.05, 0.35)), grip: R2(r.end(0.2, 1.2)),
     jumpHeight: R2(r.end(0.1, 0.8)), jumpDelay: R2(r.end(-0.15, 0.3)), reaction: R2(r.end(0.1, 1)), ledge: r() < 0.3 ? r.pick([0, 5]) : Math.round(r.u(0, 10)) / 2 };
-  const rc = r() < 0.6 ? null : [R3(r.end(0.01, 0.2)), R2(r.end(0.2, 5)), 0.05];
+  if (r() >= 0.6) { r.end(0.01, 0.2); r.end(0.2, 5); } // two numbers no longer used, drawn so that every seed stays the case it was
   const mus = r() < 0.7 ? 1 : R2(r.end(0.5, 3));
-  return { seed, fam, mode, ctrl, draws: ds, side, len, above, belayx, belayz, set, catches, rc, mus };
+  return { seed, fam, mode, ctrl, draws: ds, side, len, above, belayx, belayz, set, catches, mus };
 }
 
 /* ---------- a case as text and back ---------- */
@@ -107,7 +111,6 @@ function toHash(c) {
   o.push('climber=' + s.climber_kg, 'belayer=' + s.belayer_kg, 'catches=' + c.catches.join(','), 'rock=' + s.rock, 'push=' + s.push, 'drawlen=' + s.draw_m, 'ledge=' + s.ledge, 'reaction=' + s.reaction);
   o.push('rope=' + s.rope, 'device=' + s.device, 'slack=' + s.slack_m, 'cfric=' + s.friction, 'grip=' + s.grip, 'jump=' + s.jumpHeight, 'delay=' + s.jumpDelay);
   if (!s.body) o.push('rigid=1');
-  if (c.rc) o.push('rc=' + c.rc.join(','));
   if (c.mus !== 1) o.push('mus=' + c.mus);
   return o.join('&');
 }
@@ -117,15 +120,14 @@ function fromHash(h) {
   return { ctrl, draws: list('draws'), side: list('side'), len: list('len'), above: n('above', 1.5), belayx: n('belayx', 1.5), belayz: n('belayz', 0), catches: (g('catches') || 'braced').split(','),
     set: { rope: g('rope') || 'cobra', device: g('device') || 'locks', slack_m: n('slack', 0.5), draw_m: n('drawlen', 0.25), climber_kg: n('climber', 70), belayer_kg: n('belayer', 70), push: n('push', 0.5), body: !g('rigid'),
       rock: g('rock') || 'limestone', friction: n('cfric', 0.17), grip: n('grip', 0.6), jumpHeight: n('jump', 0.3), jumpDelay: n('delay', 0), reaction: n('reaction', 0.5), ledge: n('ledge', 3) },
-    rc: list('rc'), mus: n('mus', 1) };
+    mus: n('mus', 1) };
 }
 
 /* ---------- putting a case on the page ---------- */
 function makeRunner(pg) {
-  const { W, ROCK_CONTACT, ROCKS, DERIVED } = pg;
-  const NEW = Object.assign({}, ROCK_CONTACT || {}), MU0 = ROCKS.map((r) => r.mu);
-  function place(c, model) {
-    if (ROCK_CONTACT) { Object.assign(ROCK_CONTACT, NEW); if (c.rc) Object.assign(ROCK_CONTACT, { rMin: c.rc[0], rMax: c.rc[1], near: c.rc[2] }); if (model) Object.assign(ROCK_CONTACT, model); }
+  const { W, ROCKS, DERIVED } = pg;
+  const MU0 = ROCKS.map((r) => r.mu);
+  function place(c) {
     ROCKS.forEach((r, i) => { r.mu = MU0[i] * (c.mus || 1); });
     DERIVED.clear();
     W.ctrl = c.ctrl.map((p) => p.slice()); W.sel = -1;
@@ -136,8 +138,8 @@ function makeRunner(pg) {
     const set = Object.assign(pg.newSet(), c.set, { catches: c.catches.slice() });
     return set;
   }
-  function restore() { if (ROCK_CONTACT) Object.assign(ROCK_CONTACT, NEW); ROCKS.forEach((r, i) => { r.mu = MU0[i]; }); DERIVED.clear(); }
-  return { place, restore, NEW };
+  function restore() { ROCKS.forEach((r, i) => { r.mu = MU0[i]; }); DERIVED.clear(); }
+  return { place, restore };
 }
 
 /* ---------- the checks ---------- */
@@ -151,7 +153,7 @@ function staticBound(rope, L, E) {
 }
 // how deep into the rock the 2D segment a-b goes (m; 0 if it stays out)
 function depthIn(pg, prof, a, b, skipEnds) {
-  let worst = 0; const N = 60;
+  let worst = 0; const N = Math.max(60, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.05)); // every 5 cm at least: a tooth of rock is not stepped over
   for (let i = 1; i < N; i++) {
     const t = i / N; if (skipEnds && (t < 0.02 || t > 0.98)) continue;
     const p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
@@ -161,8 +163,7 @@ function depthIn(pg, prof, a, b, skipEnds) {
   return worst;
 }
 const finite = (v) => typeof v === 'number' && Number.isFinite(v);
-function runCase(pg, runner, c, opt) {
-  opt = opt || {};
+function runCase(pg, runner, c) {
   const out = { fails: [], falls: [], slowest: 0 };
   const fail = (cls, detail) => out.fails.push({ cls, detail });
   let set;
@@ -176,48 +177,38 @@ function runCase(pg, runner, c, opt) {
   (D.holds || []).forEach((h, i) => { if (!(h >= 1 - 1e-9)) fail('hold-below-1', `quickdraw ${i + 1} hold ${h}`); });
   (D.contacts || []).forEach((k, i) => {
     if (!(k.hold >= 1 - 1e-9)) fail('hold-below-1', `contact ${i + 1} hold ${k.hold}`);
-    if (!finite(k.mu) || !finite(k.r) || !finite(k.len)) fail('contact-nan', `contact ${i + 1} mu ${k.mu} r ${k.r} len ${k.len}`);
+    if (!finite(k.mu) || !finite(k.len) || !finite(k.turn)) fail('contact-nan', `contact ${i + 1} mu ${k.mu} len ${k.len} turn ${k.turn}`);
   });
-  // the final rope in the side view: belayer, every point of the route (carabiners as the model settled them), climber
-  if (D.route && D.C3) {
-    const path = [[D.belay3[0], D.belay3[1]]], kinds = ['belay'];
-    let q = 0; D.route.draws.forEach((p, i) => { if (D.route.rock[i]) { path.push([p[0], p[1]]); kinds.push('rock'); } else { const cp = D.C3[q++]; path.push([cp[0], cp[1]]); kinds.push('draw'); } });
-    path.push([D.start[0], D.yh]); kinds.push('climber');
-    out.minSpan = Infinity; { let prev = D.belay3, q2 = 0; D.route.draws.forEach((p, i) => { const cp = D.route.rock[i] ? p : D.C3[q2++]; out.minSpan = Math.min(out.minSpan, Math.hypot(cp[0] - prev[0], cp[1] - prev[1], cp[2] - prev[2])); prev = cp; }); }
-    if (D.route.rock[0] || D.route.rock[D.route.rock.length - 1]) fail('contact-outside-draws', 'rock point first or last in the route');
+  // The loaded rope as the model lays it with everyone where they start, in the side view: belayer, every carabiner as
+  // it settles, the rock between, up to the last carabiner (from there the rope runs to wherever the climber is when it
+  // comes tight). throughRock: the deepest any piece of a way goes into the rock, by where along the route
+  const throughRock = (path, kinds, worst) => {
     for (let i = 0; i + 1 < path.length; i++) {
       const d = depthIn(pg, prof, path[i], path[i + 1], kinds[i] === 'rock' || kinds[i + 1] === 'rock');
-      if (d > 0.03) {
-        const where = i === 0 ? 'below-first' : i === path.length - 2 ? 'above-last' : 'between';
-        fail('rope-through-rock-' + where, `piece ${i} (${kinds[i]}→${kinds[i + 1]}) ${R2(d * 100)} cm deep`);
-      }
+      const where = kinds[i] === 'belay' ? 'below-first' : kinds[i + 1] === 'climber' || kinds[i] === 'last' ? 'above-last' : 'between';
+      if (d > (worst[where] ? worst[where].d : 0.03)) worst[where] = { d, text: `${kinds[i]}→${kinds[i + 1]} ${R2(d * 100)} cm deep` };
     }
+    return worst;
+  };
+  if (D.route && D.C3) {
+    const n = D.C3.length, path = [[D.belay3[0], D.belay3[1]]], kinds = ['belay'];
+    const rocksAfter = (i) => D.rocks.forEach((k) => { if (k.after === i) { path.push([k.p3[0], k.p3[1]]); kinds.push('rock'); } });
+    rocksAfter(-1);
+    D.C3.forEach((cp, i) => { path.push([cp[0], cp[1]]); kinds.push('draw'); if (i + 1 < n) rocksAfter(i); });
+    out.minSpan = Infinity; { let prev = D.belay3; D.C3.forEach((cp) => { out.minSpan = Math.min(out.minSpan, Math.hypot(cp[0] - prev[0], cp[1] - prev[1], cp[2] - prev[2])); prev = cp; }); }
+    for (const [where, w] of Object.entries(throughRock(path, kinds, {}))) fail('rope-through-rock-' + where, 'before the fall: ' + w.text);
     D.C3.forEach((cp, i) => { if (cp[1] > 0 && cp[1] < prof.top[1] && pg.inRock(prof, [cp[0], cp[1]], 0)) { const nr = pg.nearest(prof, [cp[0], cp[1]]), d = nr.dd; if (d > 0.03) fail('carabiner-in-rock', `quickdraw ${i + 1} carabiner ${R2(d * 100)} cm in the rock, nearest rock ${Math.round(pg.at(prof, nr.s).ang)}° past vertical, its bolt's ${Math.round(pg.at(prof, W.draws[i]).ang)}°`); } });
-    // a contact of several corners goes to the model as one point where the rope in and out meet: how much longer is the rope that way?
-    (D.contacts || []).forEach((k, n) => {
-      if (k.at == null || k.idx.length < 2) return;
-      const i = k.at + 1, a = path[i - 1], X = path[i], b = path[i + 1], cs = k.idx.map((x) => D.rocks[x].p3);
-      let over = 0, prev = a; for (const c3 of cs.concat([b])) { over += Math.hypot(c3[0] - prev[0], c3[1] - prev[1]); prev = c3; }
-      const via = Math.hypot(X[0] - a[0], X[1] - a[1]) + Math.hypot(b[0] - X[0], b[1] - X[1]);
-      if (via - over > 0.05) fail('contact-rope-too-long', `contact ${n + 1} of ${k.idx.length} corners: ${R2((via - over) * 100)} cm more rope through its one point than over its corners`);
-    });
-    // each rock point must lie on the rock, and the rope without it must cut the rock
+    // each point on the rock must lie on the rock, and the rope without it must cut the rock or touch it
     path.forEach((p, i) => {
-      if (kinds[i] !== 'rock') return;
+      if (kinds[i] !== 'rock' || i + 1 >= path.length) return;
       const nr = pg.nearest(prof, p), inside = pg.inRock(prof, p, 0);
-      if (nr.dd > 0.03) fail(inside ? 'contact-point-in-rock' : 'contact-point-in-air', `route point ${i} ${R2(nr.dd * 100)} cm ${inside ? 'inside' : 'off'} the rock`);
+      if (nr.dd > 0.03) fail(inside ? 'contact-point-in-rock' : 'contact-point-in-air', `point ${i} of the rope's way ${R2(nr.dd * 100)} cm ${inside ? 'inside' : 'off'} the rock`);
       const a = path[i - 1], b = path[i + 1];
-      let clear = 1e9; for (let t = 0.01; t < 1; t += 0.01) { const q = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; clear = Math.min(clear, pg.inRock(prof, q, 0) ? 0 : pg.nearest(prof, q).dd); }
-      if (clear > 0.01) fail('contact-not-touching', `route point ${i}: the rope from ${kinds[i - 1]} to ${kinds[i + 1]} clears the rock by ${R2(clear * 100)} cm without it`);
+      // looked at every centimetre: a tooth of rock is not stepped over
+      const dt = 0.01 / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1);
+      let clear = 1e9; for (let t = dt; t < 1; t += dt) { const q = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; clear = Math.min(clear, pg.inRock(prof, q, 0) ? 0 : pg.nearest(prof, q).dd); if (!clear) break; }
+      if (clear > 0.01) fail('contact-not-touching', `point ${i} of the rope's way: the rope from ${kinds[i - 1]} to ${kinds[i + 1]} clears the rock by ${R2(clear * 100)} cm without it`);
     });
-  }
-  // old against new: each contact holds at least as much as with every radius rMin
-  let Dold = null;
-  if (pg.ROCK_CONTACT && (D.contacts || []).length) {
-    runner.place(c, { rMax: 0 }); Dold = pg.derive(W, set);
-    if (Dold.contacts.length !== D.contacts.length) fail('old-new-contacts-differ', `${Dold.contacts.length} old, ${D.contacts.length} new`);
-    else D.contacts.forEach((k, i) => { if (k.hold < Dold.contacts[i].hold - 1e-9) fail('new-holds-less', `contact ${i + 1} ${k.hold} < ${Dold.contacts[i].hold}`); });
-    set = runner.place(c); D = pg.derive(W, set);
   }
   for (const kind of c.catches) {
     let res; t0 = now();
@@ -228,12 +219,31 @@ function runCase(pg, runner, c, opt) {
       fail(legit ? 'refused-by-rule' : 'refused-unexpected', kind + ': ' + res.error); out.falls.push({ kind, error: res.error }); continue;
     }
     const s = res.summary, se = res.series, raw = res.raw || pg.lastLead(); // an older page keeps no raw: the model's last answer
-    out.falls.push({ kind, ms, s, raw, passes: raw.passes || 1 });
-    // the contacts of the whole fall (rockMean), when the fall was simulated a second time with them
-    (res.route2 ? res.route2.contacts : []).forEach((k, i) => {
-      if (!(k.hold >= 1 - 1e-9) || !finite(k.mu) || !finite(k.r) || !finite(k.len) || !finite(k.turn)) fail('mean-contact-nan', `${kind}: contact ${i + 1} turn ${k.turn} hold ${k.hold} mu ${k.mu} len ${k.len}`);
-    });
-    if (ms > 500) fail('slow', `${kind} ${Math.round(ms)} ms, ${raw.steps} steps`);
+    out.falls.push({ kind, ms, s, raw });
+    // The rope at every other recorded instant of the catch, as the model has it then: belayer, the carabiners and the
+    // rock on its way, climber. It may not run through the rock, and no carabiner may be in it
+    if (raw.ways && raw.ways.length && D.C3) {
+      const worst = {}, n = D.C3.length; let deepQ = null;
+      for (let i = 0; i < raw.ways.length; i += 2) {
+        // a belayer who has jumped off a drop is below the ground the wall stands on, which the outline knows nothing of
+        const way = raw.ways[i], dropped = raw.belayerUp[i] < -0.05, path = dropped ? [] : [[D.belay3[0] + D.hdx * raw.belayerAlong[i], D.belay3[1] + raw.belayerUp[i]]], kinds = dropped ? [] : ['belay'];
+        for (let k = 0; k + 1 < way.length; k += 2) {
+          if (way[k] >= 0) { const q = raw.pointsAt[way[k]]; path.push([q[0][i], q[1][i]]); kinds.push(way[k] === n - 1 ? 'last' : 'draw'); }
+          else { const cp = prof.pts[-1 - way[k]]; path.push([cp[0], cp[1]]); kinds.push('rock'); }
+        }
+        path.push([raw.climberOut[i], raw.height[i]]); kinds.push('climber');
+        throughRock(path, kinds, worst);
+        path.forEach((p, k) => {
+          if (kinds[k] !== 'draw' && kinds[k] !== 'last' || !(p[1] > 0 && p[1] < prof.top[1]) || !pg.inRock(prof, p, 0)) return;
+          const d = pg.nearest(prof, p).dd; if (d > (deepQ ? deepQ.d : 0.03)) deepQ = { d, text: `quickdraw ${way[2 * (k - kinds.indexOf('belay') - 1)] + 1} carabiner ${R2(d * 100)} cm in the rock ${R2(i * raw.dt)} s after the rope comes tight` };
+        });
+      }
+      for (const [where, w] of Object.entries(worst)) fail('rope-through-rock-' + where, `${kind}: ${w.text}`);
+      if (deepQ) fail('carabiner-in-rock', `${kind}: ${deepQ.text}`);
+    }
+    (raw.rockLoads || []).forEach((k, i) => { if (!finite(k.kN) || k.kN < -1e-9 || !finite(k.turn)) fail('rock-load-nan', `${kind}: edge ${i + 1} load ${k.kN} turn ${k.turn}`); });
+    if (ms > 500 && !process.argv.includes('--worker')) fail('slow', // (not among several at once: they slow each other)
+      `${kind} ${Math.round(ms)} ms, ${raw.steps} steps`);
     const nums = ['free_fall_m', 'impact_speed_m_s', 'peak_climber_kN', 'peak_belayer_kN', 'peak_top_draw_kN', 'total_fall_m', 'lowest_height_m', 'rope_out_m', 'belayer_travel_m', 'belayer_lift_m', 'time_of_peak_s'];
     const bad = nums.filter((k) => !finite(s[k])).concat(s.peak_draw_loads_kN.some((v) => !finite(v)) ? ['peak_draw_loads'] : [], s.peak_rock_loads_kN.some((v) => !finite(v)) ? ['peak_rock_loads'] : []);
     if (bad.length) fail('nan-summary', kind + ': ' + bad.map((k) => k + '=' + s[k]).join(' '));
@@ -248,8 +258,8 @@ function runCase(pg, runner, c, opt) {
     if (!ground && s.lowest_height_m < pg.HARNESS_M - 0.05) fail('below-ground-no-hit', `${kind}: lowest ${s.lowest_height_m}`);
     // rope paid out at least the taut way through the carabiners to the climber
     if (kind === 'braced' && D.C3 && !ground) {
-      let way = 0, prev = D.belay3, q = 0;
-      D.route.draws.forEach((p, i) => { const cp = D.route.rock[i] ? p : D.C3[q++]; way += Math.hypot(cp[0] - prev[0], cp[1] - prev[1], cp[2] - prev[2]); prev = cp; });
+      let way = 0, prev = D.belay3;
+      D.C3.forEach((cp) => { way += Math.hypot(cp[0] - prev[0], cp[1] - prev[1], cp[2] - prev[2]); prev = cp; });
       way += Math.max(0, D.yh - prev[1]) + set.slack_m;
       if (s.rope_out_m < way - 0.02) fail('rope-out-short', `${kind}: rope out ${R3(s.rope_out_m)} < taut way ${R3(way)}`);
     }
@@ -262,7 +272,12 @@ function runCase(pg, runner, c, opt) {
     }
     const vEnd = raw.speed && raw.speed.length ? raw.speed[raw.speed.length - 1] : 0;
     if (!ground && vEnd > 0.5) fail('ends-while-falling', `${kind}: the climber still comes down at ${R2(vEnd)} m/s when the simulation ends (belayer lifted ${R2(s.belayer_lift_m)} m)`);
-    if (s.peak_top_draw_kN < s.peak_climber_kN * 0.99 - 0.02 && !ground) fail('top-draw-below-climber', `${kind}: top draw ${R2(s.peak_top_draw_kN)} < climber ${R2(s.peak_climber_kN)}`);
+    // Something holds the fall: what the quickdraws, the rock under the rope and the belayer hold together is at least
+    // the pull of the climber's rope. No one of them need hold that much: the last quickdraw on a long sling hangs slack
+    // under a shorter one on a bolt close below it, and a rope that turns less than 60° over a point loads it with less
+    // than its own pull
+    const held = s.peak_belayer_kN + s.peak_draw_loads_kN.reduce((a, v) => a + v, 0) + s.peak_rock_loads_kN.reduce((a, v) => a + v, 0);
+    if (held < s.peak_climber_kN * 0.99 - 0.02 && !ground) fail('nothing-holds-the-fall', `${kind}: quickdraws, rock and belayer together ${R2(held)} < climber ${R2(s.peak_climber_kN)} kN`);
     // the climber and the belayer against the rock
     let deepC = 0, deepB = 0, belowB = 0;
     if (D.C3) se.climber_height_m.forEach((y, i) => { const p = [se.climber_out_m[i], y]; if (y > 0.05 && y < prof.top[1] && pg.inRock(prof, p, 0)) deepC = Math.max(deepC, pg.nearest(prof, p).dd); });
@@ -273,12 +288,6 @@ function runCase(pg, runner, c, opt) {
     if (!s.belayer_hit && !s.belayer_hit_wall && !ground && s.peak_belayer_kN > s.peak_climber_kN * 1.05 + 0.05) fail('belayer-above-climber', `${kind}: belayer ${R2(s.peak_belayer_kN)} > climber ${R2(s.peak_climber_kN)} kN, ${raw.unsettled} unsettled`);
     if (deepB > 0.05) fail('belayer-in-rock', `${kind}: ${R2(deepB * 100)} cm into the rock`);
     if (belowB < 0 && kind !== 'rescue') fail('belayer-below-ground', `${kind}: ${R2(belowB)} m`);
-    // old against new on the fall: more rock friction may not let more force through to the belayer
-    if (Dold && opt.oldFalls !== false && kind === c.catches[0]) {
-      runner.place(c, { rMax: 0 }); const ro = pg.modelRun(set, kind); set = runner.place(c); pg.derive(W, set);
-      if (!ro.error && ro.summary.peak_belayer_kN < s.peak_belayer_kN * 0.98 - 0.02) fail('new-belayer-more', `${kind}: belayer ${R2(s.peak_belayer_kN)} new > ${R2(ro.summary.peak_belayer_kN)} old`);
-      out.old = ro.error ? null : { climber: ro.summary.peak_climber_kN, belayer: ro.summary.peak_belayer_kN };
-    }
   }
   runner.restore();
   return out;
@@ -299,16 +308,18 @@ function perturb(c, r) {
 /* ---------- the run ---------- */
 async function main() {
   const argv = process.argv.slice(2), arg = (k, d) => { const i = argv.indexOf('--' + k); return i < 0 ? d : argv[i + 1]; };
+  const seed0 = +arg('seed', 1), cases = +arg('cases', 300), minutes = +arg('minutes', 0), outFile = arg('out'), t0 = Date.now();
+  const single = argv[0] === 'replay' || argv[0] === 'shrink', jobs = single || minutes ? 1 : Math.max(1, Math.min(cases, +arg('jobs', 1)));
+  if (jobs > 1) return report(await farm(arg, seed0, cases, jobs, outFile), t0, outFile, arg('known'));
   const pg = await loadPage(arg('src')), runner = makeRunner(pg);
   if (argv[0] === 'replay') return replay(pg, runner, argv[1]);
   if (argv[0] === 'shrink') return shrink(pg, runner, argv[1], argv[2]);
-  const seed0 = +arg('seed', 1), cases = +arg('cases', 300), minutes = +arg('minutes', 0), outFile = arg('out'), t0 = Date.now();
   const stats = { cases: 0, valid: 0, falls: 0, classes: {}, slow: [], jumps: [], unsettled: [], badWallsOk: 0, badWallsBad: [] };
   const write = (o) => { if (outFile) fs.appendFileSync(outFile, JSON.stringify(o) + '\n'); };
   // walls the page must refuse, and what the engine says to them
-  for (const [name, mk] of Object.entries(BAD)) {
+  for (const [name, mk] of Object.entries(arg('worker') > 0 ? {} : BAD)) { // of several workers the first does these
     const c = mk(), why = pg.validate(c);
-    const q = { rope: 0, climberKg: 70, belayerKg: 70, catch: 0, slipN: 0, above: 1, slack: 0.5, friction: 0.17, exponent: 0.22, groundFriction: 0.6, drawLength: 0.25, jumpHeight: 0.3, jumpDelay: 0, reaction: 0.5, ledge: 0, wall: c, standoff: 0.34, pushOff: 0.5, belay: [1.5, 1, 0], draws: [[0.3, 5, 0]] };
+    const q = { rope: 0, climberKg: 70, belayerKg: 70, catch: 0, slipN: 0, above: 1, slack: 0.5, friction: 0.17, exponent: 1 / 3, groundFriction: 0.6, drawLength: 0.25, jumpHeight: 0.3, jumpDelay: 0, reaction: 0.5, ledge: 0, wall: c, standoff: 0.34, pushOff: 0.5, belay: [1.5, 1, 0], draws: [[0.3, 5, 0]] };
     let eng; try { eng = pg.runLead(q); } catch (e) { eng = { error: 'EXCEPTION ' + e.message }; }
     const rec = { bad: name, page: why, engine: eng.error || 'accepted' };
     if (!why) stats.badWallsBad.push(rec); else stats.badWallsOk++;
@@ -319,6 +330,7 @@ async function main() {
     const seed = seed0 + n, c = randomCase(pg, seed);
     stats.cases++;
     if (c.invalid) continue;
+    if (arg('rope')) c.set.rope = arg('rope'); // every case on one rope
     stats.valid++;
     const r = rng(seed ^ 0x9e3779b9);
     // a few cases on purpose too heavy for their belayer: must be refused
@@ -328,7 +340,7 @@ async function main() {
     const heavy = c.set.belayer_kg && c.set.climber_kg >= 2 * c.set.belayer_kg;
     if (heavy) { res.fails = res.fails.filter((f) => !(f.cls === 'refused-by-rule' && /twice/.test(f.detail))); if (res.falls.some((f) => !f.error)) res.fails.push({ cls: 'accepted-should-refuse', detail: 'climber ≥ 2× belayer accepted' }); }
     for (const f of res.fails) { (stats.classes[f.cls] = stats.classes[f.cls] || { n: 0, cases: new Set(), first: null }).n++; stats.classes[f.cls].cases.add(seed); if (!stats.classes[f.cls].first) stats.classes[f.cls].first = { seed, hash: toHash(c), detail: f.detail }; }
-    res.falls.forEach((f) => { if (f.raw) stats.unsettled.push({ seed, fam: c.fam, kind: f.kind, n: f.raw.unsettled, steps: f.raw.steps, hitDraw: !!f.s.belayer_hit, hitWall: !!f.s.belayer_hit_wall, ground: !!f.s.ground_hit, minSpan: res.minSpan, contacts: res.contacts, body: c.set.body, draws: c.draws.length, ms: f.ms, passes: f.passes, len: c.len ? Math.max(...c.len) : c.set.draw_m, peaks: f.s ? [f.s.peak_climber_kN, f.s.peak_belayer_kN, f.s.peak_top_draw_kN] : null }); });
+    res.falls.forEach((f) => { if (f.raw) stats.unsettled.push({ seed, fam: c.fam, kind: f.kind, n: f.raw.unsettled, steps: f.raw.steps, hitDraw: !!f.s.belayer_hit, hitWall: !!f.s.belayer_hit_wall, ground: !!f.s.ground_hit, minSpan: res.minSpan, contacts: res.contacts, body: c.set.body, draws: c.draws.length, ms: f.ms, len: c.len ? Math.max(...c.len) : c.set.draw_m, peaks: f.s ? [f.s.peak_climber_kN, f.s.peak_belayer_kN, f.s.peak_top_draw_kN] : null }); });
     stats.slow.push({ seed, ms: res.slowest, fam: c.fam, draws: c.draws.length }); stats.slow.sort((a, b) => b.ms - a.ms); stats.slow.length = Math.min(stats.slow.length, 10);
     if (res.fails.length) write({ seed, fam: c.fam, hash: toHash(c), fails: res.fails, contacts: res.contacts });
     // a tiny change must change the results a little
@@ -336,7 +348,7 @@ async function main() {
       const [k, what] = perturb(c, r), base = res.falls[0];
       k.catches = [base.kind];
       if (!pg.validate(k.ctrl) && pg.fitDraws(k.draws, pg.makeProf(k.ctrl))) {
-        const res2 = runCase(pg, runner, k, { oldFalls: false }), f2 = res2.falls[0];
+        const res2 = runCase(pg, runner, k), f2 = res2.falls[0];
         if (f2 && f2.s) {
           const a = base.s, b = f2.s, dP = Math.abs(b.peak_climber_kN - a.peak_climber_kN) / Math.max(0.5, a.peak_climber_kN), dB = Math.abs(b.peak_belayer_kN - a.peak_belayer_kN) / Math.max(0.5, a.peak_belayer_kN), dF = Math.abs(b.total_fall_m - a.total_fall_m);
           const j = { seed, what, kind: base.kind, dP, dB, dF, a: [R2(a.peak_climber_kN), R2(a.peak_belayer_kN), R2(a.total_fall_m)], b: [R2(b.peak_climber_kN), R2(b.peak_belayer_kN), R2(b.total_fall_m)],
@@ -348,33 +360,69 @@ async function main() {
     }
     if (stats.cases % 50 === 0) process.stderr.write(`${stats.cases} cases, ${stats.falls} falls, ${Math.round((Date.now() - t0) / 1000)} s\n`);
   }
+  for (const v of Object.values(stats.classes)) v.cases = [...v.cases];
+  if (arg('worker') != null) { process.stdout.write('@@stats ' + JSON.stringify(stats) + '\n'); return; }
+  report(stats, t0, outFile, arg('known'));
+}
+/* The cases shared out among `jobs` processes, each with its own run of seeds; what they found, put together. */
+async function farm(arg, seed0, cases, jobs, outFile) {
+  const { spawn } = require('child_process'), per = Math.ceil(cases / jobs), parts = [];
+  for (let i = 0; i * per < cases; i++) parts.push(new Promise((done, fail) => {
+    const args = [__filename, '--seed', seed0 + i * per, '--cases', Math.min(per, cases - i * per), '--worker', i];
+    for (const k of ['src', 'rope']) if (arg(k)) args.push('--' + k, arg(k));
+    if (outFile) args.push('--out', outFile + '.' + i);
+    const c = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'ignore'] });
+    let text = ''; c.stdout.on('data', (d) => { text += d; });
+    c.on('close', (code) => { const line = text.split('\n').find((l) => l.startsWith('@@stats ')); if (code || !line) fail(new Error(`fuzz worker ${i} ended with code ${code}: ${text.slice(-500)}`)); else done(JSON.parse(line.slice(8))); });
+  }));
+  const all = await Promise.all(parts), stats = { cases: 0, valid: 0, falls: 0, classes: {}, slow: [], jumps: [], unsettled: [], badWallsOk: 0, badWallsBad: [] };
+  for (const w of all) {
+    for (const k of ['cases', 'valid', 'falls', 'badWallsOk']) stats[k] += w[k];
+    for (const k of ['slow', 'jumps', 'unsettled', 'badWallsBad']) stats[k].push(...w[k]);
+    for (const [k, v] of Object.entries(w.classes)) { const m = stats.classes[k] = stats.classes[k] || { n: 0, cases: [], first: null }; m.n += v.n; m.cases.push(...v.cases); if (!m.first || v.first.seed < m.first.seed) m.first = v.first; }
+  }
+  stats.slow.sort((a, b) => b.ms - a.ms); stats.slow.length = Math.min(stats.slow.length, 10);
+  stats.jumps.sort((x, y) => Math.max(y.dP, y.dB, y.dF / 3) - Math.max(x.dP, x.dB, x.dF / 3)); stats.jumps.length = Math.min(stats.jumps.length, 12);
+  if (outFile) { // the workers' records in one file, in the order of the seeds
+    fs.writeFileSync(outFile, '');
+    all.forEach((_, i) => { const f = outFile + '.' + i; if (fs.existsSync(f)) { fs.appendFileSync(outFile, fs.readFileSync(f)); fs.unlinkSync(f); } });
+  }
+  return stats;
+}
+/* What a run found. With `known` (names of classes, with commas between), exit 1 when it found anything else or a
+   step of the rope solver did not settle: the run as a gate. */
+function report(stats, t0, outFile, known) {
   console.log(`cases ${stats.cases}, valid ${stats.valid}, falls ${stats.falls}, ${Math.round((Date.now() - t0) / 1000)} s; refused walls: ${stats.badWallsOk} of ${Object.keys(BAD).length} by the page`);
   stats.badWallsBad.forEach((b) => console.log('  NOT REFUSED by the page:', JSON.stringify(b)));
-  for (const [k, v] of Object.entries(stats.classes).sort((a, b) => b[1].cases.size - a[1].cases.size)) console.log(`${k.padEnd(32)} ${String(v.n).padStart(6)} times in ${String(v.cases.size).padStart(5)} cases; first: seed ${v.first.seed}: ${v.first.detail}\n    ${v.first.hash}`);
+  for (const [k, v] of Object.entries(stats.classes).sort((a, b) => b[1].cases.length - a[1].cases.length)) console.log(`${k.padEnd(32)} ${String(v.n).padStart(6)} times in ${String(v.cases.length).padStart(5)} cases; first: seed ${v.first.seed}: ${v.first.detail}\n    ${v.first.hash}`);
   console.log('slowest:', stats.slow.map((s) => `${s.seed} ${Math.round(s.ms)} ms (${s.fam}, ${s.draws} draws)`).join('; '));
   console.log('largest jumps:'); stats.jumps.forEach((j) => console.log('  ' + JSON.stringify(j)));
   const fams = {}; stats.unsettled.filter((u) => u.n).forEach((u) => { fams[u.fam + '/' + u.kind] = (fams[u.fam + '/' + u.kind] || 0) + 1; });
   console.log('unsettled by wall family/catch:', JSON.stringify(fams));
-  if (outFile) fs.appendFileSync(outFile, JSON.stringify({ summary: true, cases: stats.cases, valid: stats.valid, falls: stats.falls, classes: Object.fromEntries(Object.entries(stats.classes).map(([k, v]) => [k, { n: v.n, cases: v.cases.size, first: v.first }])), slow: stats.slow, jumps: stats.jumps }) + '\n');
+  if (outFile) fs.appendFileSync(outFile, JSON.stringify({ summary: true, cases: stats.cases, valid: stats.valid, falls: stats.falls, classes: Object.fromEntries(Object.entries(stats.classes).map(([k, v]) => [k, { n: v.n, cases: v.cases.length, first: v.first }])), slow: stats.slow, jumps: stats.jumps }) + '\n');
   if (outFile) fs.writeFileSync(outFile.replace(/\.jsonl$/, '') + '.falls.json', JSON.stringify(stats.unsettled));
+  if (known != null) {
+    const news = Object.keys(stats.classes).filter((k) => !known.split(',').includes(k)), uns = stats.unsettled.filter((u) => u.n).length;
+    if (news.length || uns || stats.badWallsBad.length) { console.log(`FAIL: ${news.length ? 'new classes ' + news.join(', ') : ''}${uns ? ` ${uns} falls with unsettled steps` : ''}${stats.badWallsBad.length ? ' a bad wall not refused' : ''}`); process.exit(1); }
+    console.log('ok: nothing but the known classes (' + known + ')');
+  }
 }
 function replay(pg, runner, hash) {
   const c = fromHash(hash), res = runCase(pg, runner, c);
   console.log(`contacts ${res.contacts}, rock points ${res.rockPts}, derive ${R2(res.deriveMs)} ms`);
   res.falls.forEach((f) => { if (f.error) { console.log(f.kind, 'REFUSED', f.error); return; } const s = f.s; console.log(`${f.kind.padEnd(7)} climber ${R2(s.peak_climber_kN)} belayer ${R2(s.peak_belayer_kN)} top ${R2(s.peak_top_draw_kN)} kN, fall ${R2(s.total_fall_m)} free ${R2(s.free_fall_m)} low ${R2(s.lowest_height_m)} out ${R2(s.rope_out_m)} m, uns ${f.raw.unsettled}/${f.raw.steps}, ${Math.round(f.ms)} ms${s.ground_hit ? ', GROUND' : ''}${s.belayer_hit ? ', HITDRAW' : ''}${s.belayer_hit_wall ? ', HITWALL' : ''}`); });
-  if (res.old) console.log('old model (rMax 0), first catch: climber', R2(res.old.climber), 'belayer', R2(res.old.belayer));
   res.fails.forEach((f) => console.log('FAIL', f.cls, f.detail));
   return res;
 }
 /* the smallest case that still shows the class: fewer catches, quickdraws, kinks, plainer settings */
 function shrink(pg, runner, hash, cls) {
   let c = fromHash(hash);
-  const shows = (k) => { if (pg.validate(k.ctrl) || !pg.fitDraws(k.draws, pg.makeProf(k.ctrl))) return false; try { return runCase(pg, runner, k, { oldFalls: /belayer-more/.test(cls) }).fails.some((f) => f.cls === cls); } catch (e) { return false; } };
+  const shows = (k) => { if (pg.validate(k.ctrl) || !pg.fitDraws(k.draws, pg.makeProf(k.ctrl))) return false; try { return runCase(pg, runner, k).fails.some((f) => f.cls === cls); } catch (e) { return false; } };
   if (!shows(c)) { console.log('does not show', cls); return; }
   const tries = (k) => { const out = [];
     if (k.catches.length > 1) k.catches.forEach((x) => out.push(Object.assign({}, k, { catches: [x] })));
     if (k.side) out.push(Object.assign({}, k, { side: null })); if (k.len) out.push(Object.assign({}, k, { len: null }));
-    if (k.rc) out.push(Object.assign({}, k, { rc: null })); if (k.mus !== 1) out.push(Object.assign({}, k, { mus: 1 }));
+    if (k.mus !== 1) out.push(Object.assign({}, k, { mus: 1 }));
     for (let i = 0; i < k.draws.length && k.draws.length > 1; i++) { const d = k.draws.slice(); d.splice(i, 1); const sd = k.side && k.side.slice(), ln = k.len && k.len.slice(); if (sd) sd.splice(i, 1); if (ln) ln.splice(i, 1); out.push(Object.assign({}, k, { draws: d, side: sd, len: ln })); }
     for (let j = 1; j < k.ctrl.length - 1; j++) { const cc = k.ctrl.slice(); cc.splice(j, 1); out.push(Object.assign({}, k, { ctrl: cc })); }
     const D = { rope: 'cobra', device: 'locks', slack_m: 0.5, draw_m: 0.25, climber_kg: 70, belayer_kg: 70, push: 0.5, body: true, rock: 'limestone', friction: 0.17, grip: 0.6, jumpHeight: 0.3, jumpDelay: 0, reaction: 0.5, ledge: 3 };

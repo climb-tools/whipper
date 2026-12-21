@@ -161,7 +161,7 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   const rubs = await js(`document.querySelectorAll('#lLive .rub').length`), rockRows = await js(`document.querySelectorAll('#qd tr.rk').length`);
   const derivedRock = await js(`[window.whipper.derived().rocks.length, window.whipper.derived().contacts.length]`);
   check(rubs >= 1 && rubs === derivedRock[0] && rockRows === derivedRock[1], `on a roof the loaded rope lies on the rock at its corners (${rubs} corner(s), ${rockRows} contact(s) in the table)`);
-  check(/^Rope on rock · 0\.06 m$/.test(await js(`document.querySelector('#qd tr.rk td').textContent`)) && await js(`[...document.querySelectorAll('#lLive text')].some((t) => /^rope on rock 0\.06 m, turns 69°$/.test(t.textContent))`),
+  check(/^Rope on rock · 0\.06 m$/.test(await js(`document.querySelector('#qd tr.rk td').textContent`)) && await js(`[...document.querySelectorAll('#lLive text')].some((t) => /^rope on rock 0\.06 m, turns 67°$/.test(t.textContent))`),
     `the table and the picture give the contact's length: a sharp lip, 5 cm rounding times its turn (${await js(`document.querySelector('#qd tr.rk td').textContent`)})`);
   const holdRock = await js(`parseFloat(document.querySelector('#qd tr.rk td:last-child').title.replace(/^\\D+/, ''))`);
   await group('fine');
@@ -661,10 +661,11 @@ for (const [name, w, h, mobile] of [['desk', 1440, 1000, false], ['phone', 390, 
   await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`); await frames();
   check(/^Wall angle/.test(await dock()), 'Escape goes back to the angle of the whole wall');
   await press('[data-act="reset"]'); await frames();
-  // the default fall gives the numbers it always gave (the soft catch 8.5 km/h into the wall, not 8.4, since the first quickdraw is a sling a belayer pushes up)
+  // the default fall gives the numbers it gave when the engine laid the rope's way for itself (the belayer of the soft catch pushes the first carabiner up its sling, and is lifted 2.1 m, not 2.0), and since the body's spring is 8 kN/m, not 10: a tenth less in eight of the numbers
+  // and since carabiner friction falls with the load to the power of a third, where it was 0.22: a tenth less on the belayer in two catches, a tenth more or less in four lengths
   await go(URL_ + '?' + name + 'n#tab=results&catches=braced,soft,hard,rescue&bar=1');
   const nums = await js(`window.whipper.all().map((f) => { const s = f.sc.summary; return [f.kind, s.peak_climber_kN, s.peak_belayer_kN, s.total_fall_m, s.lowest_height_m, s.rope_out_m, s.climber_wall_km_h].map((v, i) => (i ? v.toFixed(1) : v)).join(' '); }).join(' | ')`);
-  check(nums === 'braced 2.5 1.5 7.3 15.1 22.4 9.8 | soft 2.1 1.1 8.0 14.5 22.4 8.5 | hard 2.8 1.6 6.9 15.5 22.4 10.7 | rescue 3.0 2.0 5.9 16.5 22.4 12.4', `the example gives the numbers it gave before the wall had kinks (${nums})`);
+  check(nums === 'braced 2.5 1.4 7.3 15.1 22.4 9.6 | soft 2.1 1.1 8.0 14.5 22.4 8.1 | hard 2.7 1.6 7.0 15.5 22.4 10.5 | rescue 2.9 1.9 5.9 16.5 22.4 12.0', `the example gives the numbers it gave before (${nums})`);
   // a roof: every catch is simulated, and the rope lies on its corners
   await go(URL_ + '?' + name + 'o#tab=results&shape=roof&catches=braced,soft,hard,rescue&s=0&bar=1');
   const roof = await js(`[window.whipper.all().filter((f) => f.sc && !f.error).length, window.whipper.derived().rocks.length, document.querySelectorAll('#lLive .rub').length]`);

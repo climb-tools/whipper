@@ -368,9 +368,73 @@ pub fn simulate(
     out
 }
 
+/// A rope of the paper's law from the impact force on its data sheet, in kN.
+///
+/// The paper found the same ratio of cubic to linear frequency in both its
+/// ropes (0.523 and 0.521) and a damping close to the linear frequency
+/// (1.00 and 1.04 times it). Holding those, a rope has one free number,
+/// and this is the rope whose standard drop test gives that impact force.
+/// Built so, the paper's own two ropes come out within 1 % in the force of
+/// an ordinary fall and within 3 % in its stretch (`examples/rope_fit.rs`).
+/// It is for simulating measured falls on a rope the paper did not fit.
+pub fn rope_from_impact_force(impact_force_kn: f64) -> Rope {
+    let family = |omega1: f64| {
+        Rope::from_paper_fit(
+            "from its impact force",
+            omega1,
+            0.522 * omega1,
+            1.02 * omega1,
+        )
+    };
+    let force = |omega1: f64| {
+        let fall = Fall::uiaa();
+        simulate(
+            &family(omega1),
+            &fall,
+            SlackModel::Unilateral,
+            1e-4,
+            1.5,
+            1000,
+        )
+        .peak_force
+            / 1e3
+    };
+    let (mut low, mut high) = (3.0, 16.0);
+    for _ in 0..40 {
+        let middle = 0.5 * (low + high);
+        if force(middle) < impact_force_kn {
+            low = middle;
+        } else {
+            high = middle;
+        }
+    }
+    family(0.5 * (low + high))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_rope_from_its_impact_force_has_it_and_is_near_the_papers() {
+        let fall = Fall::uiaa();
+        for (kn, paper) in [(9.11, Rope::cobra()), (8.25, Rope::joker())] {
+            let rope = rope_from_impact_force(kn);
+            let out = simulate(&rope, &fall, SlackModel::Unilateral, 1e-4, 1.5, 1000);
+            assert!(
+                (out.peak_force / 1e3 - kn).abs() < 0.01,
+                "{}",
+                out.peak_force
+            );
+            // the paper's fit of that rope: the linear part within 3 %
+            assert!(
+                (rope.ea1 / paper.ea1 - 1.0).abs() < 0.03,
+                "{} {}",
+                rope.ea1,
+                paper.ea1
+            );
+        }
+    }
     use SlackModel::{PaperExact, Unilateral};
 
     const DT: f64 = 1e-5;

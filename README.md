@@ -32,9 +32,11 @@ Open `out/whipper.html` in a browser, or serve it:
 
 ## Test
 
-    make test       # the model's tests, the wasm against the native program, corner cases
+    make test       # the quick gate, under a minute: the model's tests, the wasm against the native program, measured falls, 180 random falls
+    make deep       # the slow gate, a few minutes: lint, 300 random falls, corner cases, the UI test, speed
     make lint       # cargo fmt --check, cargo clippy -D warnings, the JavaScript parses
     make uitest     # drives the served page in headless Chromium, desk and phone at once (run make serve first)
+    make validate   # the model against measured falls (data/cases), and against its own last numbers
     make bench      # engine speed
 
 ## Publish

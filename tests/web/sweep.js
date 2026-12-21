@@ -4,7 +4,7 @@
 const loadPage = require('./pagecore');
 let api; // the page's model code: loadModel, runLead, runRoute
 const rad = (d) => d * Math.PI / 180;
-const base = { bodyK: 10000, bodyC: 800, rope: 0, climberKg: 75, belayerKg: 85, catch: 0, slipN: 0, above: 1.5, slack: 0.5, friction: 0.17, exponent: 0.22, groundFriction: 0.6, drawLength: 0.25, jumpHeight: 0.5, jumpDelay: 0, reaction: 0.5, ledge: 3 };
+const base = { bodyK: 8000, bodyC: 800, rope: 0, climberKg: 75, belayerKg: 85, catch: 0, slipN: 0, above: 1.5, slack: 0.5, friction: 0.17, exponent: 1 / 3, groundFriction: 0.6, drawLength: 0.25, jumpHeight: 0.5, jumpDelay: 0, reaction: 0.5, ledge: 3 };
 const wall = (angle, draws, side, belayX, belayZ) => ({ wallDeg: angle, belay: [belayX, 1, belayZ || 0], draws: draws.map((d, i) => [d * Math.sin(rad(angle)), d * Math.cos(rad(angle)), (side && side[i]) || 0]) });
 const std = [3.5, 5.5, 7.5, 9.5, 11.5, 13.5];
 const show = (name, q) => {
@@ -75,32 +75,35 @@ loadPage({ model: true }).then((page) => {
   show('swing, zigzag route', { ...base, ...wall(10, std, std.map((_, i) => (i % 2 ? 1 : -1)), 1.5), standoff: 0.34, pushOff: 0.5 });
   return loadPage({ names: ['impactLevel'] }).then(ropeOnRock);
 });
-/* Rope on rock through the page's own code: where it finds contacts and what they hold (ROCK_CONTACT in 1_core.js). The
-   walls are those of tests/web/friction-study.js, which prints the whole comparison. One line per check, ok or FAIL. */
+/* Rope on rock through the page's own code: where the model finds it and what it holds there (ROCK_ROUNDING in
+   src/lead.rs). The walls are those of tests/web/friction-study.js, which prints the whole study. One line per check,
+   ok or FAIL. */
 function ropeOnRock(pg) {
-  console.log('--- rope on rock: the page\'s contact search and friction, old (the rock\'s coefficient everywhere) against new');
-  const T = require('./friction-study').setup(pg), q = pg.EXPONENT, fails = [];
+  console.log('--- rope on rock: where the model finds it, and what the rock holds');
+  const T = require('./friction-study').setup(pg), fails = [], mu = pg.rockById('limestone').mu;
   const ok = (good, text) => { console.log((good ? 'ok   ' : 'FAIL ') + text); if (!good) fails.push(text); };
-  const nums = (r) => Object.values(r.falls).map((x) => [x.summary.peak_climber_kN, x.summary.peak_belayer_kN, x.summary.total_fall_m, x.summary.rope_out_m, x.raw.unsettled]).flat();
-  const same = (a, b) => { const x = nums(a), y = nums(b); return x.length === y.length && x.every((v, i) => Math.abs(v - y[i]) < 1e-9); };
+  const nums = (r) => Object.values(r.falls).map((x) => [x.summary.peak_climber_kN, x.summary.peak_belayer_kN, x.summary.total_fall_m, x.summary.rope_out_m]).flat();
+  // the same fall: forces within 1 N, lengths within 1 mm
+  const same = (a, b) => { const x = nums(a), y = nums(b); return x.length === y.length && x.every((v, i) => Math.abs(v - y[i]) < 1e-3); };
   const fmt = (r) => r.D.contacts.map((c) => `${c.turn.toFixed(1)}° L ${c.len.toFixed(2)} m mu ${c.mu.toFixed(3)} hold ${c.hold.toFixed(3)}`).join(' + ') || 'no contact';
   const run = (id, opt) => T.simulate(T.byId(id), opt);
-  const straightOld = run('1', { model: T.OLD }), straight = run('1');
-  ok(!straight.D.contacts.length && same(straightOld, straight), 'straight wall: no contact, old and new the same');
-  const sharpOld = run('2', { model: T.OLD }), sharp = run('2');
-  ok(sharp.D.contacts.length === 1 && sharp.D.contacts[0].mu === pg.rockById('limestone').mu && same(sharpOld, sharp), `one sharp kink: old and new the same (${fmt(sharp)})`);
+  const straight = run('1');
+  ok(!straight.D.contacts.length && Object.values(straight.falls).every((x) => !x.raw.rockLoads.length), 'straight wall: no rope on rock, before the fall or in it');
+  const sharp = run('2'), sc = sharp.D.contacts[0];
+  ok(sharp.D.contacts.length === 1 && Math.abs(sc.mu - mu) < 1e-9 && Math.abs(sc.hold - T.sharpHold(mu, sc.turn)) < 1e-3, `one sharp kink: one place, with the rock's own coefficient (${fmt(sharp)})`);
   ok(sharp.falls.braced.summary.total_fall_m < straight.falls.braced.summary.total_fall_m, `and it shortens the fall against the straight wall (${straight.falls.braced.summary.total_fall_m.toFixed(2)} -> ${sharp.falls.braced.summary.total_fall_m.toFixed(2)} m)`);
   for (const [id, a, u, what] of [['3d', 3, 0.5, 'between two touched kinks of a crown'], ['4', 2, 0.6, 'under a roof'], ['4', 1, 0.5, 'on the wall below a roof']]) {
     const was = run(id), more = run(id, { edit: T.addKink(a, a + 1, u) });
     ok(same(was, more) && fmt(was) === fmt(more), `a kink ${what} that does not bend the wall changes nothing (${fmt(more)})`);
   }
   for (const id of ['3a', '3b', '3d', '5', '9']) {
-    const r = run(id), o = run(id, { model: T.OLD }), c = r.D.contacts[0], mu = pg.rockById('limestone').mu, sharpHold = Math.pow(1 + q * mu * Math.PI / 180 * c.turn, 1 / q);
-    ok(c.hold > sharpHold + 0.01 && r.falls.braced.summary.total_fall_m < o.falls.braced.summary.total_fall_m, `${id}: a rounded contact holds more than a sharp one of the same turn (${c.hold.toFixed(3)} against ${sharpHold.toFixed(3)}), and the fall is shorter`);
+    const r = run(id), c = r.D.contacts[0], sharpHold = T.sharpHold(mu, c.turn);
+    ok(r.D.contacts.length === 1 && c.hold > sharpHold + 0.01, `${id}: rope over a rounded crown is one place, and holds more than one sharp edge of the same turn (${c.hold.toFixed(3)} against ${sharpHold.toFixed(3)})`);
   }
   const lip = run('4b'), lip2 = run('4c');
   ok(lip.D.contacts.length === 1 && lip2.D.contacts.length === 1, `shape=lip: the rope lies on the lip's tip (${fmt(lip)}; without the quickdraw on the lip: ${fmt(lip2)})`);
-  ok(!run('6').D.contacts.length, 'quickdraws only below a roof: no rope on rock');
+  const below = run('6'); // the climber starts above the lip, and the rope comes tight with them under it
+  ok(!below.D.contacts.length && Object.values(below.falls).every((x) => !x.raw.rockLoads.length), 'quickdraws only below a roof: no rope on rock');
   // smooth: a kink moved by 1 cm, a quickdraw by 5 cm
   for (const [id, edit, step, what] of [['3a', (d) => T.moveKink(3, d / 100), 1, 'middle kink of 3, 1 cm steps'], ['3b', (d) => T.moveKink(4, d / 100), 1, 'a kink of 6, 1 cm steps'], ['9', (d) => T.moveKink(3, d / 100), 1, 'a gentle kink, 1 cm steps'], ['3d', (d) => T.moveDraw(6, d / 100), 5, 'quickdraw above the bulge, 5 cm steps'], ['3b', (d) => T.moveDraw(5, d / 100), 5, 'quickdraw below the bulge, 5 cm steps']]) {
     const rs = [-3, -2, -1, 0, 1, 2, 3].map((k) => T.simulate(T.byId(id), { edit: edit(k * step), catches: ['braced'] }));
@@ -110,12 +113,11 @@ function ropeOnRock(pg) {
   }
   let less = 0, uns = 0;
   for (const cs of T.CASES) {
-    if (cs.id === '8') continue; // shape=tall's soft catch has unsettled steps with either model (see the study)
-    const o = run(cs.id, { model: T.OLD }), r = run(cs.id);
-    r.D.contacts.forEach((c, i) => { if (c.hold < o.D.contacts[i].hold - 1e-9) less++; });
+    const r = run(cs.id);
+    r.D.contacts.forEach((c) => { if (c.mu < mu - 1e-9 || c.hold < T.sharpHold(mu, c.turn) - 1e-3) less++; });
     uns += Object.values(r.falls).reduce((a, x) => a + x.raw.unsettled, 0);
   }
-  ok(!less, 'no contact holds less than before'); ok(!uns, 'no unsettled steps in the study\'s walls but the tall one');
+  ok(!less, 'no place holds less than one sharp edge of the same turn would'); ok(!uns, 'no unsettled steps in the study\'s walls');
   cornerSweep(pg, ok);
   wholeRope(pg, ok);
   impactScale(pg, ok);
@@ -146,7 +148,8 @@ function cornerSweep(pg, ok) {
         W.draws = base.slice(); W.draws[k] = +s.toFixed(4);
         const D = derive(S.geo);
         D.C3.forEach((c, i) => { if (deep(prof, [c[0], c[1]], 0.001)) inside.push(s.toFixed(2) + ' #' + (i + 1)); });
-        const way = D.route.draws.map((p, i) => { const q = D.qIdx.indexOf(i); return q >= 0 ? D.C3[q] : p; });
+        const way = []; // from the first carabiner to the last, over the rock between them
+        D.C3.forEach((c, i) => { way.push(c); if (i + 1 < D.C3.length) D.rocks.forEach((r) => { if (r.after === i) way.push(r.p3); }); });
         for (let i = 0; i + 1 < way.length; i++) {
           const a = way[i], b = way[i + 1], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.005);
           for (let t = 1; t < n; t++) { if (deep(prof, [a[0] + (b[0] - a[0]) * t / n, a[1] + (b[1] - a[1]) * t / n], 0.005)) { cuts.push(s.toFixed(2)); break; } }
@@ -166,9 +169,9 @@ function cornerSweep(pg, ok) {
     }
   }
 }
-/* Rope on rock over the catch (rockMean in 1_core.js): from the belayer to the climber, where everyone is from the rope
-   coming tight to the climber's peak force. A bulge over the belayer holds the rope only when they stand close to it; a lip below the last quickdraw holds
-   the rope that runs down to the climber; a wall with no rock in the way is simulated once. */
+/* Rope on rock over the catch: from the belayer to the climber, wherever everyone is at each instant (raw.rockLoads: the
+   most the rope pressed on each edge). A bulge over the belayer holds the rope only when they stand close to it; a lip
+   below the last quickdraw holds the rope that runs down to the climber; a wall with no rock in the way has none. */
 function wholeRope(pg, ok) {
   const { W, S } = pg;
   const fall = (ctrl, draws, out, set, above) => {
@@ -179,18 +182,18 @@ function wholeRope(pg, ok) {
     set = Object.assign(pg.newSet(), set); S.sets = [set];
     return pg.modelRun(set, 'braced');
   };
+  const held = (r, before) => r.raw.rockLoads.filter((k) => k.before === before && k.kN > 0.05), text = (ks) => ks.map((k) => k.kN.toFixed(2) + ' kN, ' + k.turn.toFixed(0) + '°').join('; ');
   const bulge = [[0, 0], [1.5, 4], [1.5, 4.5], [0.5, 6], [1.5, 25]], heavy = { belayer_kg: 120, climber_kg: 50, slack_m: 0, grip: 1.2 };
   const near = fall(bulge, [6.9, 8.5, 10.5, 12.5, 14.5], 0.8, heavy), far = fall(bulge, [6.9, 8.5, 10.5, 12.5, 14.5], 4, heavy);
-  const nc = near.route2 ? near.route2.contacts : [];
-  ok(nc.length === 1 && nc[0].after === -1 && near.route2.route.rock[0] && near.raw.passes === 2 && !far.route2 && !far.raw.passes,
-    `a bulge over the belayer holds the rope when they stand 0.8 m out (${nc.map((c) => c.turn.toFixed(0) + '°').join(' ')}), not 4 m out`);
+  ok(held(near, 0).length > 0 && !held(far, 0).length && near.summary.peak_rock_loads_kN.length > 0,
+    `a bulge over the belayer holds the rope when they stand 0.8 m out (${text(held(near, 0))}), not 4 m out`);
   ok(near.summary.peak_belayer_kN < far.summary.peak_belayer_kN, `and the belayer feels less (${near.summary.peak_belayer_kN.toFixed(2)} against ${far.summary.peak_belayer_kN.toFixed(2)} kN)`);
   // the last quickdraw on a slab above a roof: the climber slides off the slab and falls past the lip
-  const lip = fall([[0, 0], [4, 16], [7, 16], [2, 18], [2, 30]], [3, 5, 7, 9, 11, 13, 15, 21.5], null, null, 1), lc = lip.route2 ? lip.route2.contacts : [], n = W.draws.length;
-  ok(lc.some((c) => c.after === n - 1) && lip.route2.route.rock[lip.route2.route.rock.length - 1] && lip.summary.peak_top_draw_kN === lip.summary.peak_draw_loads_kN[n - 1],
-    `a lip below the last quickdraw holds the rope down to the climber (${lc.map((c) => c.after + ': ' + c.turn.toFixed(0) + '°').join(', ')})`);
+  const lip = fall([[0, 0], [4, 16], [7, 16], [2, 18], [2, 30]], [3, 5, 7, 9, 11, 13, 15, 21.5], null, null, 1), n = W.draws.length;
+  ok(held(lip, n).length > 0 && lip.summary.peak_top_draw_kN === lip.summary.peak_draw_loads_kN[n - 1],
+    `a lip below the last quickdraw holds the rope down to the climber (${text(held(lip, n))})`);
   const plain = fall(pg.SHAPES.example(), [3.3, 5.3, 7.3, 9.3]);
-  ok(!plain.route2 && !plain.raw.passes, 'no rock in the way: one simulation');
+  ok(!plain.raw.rockLoads.length && !plain.summary.peak_rock_loads_kN.length && plain.raw.ways.every((w) => w.length === 2 * 4), 'no rock in the way: the rope runs through the quickdraws only');
 }
 /* One warning scale for every impact, by the speed as shown in whole km/h: none below 10 km/h, amber from 10, red from 15.
    A climber who touches down on the ground below 10 km/h gets no warning, and no wall impact speed. */

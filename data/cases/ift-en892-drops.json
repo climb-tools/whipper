@@ -1,0 +1,69 @@
+{
+  "id": "ift-en892-drops",
+  "title": "Four EN 892 first drops of single ropes, with force and position every 0.5 ms",
+  "source": {
+    "citation": "IFT Stuttgart (Institut für Fördertechnik und Logistik, rope technology), EN 892 test reports of four single ropes, published in the repository M-FF-M/climbing-fall-simulation (F. Michel, 2026), folder measurements",
+    "url": "https://github.com/M-FF-M/climbing-fall-simulation",
+    "what_is_stored": "The ratings in each report's header and the peaks that repository's analysis derives (its file measurements/drop_fit/observed.csv). The raw curves are NOT stored: that repository licenses its code under MIT and says of the CSV files only that IFT Stuttgart provided them. data/fetch.sh downloads them into data/external/, which git ignores."
+  },
+  "notes": [
+    "80 kg on the EN 892 rig: 2.30 m of rope to the orifice plus 0.30 m on the fixed side, fall factor about 1.77, the mass engaging the rope at 9.35 to 9.47 m/s.",
+    "The ropes' makes are not named. Dynamic elongation is (Hmax - H0) / (H0 + 0.30 m), the hanging reference of EN 892:2012+A3.",
+    "The force peaks 10 to 27 ms before the lowest point, and the second peak is 2.5 to 3.1 kN: two things Leuthäusser's rope law cannot do (its peak is at the lowest point, its second peak about half).",
+    "The model has no rope for these: its two ropes are fitted to their own drop tests, and nothing in it makes a rope from ratings. The set waits for that."
+  ],
+  "status": "pending",
+  "pending_reason": "needs a rope made from its ratings",
+  "tolerance_basis": "0.1 kN, 5 ms and 0.02 m: the reports' filtering and clock (the analysis finds 2 to 5 % of the work unaccounted for)",
+  "defaults": { "model": "drop", "mass_kg": 80, "rope_length_m": 2.6, "fall_height_m": 4.6, "duration_s": 1.5 },
+  "cases": [
+    {
+      "id": "rope-1-9.2mm",
+      "ratings": { "impact_force_kN": 7.18, "dynamic_elongation_percent": 34.74, "static_elongation_percent": 8.70 },
+      "raw_file": "1_Report_EN892_Einfachseil_d9,2mm.csv",
+      "setup": {},
+      "measured": [
+        { "quantity": "peak_force_kN", "value": 7.17, "tolerance": 0.1 },
+        { "quantity": "t_peak_ms", "value": 175, "tolerance": 5 },
+        { "quantity": "max_stretch_m", "value": 1.281, "tolerance": 0.02 }
+      ],
+      "also_measured": { "second_peak_kN": 2.47, "returned_work_percent": 20.1 }
+    },
+    {
+      "id": "rope-2-8.7mm",
+      "ratings": { "impact_force_kN": 8.10, "dynamic_elongation_percent": 33.24, "static_elongation_percent": 6.70 },
+      "raw_file": "2_Report_EN892_Einfachseil_d8,7mm.csv",
+      "setup": {},
+      "measured": [
+        { "quantity": "peak_force_kN", "value": 8.10, "tolerance": 0.1 },
+        { "quantity": "t_peak_ms", "value": 161, "tolerance": 5 },
+        { "quantity": "max_stretch_m", "value": 1.103, "tolerance": 0.02 }
+      ],
+      "also_measured": { "second_peak_kN": 2.95, "returned_work_percent": 23.8 }
+    },
+    {
+      "id": "rope-3-9.8mm",
+      "ratings": { "impact_force_kN": 8.35, "dynamic_elongation_percent": 32.03, "static_elongation_percent": 6.00 },
+      "raw_file": "3_Report_EN892_Einfachseil_d9,8mm.csv",
+      "setup": {},
+      "measured": [
+        { "quantity": "peak_force_kN", "value": 8.37, "tolerance": 0.1 },
+        { "quantity": "t_peak_ms", "value": 155, "tolerance": 5 },
+        { "quantity": "max_stretch_m", "value": 1.118, "tolerance": 0.02 }
+      ],
+      "also_measured": { "second_peak_kN": 3.05, "returned_work_percent": 23.6 }
+    },
+    {
+      "id": "rope-4-8.9mm",
+      "ratings": { "impact_force_kN": 8.33, "dynamic_elongation_percent": 27.09, "static_elongation_percent": 4.70 },
+      "raw_file": "4_Report_EN892_Einfachseil_d8,9mm.csv",
+      "setup": {},
+      "measured": [
+        { "quantity": "peak_force_kN", "value": 8.27, "tolerance": 0.1 },
+        { "quantity": "t_peak_ms", "value": 123, "tolerance": 5 },
+        { "quantity": "max_stretch_m", "value": 0.888, "tolerance": 0.02 }
+      ],
+      "also_measured": { "second_peak_kN": 2.92, "returned_work_percent": 18.6 }
+    }
+  ]
+}

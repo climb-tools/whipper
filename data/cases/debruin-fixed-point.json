@@ -1,0 +1,39 @@
+{
+  "id": "debruin-fixed-point",
+  "title": "A factor 2 fall onto a locked Munter hitch at a fixed point",
+  "source": {
+    "citation": "D. DeBruin, Comparison of Fall Forces between Fixed-Point and Redirected Belays in Rock and Ice Climbing Systems, Weber State University, 2018, revised 2019",
+    "url": "https://staff.weber.edu/derekdebruin/research/FixedPointBelay.pdf",
+    "what_is_stored": "The five peak forces of test case 2 and the lengths the report gives. No text or figure of the report."
+  },
+  "notes": [
+    "Petzl Technical Institute tower, Salt Lake City. A soft 80 kg mass (haul bags with hand weights and rope, with limbs of coiled rope) falls about 2.4 m on about 1.2 m of rope. The rope is tied to the mass with a bowline, tightened by hand and tied again for every drop, and held at the fixed point by a Munter hitch secured with an overhand slip hitch. The fixed point is a 120 cm sling on two bolts with an 80 kg belay mass hanging from it. A used Sterling 10.1 mm.",
+    "Five drops: 7.0, 8.3, 8.0 kN on one rope end, then 7.3 and 8.5 kN on fresh ones, at the mass (7.2 to 8.6 kN at the fixed point). The first drop on fresh rope is 7.0 and 7.3 kN. After the third the rope's core showed at the tie-in and at the hitch, and the sheath was glazed after the fourth: rope ran through the hitch, how far is not given.",
+    "Why it is not simulated: the model's drop is a rigid mass on a rope end that does not move, which is an upper bound for this test (9.8 kN with the Cobra, 8.9 kN with the Joker). With 6 cm of rope let through at 8 kN the model would stop at 8.0 kN; with the body of a person in place of the rigid mass it gives 5.3 kN. The measurement lies between, and the report gives neither the slip nor what the mass gave.",
+    "The report's other cases: a redirected belay with a hanging 80 kg belay mass (anchor 8.0 kN, climber 4.8 kN, belayer 3.6 kN, means of five; the belay mass struck the redirect and the falling mass grazed the ground in many drops), and a Munter that slips with 20 kg on the brake strand (5.4 kN, no slip lengths)."
+  ],
+  "tolerance_basis": "the spread of the five drops, 7.0 to 8.5 kN about their mean",
+  "defaults": {
+    "model": "drop",
+    "rope": "cobra",
+    "mass_kg": 80,
+    "rope_length_m": 1.2,
+    "fall_height_m": 2.4,
+    "duration_s": 1.5
+  },
+  "cases": [
+    {
+      "id": "locked-munter-factor-2",
+      "setup": {},
+      "measured": [
+        {
+          "quantity": "peak_force_kN",
+          "value": 7.82,
+          "tolerance": 0.8
+        }
+      ]
+    }
+  ],
+  "status": "pending",
+  "pending_reason": "a soft mass, two knots and a hitch that slipped: the model has no setup for it (rigid drop 9.8 kN, with a person's body 5.3 kN, measured 7.8 kN)"
+}

@@ -80,6 +80,7 @@ function qdHTML(D) {
   // the way back from quickdraws of their own length is a small symbol behind "Length": it has its place whether it shows or not, so nothing on the page moves when it comes and goes
   let h = `<div class="qdw"><table class="qd"><thead><tr><th>Quickdraw</th><th>Along the wall</th><th>Off the line</th><th>Length<button class="qreset" data-act="qsame" title="Make all ${cm(D.L)} again" aria-label="Make all quickdraws ${cm(D.L)} again"${own ? '' : ' disabled'}>${IC.reset}</button></th><th>Rope turns</th><th>Friction loss</th></tr></thead><tbody>`;
   for (let i = n - 1; i >= 0; i--) h += D.contacts.filter((c) => c.after === i).reverse().map(rockRow).join('') + `<tr><td><span class="dotq"></span>${i === n - 1 ? 'Last' : i === 0 ? 'First' : 'No. ' + (i + 1)}</td><td>${f1(S.geo.draws[i])} m</td><td>${place(i)}</td><td class="${lenOf(i) != null ? 'own' : ''}">${lenStepper(i, D.lens[i], 'quickdraw ' + (i + 1))}</td><td>${Math.round(D.turns[i])}°${i === n - 1 ? ' <span class="note">in the fall</span>' : ''}</td><td>${Math.round((1 - 1 / D.holds[i]) * 100)} %</td></tr>`;
+  h += D.contacts.filter((c) => c.after === -1).reverse().map(rockRow).join(''); // rock between the belayer and the first quickdraw
   return h + `</tbody></table></div>`;
 }
 /* ---------- the sets: one row of them under the top bar, the same on every screen ----------

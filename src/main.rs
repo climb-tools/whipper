@@ -19,6 +19,8 @@ OPTIONS FOR BOTH
   --duration <s>           simulated time after the rope comes taut
   --dt <s>                 time step                          [default: 1e-4]
   --csv <file>             write one row per millisecond
+  --json                   print the result as one JSON object and nothing else
+                           (what tests/e2e/validate.py reads)
 
 OPTIONS FOR drop
   --mass <kg>              falling mass                       [default: 80]
@@ -46,7 +48,11 @@ OPTIONS FOR lead           (with no --draw, a six-bolt example route is used)
   --jump-delay <s>         with --catch soft: when the push-off starts after the rope comes taut (default 0)
   --reaction <s>           with --catch rescue: how long the belayer takes to react (default 0.5)
   --ledge <m>              with --catch rescue: height of the drop the belayer falls off (default 3; 0: runs instead)
-  --friction-exponent <q>  how fast carabiner friction falls with load (default 0.22, 0 = plain capstan)
+  --friction-exponent <q>  how fast carabiner friction falls with load (default 1/3, 0 = plain capstan)
+  --rock <i,mu,x,y>        point i of the route (--draw, counted from 1) is not a quickdraw:
+                           the rope rubs there with coefficient mu while it presses against
+                           it, and x,y points out of it. Give it a --draw-lengths of 0.
+                           Also a device clipped to a bolt that holds the rope back
   --wall <degrees>         the rock face, for a belayer pulled into it: degrees past
                            vertical (negative: slab), rising from x = 0 on the ground.
                            Leave out and only their grip and the first quickdraw stop the belayer
@@ -158,7 +164,16 @@ fn parse_rope(options: &Options) -> Rope {
     match options.text("--rope") {
         None | Some("cobra") => Rope::cobra(),
         Some("joker") => Rope::joker(),
-        Some(other) => fail(&format!("unknown rope '{other}'")),
+        // a rope the paper did not fit, from its data sheet: `8.6kN`
+        Some(other) => match other
+            .strip_suffix("kN")
+            .and_then(|kn| kn.parse::<f64>().ok())
+        {
+            Some(kn) if (5.0..=12.0).contains(&kn) => drop::rope_from_impact_force(kn),
+            _ => fail(&format!(
+                "unknown rope '{other}': cobra, joker, or an impact force such as 8.6kN"
+            )),
+        },
     }
 }
 
@@ -192,6 +207,34 @@ fn save_csv(path: Option<&str>, header: &str, rows: impl Iterator<Item = String>
 }
 
 const DROP_HEADER: &str = "t_s,position_m,velocity_m_s,rope_stretch_m,tension_N,phase";
+
+/// As [`save_csv`], without the line that says so: for `--json`, whose
+/// output is the JSON object alone.
+fn save_csv_quietly(path: Option<&str>, header: &str, rows: impl Iterator<Item = String>) {
+    let Some(path) = path else { return };
+    if let Err(e) = write_csv(path, header, rows) {
+        eprintln!("error: could not write {path}: {e}");
+        exit(1);
+    }
+}
+
+/// A number as JSON has it: `null` where there is none to give.
+fn json_number(value: f64) -> String {
+    if value.is_finite() {
+        format!("{value}")
+    } else {
+        "null".into()
+    }
+}
+
+/// One JSON object from names and values already written as JSON.
+fn json_object(fields: &[(&str, String)]) -> String {
+    let fields: Vec<String> = fields
+        .iter()
+        .map(|(name, value)| format!("\"{name}\":{value}"))
+        .collect();
+    format!("{{{}}}", fields.join(","))
+}
 
 fn drop_rows(o: &drop::Outcome) -> impl Iterator<Item = String> + '_ {
     o.samples.iter().map(|s| {
@@ -250,12 +293,13 @@ fn run_paper() {
 }
 
 fn run_drop(args: &[String]) {
-    let options = Options::parse(args, &["--paper-exact"]);
+    let options = Options::parse(args, &["--paper-exact", "--json"]);
     options.allow(&[
         "--rope",
         "--duration",
         "--dt",
         "--csv",
+        "--json",
         "--mass",
         "--length",
         "--height",
@@ -280,6 +324,27 @@ fn run_drop(args: &[String]) {
     }
     let o = drop::simulate(&rope, &fall, model, dt, duration, per_millisecond);
 
+    if options.has("--json") {
+        println!(
+            "{}",
+            json_object(&[
+                ("model", "\"drop\"".into()),
+                ("rope", format!("\"{}\"", rope.name)),
+                ("mass_kg", json_number(fall.mass)),
+                ("rope_length_m", json_number(fall.rope_length)),
+                ("fall_height_m", json_number(fall.fall_height)),
+                ("dt_s", json_number(dt)),
+                ("duration_s", json_number(duration)),
+                ("peak_force_N", json_number(o.peak_force)),
+                ("t_peak_s", json_number(o.t_peak)),
+                ("max_stretch_m", json_number(o.max_stretch)),
+                ("static_stretch_m", json_number(o.static_stretch)),
+                ("time_slack_s", json_number(o.time_slack)),
+            ])
+        );
+        save_csv_quietly(options.text("--csv"), DROP_HEADER, drop_rows(&o));
+        return;
+    }
     println!("{}", rope.name);
     println!(
         "  fall          {:.1} kg, {:.2} m free fall on {:.2} m of rope (fall factor {:.2})",
@@ -322,12 +387,15 @@ fn run_drop(args: &[String]) {
 }
 
 fn run_lead(args: &[String]) {
-    let options = Options::parse(args, &["--rigid"]);
+    let options = Options::parse(args, &["--rigid", "--json"]);
     options.allow(&[
         "--rope",
         "--duration",
         "--dt",
         "--csv",
+        "--json",
+        "--rock",
+        "--brake",
         "--climber",
         "--belayer",
         "--belay",
@@ -349,6 +417,7 @@ fn run_lead(args: &[String]) {
         "--wall",
         "--push-off",
         "--rigid",
+        "--body",
     ]);
 
     let mut fall = LeadFall::example();
@@ -396,6 +465,56 @@ fn run_lead(args: &[String]) {
             })
             .collect();
     }
+    for value in options.all("--rock") {
+        let numbers: Option<Vec<f64>> = value
+            .split(',')
+            .map(|part| part.trim().parse().ok().filter(|x: &f64| x.is_finite()))
+            .collect();
+        let Some(&[index, friction, x, y]) = numbers.as_deref() else {
+            fail(&format!(
+                "--rock needs a point, a coefficient and the way out of the rock, like 2,0.3,-1,0, but got '{value}'"
+            ))
+        };
+        let i = index as usize;
+        if index.fract() != 0.0 || i < 1 || i > fall.draws.len() || friction < 0.0 {
+            fail(&format!(
+                "--rock {value}: the point is counted from 1 along the --draw points, and the coefficient is not negative"
+            ));
+        }
+        if fall.rock.is_empty() {
+            fall.rock = vec![None; fall.draws.len()];
+        }
+        fall.rock[i - 1] = Some(lead::Rock {
+            friction,
+            out: Point::new(x, y),
+        });
+    }
+    for value in options.all("--brake") {
+        let numbers: Option<Vec<f64>> = value
+            .split(',')
+            .map(|part| part.trim().parse().ok().filter(|x: &f64| x.is_finite()))
+            .collect();
+        let (index, toward_climber, toward_belayer) = match numbers.as_deref() {
+            Some(&[index, factor]) => (index, factor, factor),
+            Some(&[index, up, down]) => (index, up, down),
+            _ => fail(&format!(
+                "--brake needs a point and the factor it holds the rope back by, like 1,1.7, or one factor each way (toward the climber, toward the belayer), but got '{value}'"
+            )),
+        };
+        let i = index as usize;
+        if index.fract() != 0.0 || i < 1 || i > fall.draws.len() {
+            fail(&format!(
+                "--brake {value}: the point is counted from 1 along the --draw points"
+            ));
+        }
+        if fall.brakes.is_empty() {
+            fall.brakes = vec![None; fall.draws.len()];
+        }
+        fall.brakes[i - 1] = Some(lead::Brake {
+            toward_climber,
+            toward_belayer,
+        });
+    }
     fall.wall_overhang = options
         .text("--wall")
         .map(|value| parse_signed("--wall", value).to_radians());
@@ -412,7 +531,27 @@ fn run_lead(args: &[String]) {
             bolt.x += bolt.y * tilt.tan();
         }
     }
-    let body = (!options.has("--rigid")).then(lead::Body::person);
+    // `--body` is for fitting the body's give to measured falls, not for use
+    let body = (!options.has("--rigid")).then(|| match options.text("--body") {
+        None => lead::Body::person(),
+        Some(pair) => {
+            let numbers: Vec<f64> = pair
+                .split(',')
+                .map(|x| {
+                    x.trim()
+                        .parse()
+                        .unwrap_or_else(|_| fail(&format!("--body: not a number: {x}")))
+                })
+                .collect();
+            if numbers.len() != 2 {
+                fail("--body takes stiffness in kN/m and damping in N s/m, as 8,800");
+            }
+            lead::Body {
+                stiffness: numbers[0] * 1e3,
+                damping: numbers[1],
+            }
+        }
+    });
     fall.climber_body = body;
     fall.belayer_body = body;
     fall = fall.with_catch(match options.text("--catch") {
@@ -447,6 +586,85 @@ fn run_lead(args: &[String]) {
     };
 
     let g = fall.g;
+    let header = "t_s,climber_height_m,climber_speed_m_s,climber_force_N,belayer_force_N,\
+                  top_draw_load_N,belayer_toward_wall_m,belayer_lift_m,device_slip_m";
+    let rows = o.samples.iter().map(|s| {
+        format!(
+            "{:.6},{:.6},{:.6},{:.3},{:.3},{:.3},{:.6},{:.6},{:.6}",
+            s.t,
+            s.climber_height,
+            s.climber_speed,
+            s.climber_force,
+            s.belayer_force,
+            s.top_draw_load,
+            s.belayer_along,
+            s.belayer_up,
+            s.device_slip
+        )
+    });
+    if options.has("--json") {
+        // Where everything is when the simulated time is over: at rest, if
+        // the duration was long enough for that.
+        let (first, last) = (o.samples[0], *o.samples.last().unwrap());
+        let list = |values: &[f64]| {
+            let items: Vec<String> = values.iter().map(|&v| json_number(v)).collect();
+            format!("[{}]", items.join(","))
+        };
+        let speed = |hit: Option<f64>| hit.map_or("null".into(), json_number);
+        println!(
+            "{}",
+            json_object(&[
+                ("model", "\"lead\"".into()),
+                ("rope", format!("\"{}\"", fall.rope.name)),
+                ("dt_s", json_number(dt)),
+                ("duration_s", json_number(duration)),
+                ("simulated_s", json_number(o.simulated_time)),
+                ("rope_out_m", json_number(o.rope_out)),
+                ("free_fall_m", json_number(o.free_fall)),
+                ("fall_factor", json_number(o.free_fall / o.rope_out)),
+                ("impact_speed_m_s", json_number(o.impact_speed)),
+                ("peak_climber_force_N", json_number(o.peak_climber_force)),
+                ("t_peak_s", json_number(o.t_peak)),
+                ("peak_belayer_force_N", json_number(o.peak_belayer_force)),
+                ("peak_draw_loads_N", list(&o.peak_draw_loads)),
+                ("span_tensions_at_peak_N", list(&o.span_tensions_at_peak)),
+                ("fall_distance_m", json_number(o.fall_distance)),
+                ("lowest_height_m", json_number(o.lowest_height)),
+                (
+                    "fall_at_end_m",
+                    json_number(first.climber_height + o.free_fall - last.climber_height)
+                ),
+                ("climber_speed_at_end_m_s", json_number(last.climber_speed)),
+                ("climber_force_at_end_N", json_number(last.climber_force)),
+                ("belayer_force_at_end_N", json_number(last.belayer_force)),
+                ("belayer_lift_max_m", json_number(o.belayer_lift)),
+                ("belayer_lift_at_end_m", json_number(last.belayer_up)),
+                ("belayer_dragged_max_m", json_number(o.belayer_dragged)),
+                ("belayer_dragged_at_end_m", json_number(last.belayer_along)),
+                ("device_slip_m", json_number(o.device_slip)),
+                ("time_slack_s", json_number(o.time_slack)),
+                (
+                    "ground_hit_speed_m_s",
+                    speed(o.ground_hit.map(|hit| hit.speed))
+                ),
+                (
+                    "climber_hit_wall_m_s",
+                    speed(o.climber_hit_wall.map(|hit| hit.speed))
+                ),
+                ("belayer_hit_wall_m_s", speed(o.belayer_hit_wall)),
+                ("belayer_hit_draw_m_s", speed(o.belayer_hit_draw)),
+                ("belayer_reached_limit", o.belayer_reached_limit.to_string()),
+                ("steps", json_number((duration / dt).round())),
+                (
+                    "unsettled_steps",
+                    json_number(o.solver.unsettled_steps as f64)
+                ),
+                ("solver_iterations", json_number(o.solver.iterations as f64)),
+            ])
+        );
+        save_csv_quietly(options.text("--csv"), header, rows);
+        return;
+    }
     println!("Lead fall on {}", fall.rope.name);
     println!(
         "  setup         {:.0} kg climber, {}, {} quickdraw{}, {:.1} m of rope out",
@@ -568,22 +786,6 @@ fn run_lead(args: &[String]) {
         );
     }
 
-    let header = "t_s,climber_height_m,climber_speed_m_s,climber_force_N,belayer_force_N,\
-                  top_draw_load_N,belayer_toward_wall_m,belayer_lift_m,device_slip_m";
-    let rows = o.samples.iter().map(|s| {
-        format!(
-            "{:.6},{:.6},{:.6},{:.3},{:.3},{:.3},{:.6},{:.6},{:.6}",
-            s.t,
-            s.climber_height,
-            s.climber_speed,
-            s.climber_force,
-            s.belayer_force,
-            s.top_draw_load,
-            s.belayer_along,
-            s.belayer_up,
-            s.device_slip
-        )
-    });
     save_csv(options.text("--csv"), header, rows);
 }
 

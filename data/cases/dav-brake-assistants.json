@@ -1,0 +1,486 @@
+{
+  "id": "dav-brake-assistants",
+  "title": "Drop rig with rigid weights and twelve brake assistants at the first bolt",
+  "source": {
+    "citation": "J. Janotte, L. Berker et al. (DAV Sicherheitsforschung, University of Bayreuth), Gewichtsausgleich beim Klettern, bergundsteigen 132 (2025), figures 6 and 7",
+    "url": "https://assets.bergundsteigen.com/2025/09/bergundsteigen-132_Gewichtsausgleich-beim-Klettern.pdf",
+    "what_is_stored": "From the table of figure 7: per device the brake factor, the height of the belay weight after the fall and three of its four forces (at the falling weight, in the rope below the device, on the redirect). No text or figure of the article."
+  },
+  "notes": [
+    "Two block weights, taken to be rigid: 90 kg falls, 80 kg belays. The belay weight stands on a low pedestal straight under the first bolt, which is 3.10 m above the floor and holds the device. How high its ring is, is not given: 0.6 m here. Rope Edelrid Tower 10.5 mm, new or used not said, and one rope for all drops as far as the article says; the model's rope is the paper's law with the Tower's impact force from its data sheet (8.4 kN, 34 % dynamic and 9.2 % static elongation). Until December 2026 the Cobra 10.3 mm stood in for it, which is a harder rope (9.2 kN).",
+    "Carabiner friction 0.14 at 2 kN, not the model's 0.17: the faller's force over the tension after the device (F3/F1 in figure 7, which is not stored) is 1.37 to 1.48 in ten of the twelve rows, and 0.14 gives 1.41 to 1.44.",
+    "The rope runs on to a redirect 6.0 m above the device and 15 degrees out of line (1.61 m sideways). Figure 6 puts the falling weight's rope 1 m above the redirect's rope point, which is 2.0 m of free fall with no slack: above_m 0.9, counted from the bolt 0.1 m higher. The figure draws the rope slack and the weight hanging sideways of the redirect; how much is not given, so the fall may have been longer.",
+    "A device is a brake in the model: a point on the rope that holds back by its brake factor at every load and whatever the rope's angle. The article's brake factor is the ratio of two peak readings in one drop (the rope above the device over the rope below it, from two load cells in the rope), and its own text says devices with the same factor let the belay weight rise differently, because they bite at different moments. So the factor fixes the ratio of the peaks and not the lift. The point at 2.95 m is not in the article: it only keeps the rope's way to the device straight, and carries nothing.",
+    "The redirect's load is the sum of the faller's force and the tension after the device to 0.01 kN in five rows and to 0.05 to 0.12 kN in five more; it is 0.26 kN off for the Assist on a quickdraw and 1.10 kN off for the Assist on a carabiner, whose printed 4.8 kN and 6.88 kN cannot both be right. Those two numbers of that row are left out."
+  ],
+  "tolerance_basis": "5 % on forces, a guess: the article states no uncertainty and gives one value per device. 0.3 m on the lift: devices with the same brake factor differ by 0.17 m (Espressi lite and basic) and 0.41 m (Zaed 1 and 2).",
+  "defaults": {
+    "model": "lead",
+    "rope": "8.4kN",
+    "friction": 0.14,
+    "climber_kg": 90,
+    "belayer_kg": 80,
+    "belay": [
+      0.0,
+      0.6
+    ],
+    "draws": [
+      [
+        0.0,
+        2.95
+      ],
+      [
+        0.0,
+        3.1
+      ],
+      [
+        1.607695,
+        9.2
+      ]
+    ],
+    "draw_lengths_m": [
+      0.1,
+      0.0,
+      0.1
+    ],
+    "above_m": 0.9,
+    "slack_m": 0,
+    "rigid": true,
+    "duration_s": 8
+  },
+  "cases": [
+    {
+      "id": "zaed-1",
+      "brake_factor": 1.06,
+      "setup": {
+        "brakes": [
+          {
+            "point": 2,
+            "factors": [
+              1.06
+            ]
+          }
+        ]
+      },
+      "measured": [
+        {
+          "quantity": "belayer_lift_at_end_m",
+          "value": 1.53,
+          "tolerance": 0.3
+        },
+        {
+          "quantity": "peak_belayer_force_kN",
+          "value": 2.22,
+          "tolerance": 0.111
+        },
+        {
+          "quantity": "peak_climber_force_kN",
+          "value": 3.48,
+          "tolerance": 0.174
+        },
+        {
+          "quantity": "peak_draw_load_kN",
+          "index": 2,
+          "value": 5.84,
+          "tolerance": 0.292
+        }
+      ]
+    },
+    {
+      "id": "zaed-2",
+      "brake_factor": 1.07,
+      "setup": {
+        "brakes": [
+          {
+            "point": 2,
+            "factors": [
+              1.07
+            ]
+          }
+        ]
+      },
+      "measured": [
+        {
+          "quantity": "belayer_lift_at_end_m",
+          "value": 1.12,
+          "tolerance": 0.3
+        },
+        {
+          "quantity": "peak_belayer_force_kN",
+          "value": 2.25,
+          "tolerance": 0.113
+        },
+        {
+          "quantity": "peak_climber_force_kN",
+          "value": 3.46,
+          "tolerance": 0.173
+        },
+        {
+          "quantity": "peak_draw_load_kN",
+          "index": 2,
+          "value": 5.82,
+          "tolerance": 0.291
+        }
+      ]
+    },
+    {
+      "id": "ohmega-1",
+      "brake_factor": 1.12,
+      "setup": {
+        "brakes": [
+          {
+            "point": 2,
+            "factors": [
+              1.12
+            ]
+          }
+        ]
+      },
+      "measured": [
+        {
+          "quantity": "belayer_lift_at_end_m",
+          "value": 1.42,
+          "tolerance": 0.3
+        },
+        {
+          "quantity": "peak_belayer_force_kN",
+          "value": 2.23,
+          "tolerance": 0.112
+        },
+        {
+          "quantity": "peak_climber_force_kN",
+          "value": 3.52,
+          "tolerance": 0.176
+        },
+        {
+          "quantity": "peak_draw_load_kN",
+          "index": 2,
+          "value": 6.02,
+          "tolerance": 0.301
+        }
+      ]
+    },
+    {
+      "id": "zorro",
+      "brake_factor": 1.17,
+      "setup": {
+        "brakes": [
+          {
+            "point": 2,
+            "factors": [
+              1.17
+            ]
+          }
+        ]
+      },
+      "measured": [
+        {
+          "quantity": "belayer_lift_at_end_m",
+          "value": 1.15,
+          "tolerance": 0.3
+        },
+        {
+          "quantity": "peak_belayer_force_kN",
+          "value": 2.06,
+          "tolerance": 0.103
+        },
+        {
+          "quantity": "peak_climber_force_kN",
+          "value": 3.42,
+          "tolerance": 0.171
+        },
+        {
+          "quantity": "peak_draw_load_kN",
+          "index": 2,
+          "value": 5.72,
+          "tolerance": 0.286
+        }
+      ]
+    },
+    {
+      "id": "espressi-lite",
+      "brake_factor": 1.19,
+      "setup": {
+        "brakes": [
+          {
+            "point": 2,
+            "factors": [
+              1.19
+            ]
+          }
+        ]
+      },
+      "measured": [
+        {
+          "quantity": "belayer_lift_at_end_m",
+          "value": 1.29,
+          "tolerance": 0.3
+        },
+        {
+          "quantity": "peak_belayer_force_kN",
+          "value": 2.17,
+          "tolerance": 0.108
+        },
+        {
+          "quantity": "peak_climber_force_kN",
+          "value": 3.54,
+          "tolerance": 0.177
+        },
+        {
+          "quantity": "peak_draw_load_kN",
+          "index": 2,
+          "value": 6.08,
+          "tolerance": 0.304
+        }
+      ]
+    },
+    {
+      "id": "espressi-basic",
+      "brake_factor": 1.19,
+      "setup": {
+        "brakes": [
+          {
+            "point": 2,
+            "factors": [
+              1.19
+            ]
+          }
+        ]
+      },
+      "measured": [
+        {
+          "quantity": "belayer_lift_at_end_m",
+          "value": 1.12,
+          "tolerance": 0.3
+        },
+        {
+          "quantity": "peak_belayer_force_kN",
+          "value": 2.06,
+          "tolerance": 0.103
+        },
+        {
+          "quantity": "peak_climber_force_kN",
+          "value": 3.4,
+          "tolerance": 0.17
+        },
+        {
+          "quantity": "peak_draw_load_kN",
+          "index": 2,
+          "value": 5.76,
+          "tolerance": 0.288
+        }
+      ]
+    },
+    {
+      "id": "zaed-3",
+      "brake_factor": 1.22,
+      "setup": {
+        "brakes": [
+          {
+            "point": 2,
+            "factors": [
+              1.22
+            ]
+          }
+        ]
+      },
+      "measured": [
+        {
+          "quantity": "belayer_lift_at_end_m",
+          "value": 0.71,
+          "tolerance": 0.3
+        },
+        {
+          "quantity": "peak_belayer_force_kN",
+          "value": 2.08,
+          "tolerance": 0.104
+        },
+        {
+          "quantity": "peak_climber_force_kN",
+          "value": 3.6,
+          "tolerance": 0.18
+        },
+        {
+          "quantity": "peak_draw_load_kN",
+          "index": 2,
+          "value": 6.14,
+          "tolerance": 0.307
+        }
+      ]
+    },
+    {
+      "id": "ohmega-2",
+      "brake_factor": 1.61,
+      "setup": {
+        "brakes": [
+          {
+            "point": 2,
+            "factors": [
+              1.61
+            ]
+          }
+        ]
+      },
+      "measured": [
+        {
+          "quantity": "belayer_lift_at_end_m",
+          "value": 0.24,
+          "tolerance": 0.3
+        },
+        {
+          "quantity": "peak_belayer_force_kN",
+          "value": 1.7,
+          "tolerance": 0.085
+        },
+        {
+          "quantity": "peak_climber_force_kN",
+          "value": 3.8,
+          "tolerance": 0.19
+        },
+        {
+          "quantity": "peak_draw_load_kN",
+          "index": 2,
+          "value": 6.54,
+          "tolerance": 0.327
+        }
+      ]
+    },
+    {
+      "id": "ohm",
+      "brake_factor": 1.72,
+      "setup": {
+        "brakes": [
+          {
+            "point": 2,
+            "factors": [
+              1.72
+            ]
+          }
+        ]
+      },
+      "measured": [
+        {
+          "quantity": "belayer_lift_at_end_m",
+          "value": 0.42,
+          "tolerance": 0.3
+        },
+        {
+          "quantity": "peak_belayer_force_kN",
+          "value": 1.81,
+          "tolerance": 0.091
+        },
+        {
+          "quantity": "peak_climber_force_kN",
+          "value": 4.3,
+          "tolerance": 0.215
+        },
+        {
+          "quantity": "peak_draw_load_kN",
+          "index": 2,
+          "value": 7.34,
+          "tolerance": 0.367
+        }
+      ]
+    },
+    {
+      "id": "assist-carabiner",
+      "brake_factor": 1.88,
+      "setup": {
+        "brakes": [
+          {
+            "point": 2,
+            "factors": [
+              1.88
+            ]
+          }
+        ]
+      },
+      "measured": [
+        {
+          "quantity": "belayer_lift_at_end_m",
+          "value": 0.275,
+          "tolerance": 0.3
+        },
+        {
+          "quantity": "peak_belayer_force_kN",
+          "value": 1.69,
+          "tolerance": 0.085
+        }
+      ]
+    },
+    {
+      "id": "assist-quickdraw",
+      "brake_factor": 1.89,
+      "setup": {
+        "brakes": [
+          {
+            "point": 2,
+            "factors": [
+              1.89
+            ]
+          }
+        ]
+      },
+      "measured": [
+        {
+          "quantity": "belayer_lift_at_end_m",
+          "value": 0.459,
+          "tolerance": 0.3
+        },
+        {
+          "quantity": "peak_belayer_force_kN",
+          "value": 1.82,
+          "tolerance": 0.091
+        },
+        {
+          "quantity": "peak_climber_force_kN",
+          "value": 4.32,
+          "tolerance": 0.216
+        },
+        {
+          "quantity": "peak_draw_load_kN",
+          "index": 2,
+          "value": 7.5,
+          "tolerance": 0.375
+        }
+      ]
+    },
+    {
+      "id": "ohmega-3",
+      "brake_factor": 2.1,
+      "setup": {
+        "brakes": [
+          {
+            "point": 2,
+            "factors": [
+              2.1
+            ]
+          }
+        ]
+      },
+      "measured": [
+        {
+          "quantity": "belayer_lift_at_end_m",
+          "value": 0.11,
+          "tolerance": 0.3
+        },
+        {
+          "quantity": "peak_belayer_force_kN",
+          "value": 1.52,
+          "tolerance": 0.076
+        },
+        {
+          "quantity": "peak_climber_force_kN",
+          "value": 4.4,
+          "tolerance": 0.22
+        },
+        {
+          "quantity": "peak_draw_load_kN",
+          "index": 2,
+          "value": 7.58,
+          "tolerance": 0.379
+        }
+      ]
+    }
+  ]
+}

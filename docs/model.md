@@ -4,7 +4,7 @@ Climbing fall simulation built on the rope model of U. Leuthäusser, "The physic
 climbing rope under a heavy dynamic load", Proc. IMechE Part P 231(2), 2017
 (doi:10.1177/1754337116651184).
 
-Two models share that rope:
+Two models share the rope:
 
 - **drop**: one mass falling onto a rope tied to a fixed anchor, the paper's drop test.
 - **lead**: a lead fall, with quickdraws, a belayer who gets lifted, and a belay device.
@@ -41,14 +41,23 @@ slip exactly; there is no numerical creep.
 
 ### From points in space to a chain of spans
 
-The model is given the bolts, the belayer and the length of the quickdraws
-(`--draw-length`, 0.25 m by default: a 12 cm sling and two carabiners). It lets every
-quickdraw swing to where a loaded rope holds it, pointing along the bisector of the
-bend, and reads two numbers per quickdraw off the result: the length of the span below
-it and the angle the rope turns through. Those are all the rope ever sees. Quickdraws
-straighten the rope: with bolts 0.3 m left and right of the line, 25 cm quickdraws take
-out most of the bend, and 75 cm slings all of it. As the belayer is pulled in or
-lifted, the quickdraws follow and lengths and angles are updated on every step.
+The model is given the bolts, the belayer, the length of every quickdraw
+(`--draw-length`, 0.25 m by default: a 12 cm sling and two carabiners) and the wall, a
+plane or an outline of straight sections. On every step it lays the rope's way from the
+belayer to the climber (`src/path.rs`): each carabiner goes where the pulls on it
+balance, the rope either side and its sling, and a sling only pulls. A quickdraw the
+rope does not load hangs down or lies on the rock, with the rope running straight
+through it. Carabiners that meet push each other along the rope. Where the way would
+cut through rock it is laid over the rock's edges, and lifted off them again as
+everyone moves; a sling bends over an edge the same way. Two numbers per contact go to
+the rope: the length of the span below it and the angle the rope turns through.
+Quickdraws straighten the rope: with bolts 0.3 m left and right of the line, 25 cm
+quickdraws take out most of the bend, and 75 cm slings all of it.
+
+The way is laid with the same pull in every span, so the friction that makes the
+pulls unequal does not lean the quickdraws (a few degrees), and slack rope does not
+droop. Points of the way closer than 6 cm, such as carabiners pushed together, turn the
+rope once between them and not once each.
 
 The slack is whatever rope is out beyond that taut path, and the free fall is twice
 the climber's height above the last carabiner plus the slack. `--above` is measured
@@ -57,15 +66,51 @@ from the last bolt, so longer quickdraws mean a longer fall.
 ### Friction that depends on the load
 
 The friction coefficient of nylon on aluminium falls as the load rises. The model
-takes μ proportional to tension to the power −0.22 (`--friction-exponent`; 0 gives the
+takes μ proportional to tension to the power −1/3 (`--friction-exponent`; 0 gives the
 plain capstan equation). That turns `e^(μθ)` into `(1 + qμθ / (T/T₀)^q)^(1/q)`, with μ
-given at T₀ = 2 kN. The exponent joins two measurements: 0.17 at about 2 kN, from the
-tension ratio Petzl measured across a top anchor, and about 0.25 at 350 N, measured
-for tree-climbing ropes sliding over aluminium rings (Arboriculture & Urban Forestry
-33(1):31, 2007). Different ropes and hardware, so it is an estimate. Below 100 N the
-coefficient is held at 0.33. In a fall the loads are near 2 kN and the change is a few
-percent; it matters for strands that many quickdraws have already unloaded, and for
-the rope drag a leader feels, which `survey` reports.
+given at T₀ = 2 kN. A third is what Howell's law for fibres on a cylinder gives
+(friction force as the normal force to the power 2/3), and the measurements agree
+with it over a factor of forty in load:
+
+| Load | Measured | Model, 0.17 at 2 kN |
+|------|----------|---------------------|
+| 111 N | 0.48, rope pulled over an aluminium edge (Manning 2000) | 0.45 |
+| 353 N | 0.20 to 0.29 new ropes, 0.25 to 0.34 used ones, over aluminium rings (Kane, Arboriculture & Urban Forestry 33(1):31, 2007) | 0.30 |
+| 2 to 3 kN | 0.12 to 0.22, 0.17 in the middle, over a half turn in falls on a used rope (Schad 2023: the climber's force over the belayer's is 1.5 to 2.0 in eight falls) | 0.15 to 0.17 |
+| 2.5 to 6 kN | 0.13 to 0.22 over a half turn in Petzl's falls: 1.5 to 2.0 with people, 2.0 with a rigid mass | 0.12 to 0.16 |
+| 2.3 to 3.2 kN | 0.11 to 0.14 across the redirect of the DAV's rig (2025: 1.37 to 1.48 over 165°) | 0.11 to 0.13 with 0.14 at 2 kN |
+
+Belay devices hold as the hand's force to the power 0.7 (Titt), the same law. Below
+100 N the coefficient is held, at 0.46. Until December 2026 the exponent was 0.22,
+which joined 0.17 at 2 kN to Kane's new ropes.
+
+**What the surface does.** The rope's own state counts for most: 0.17 is a rope that
+has been climbed on, a new one has about 0.14, a fuzzy one up to half as much again,
+a wet one a fifth to two fifths less (Kane, Titt). The carabiner's metal and finish
+change it by 7 % at most (Kane: raw aluminium 0.244, steel 0.236, polished aluminium
+0.214). Rock is below, under "The rope's friction".
+
+**What the bending radius does.** By Howell's law a rope pressed on a wider bar is
+pressed less hard per length and holds more, as the radius to the power 1/3. Against
+that, bending a rope around a thinner bar costs more: pulleys with ball bearings lose
+15 % over an 18 mm sheave and 5 % over a 38 mm one (Petzl). Between a 10 mm and a
+12 mm carabiner the two nearly cancel and no measurement tells them apart, so the
+model takes one coefficient for every carabiner. On rock, where the rope can lie on
+a metre of rounded edge, the first effect is in the model ("The rope's friction").
+
+**What friction does along the rope.** Every carabiner and every edge of rock the
+rope slides over takes its share, so the tension falls step by step from the
+climber down to the belayer. Four quickdraws in a zigzag 0.8 m wide, a rigid 80 kg
+falling 4 m on 10 m of rope: 4.5 kN on the climber, 3.0 kN below the top
+carabiner, then 2.8, 2.7 and 2.6 kN at the belay. With the same four in a straight
+line it is 4.5, 2.9 and 2.9 kN: the top carabiner, where the rope turns back, takes
+by far the most. Rope under less tension stretches less, so with friction less
+rope catches the fall and it is harder: without any, the same fall has 4.3 kN.
+For a rope that is a plain spring, the paper's second part has that in closed form
+(each piece of rope counts for its length divided by every capstan ratio between
+it and the climber), and a test holds the model to it within 1 %, piece by piece.
+Rock is the same law with the rock's coefficient and the angle the rope turns on
+it.
 
 Points are in space: out from the wall, up, and sideways along the wall
 (`--draw 0.2,5,-0.4`). A route that wanders sideways turns the rope just as one that
@@ -132,9 +177,11 @@ Besides the forces, the model reports what the fall runs into:
 
 A rigid mass stops the instant the rope does. A person folds, the harness slides and
 tightens, the knot pulls tight. The model puts a spring and a damper, side by side,
-between each mass and its end of the rope: 10 kN/m and 800 N·s/m, the same for climber
-and belayer. The numbers are fitted to Petzl's falls with people (below), where
-anything from 8 to 10 kN/m with 400 to 1000 N·s/m fits about as well. `--rigid`, or
+between each mass and its end of the rope: 8 kN/m and 800 N·s/m, the same for climber
+and belayer. The spring is chosen so that Petzl's falls with people, measured with
+load cells, are met on average (below); the damper they hardly tell, between 400 and
+1200 N·s/m. Against a rigid mass this body takes 11 to 25 % off the force on the
+climber, and fall-arrest tests have 10 to 40 %. `--rigid`, or
 "Rigid weights" on the page, takes the bodies out, which is what a drop test with a
 steel mass measures.
 
@@ -147,14 +194,39 @@ second time (a belayer who was lifted is stopped at the first quickdraw while th
 climber is still on the way down) therefore stretches along the same curve as the
 first time.
 
-Each time step moves the two masses and then solves for the rope that slid through
-every contact. That is a small system with one unknown per quickdraw, solved by
-Newton's method with a tridiagonal matrix. A span's tension has three pieces, slack,
-contracting and stretching, whose slopes differ a thousandfold where they meet; once a
-Newton step makes things worse, each step stops just past the first such corner it
-reaches, so Newton's method cannot jump back and forth over it. If that fails, a slow
-but sure fallback settles one contact at a time by bisection and sweeps until all hold
-(nonlinear Gauss–Seidel). `src/spans.rs` explains it in full.
+Each time step moves the two masses, lays the rope's way and then solves for the rope
+that slid through every contact. The amounts that satisfy the capstan law everywhere,
+sticking where they may and slipping where they must, are the minimum of one convex
+function of them: the rope's stored energy, as it were, plus friction's work at every
+contact. So a step has an answer whatever the geometry, spans of no length and slack
+ones included, and the tensions are unique. It is found by Newton's method with a
+tridiagonal matrix and a line search on that function, with sweeps over one contact at
+a time behind it. `src/chain.rs` explains it in full. What a contact holds is set
+before every step and may follow any rule of the angle, the load and the contact
+itself (`Grip` in `src/lead.rs`). There are two kinds today. Every carabiner and
+every edge of rock follows the capstan law. A quickdraw that brakes the rope
+(`Brake`, `--brake point,factor`) holds a ratio of tensions that does not depend on
+the load or the angle and need not be the same both ways: what the DAV measured for
+the Ohm, the Ohmega, the Zaed and the like. A device whose hold follows its own rule
+of load and speed would be a third kind, in the same place.
+
+Rope on rock holds more the more rope lies on it. Edges that follow each other with
+rock under the rope all the way between are one place. Its length is 5 cm of rounding
+times the turn at every edge, plus the rock between; length over turn is the radius the
+rope bends around, and the rock's coefficient is raised by (radius / 5 cm) to the
+exponent of the load dependence, a third, up to a radius of 1 m (×2.7): Howell's law
+again, a rope pressed on more rock is pressed less hard. All three numbers are
+guesses (`ROCK_ROUNDING`, `ROCK_ROUNDING_MOST`, `ROCK_NEAR`).
+
+The rock's coefficient at a sharp corner, at 2 kN: 0.16, 0.23 and 0.30 for the
+page's limestone, gneiss and granite. The middle one is the only rope-over-rock-edge
+measurement there is (Manning 2000: 0.60 over a sandstone edge under 111 N, beside
+0.48 over an aluminium one), taken to 2 kN by the exponent; the other two lie as far
+from it as the smoothest and the roughest rock in Manning's table of ropes at rest
+(0.5 to 0.9, around 0.7 for sandstone and for aluminium). Rock, like for like, holds
+a rope about as an aluminium edge does, up to a third more; what makes rope drag on
+rock is how far the rope turns and how much of it lies there. Until December 2026
+the three were 0.30, 0.38 and 0.45 with the exponent 0.22.
 
 ## Checks
 
@@ -173,71 +245,123 @@ The lead model:
 - Tension drops across a quickdraw by the capstan ratio; everything ends at rest in
   balance; the amount of rope is conserved.
 
-The lead model against Petzl's falls with real people ("Forces at work in a real
-fall": 80 kg climber and belayer, Volta 9.2 mm rope, Grigri 2). Simulated with the
-Joker, the closer of the two fitted ropes, in kN:
+### Against measured falls
 
-| Fall       | Bodies | Climber sim / measured | Belayer sim / measured | Redirect sim / measured |
-|------------|--------|------------------------|------------------------|-------------------------|
-| factor 0.3 | rigid  | 3.1 / 2.5              | 1.9 / 1.5              | 5.0 / 4.0               |
-| factor 0.3 | people | 2.7 / 2.5              | 1.6 / 1.5              | 4.3 / 4.0               |
-| factor 0.7 | rigid  | 4.2 / 3.0              | 2.6 / 2.0              | 6.8 / 5.0               |
-| factor 0.7 | people | 3.1 / 3.0              | 1.9 / 2.0              | 4.9 / 5.0               |
-| factor 1   | rigid  | 5.0 / 4.0              | 3.1 / 2.0              | 8.1 / 6.0               |
-| factor 1   | people | 3.7 / 4.0              | 2.3 / 2.0              | 6.0 / 6.0               |
+`make validate` simulates every set in `data/cases/` as its source describes it;
+each file says what the source gives and what had to be assumed. In December 2026
+every setup was read against its source again, by someone who had not written it,
+and each set got its own rope: the paper's law with the impact force from the
+rope's data sheet (`--rope 8.6kN`; the paper found the same proportions between
+its three numbers in both its ropes, which leaves one number free, and built so
+its own two ropes come out within 1 %).
 
-With rigid masses the model reads 25 to 55 % high, which is the expected direction:
-Petzl measured up to 70 % more force on a rigid mass than on a person in the same
-fall. With bodies that give, all nine numbers are within 0.3 kN, which is the
-uncertainty Petzl states. That is a fit, not a confirmation: the body's two numbers
-were chosen to match these nine, the default friction coefficient (0.17) was chosen
-to match the climber-to-belayer force ratio in the same tests, the rope is a
-different model, and Petzl publishes rope length and fall length but not the exact
-positions. What the body should be for a light or a heavy person, or in a longer
-fall, nobody has measured here.
+**How the coefficients were chosen.** `tests/e2e/calibrate.py` simulates all the
+measured falls for any carabiner friction, load exponent and body, and says set
+by set how far the model is. Of what it can move:
 
-### Belayers of different weight, against measurements
+- *Carabiner friction* (0.17 at 2 kN, falling as the load to the power 1/3) is
+  where the measured lengths have it. Schad's sixteen lengths, fall and lift
+  taken with a tape, are 0.99 m too long on average with 0.14 and no fall with
+  load, within 0.02 m with the model's pair, and 0.48 m short with 0.23. The
+  climber's force over the belayer's is 1.48 to 1.99 in those falls, 1.70 on
+  average, and the model has 1.66 to 1.74.
+- *The body's spring* is 8 kN/m: there Petzl's nine forces, taken with load
+  cells, are met on average (10 has them 4 % high, 6 has them 6 % low). Edelrid's
+  tower would have 10; Schad's forces, from a sensor at the hip, 5 or less.
+- *The rope* is the paper's, with the paper's numbers. It is what the two sets
+  with rigid masses test, and they are 14 to 27 % under the measurements. Tried:
+  every stiffer linear part with the cubic part that keeps the drop test's
+  force. With no cubic part at all Petzl's rigid falls come 0.7 to 0.9 kN nearer
+  and the drop test's stretch is 22 % short, so the paper's fit stays.
 
-Two sets of measurements vary how hard the belay end is held. `examples/schad.rs`
-and `examples/dav.rs` run them.
+**Petzl, people** ("Forces at work in a real fall": 80 kg climber and belayer,
+Volta 9.2 mm, Grigri 2, a belayer who does nothing). Model / measured, in kN:
 
-Schad et al. (University of Alabama; real lead falls, a 73.7 kg climber, a Grigri, a
-belayer who does nothing, no slack, 2.54 m nominal fall) changed the belayer from
-60 to 98 kg:
+| Fall       | Climber   | Belayer   | Top quickdraw |
+|------------|-----------|-----------|---------------|
+| factor 0.3 | 2.6 / 2.5 | 1.6 / 1.5 | 4.2 / 4.0     |
+| factor 0.7 | 2.9 / 3.0 | 1.8 / 2.0 | 4.6 / 5.0     |
+| factor 1   | 3.5 / 4.0 | 2.3 / 2.0 | 5.6 / 6.0     |
 
-| Belayer | On the climber, model / measured | Fall at rest | Belayer lifted |
-|---------|----------------------------------|--------------|----------------|
-| 60 kg   | 2.90 / 2.30 kN                   | 5.45 / 4.70 m | 2.29 / 1.50 m |
-| 67 kg   | 2.97 / 2.23 kN                   | 4.80 / 4.22 m | 1.62 / 1.10 m |
-| 87 kg   | 3.14 / 2.49 kN                   | 4.00 / 3.45 m | 0.75 / 0.60 m |
-| 98 kg   | 3.21 / 2.76 kN                   | 3.86 / 3.72 m | 0.57 / 0.55 m |
+Six of nine within the 0.3 kN Petzl states, and the others 0.4 to 0.5 kN off. The
+body's spring was chosen here, so this is a fit. What it does not fit is the
+slope: from the mildest fall to the hardest the measured force on the climber
+rises by 60 % and the model's by 33 %.
 
-From the lightest belayer to the heaviest the force on the climber rises 20 % as
-measured and 11 % in the model, while the lift falls to a third as measured and to a
-quarter in the model. The model's
-11 % does not move with the rope or with how the bodies give (tried: rigid, and
-springs from 3 to 10 kN/m); it is what two weights on a rope do, and Leuthäusser's
-closed formulas, which the paper plots, give 4 %. The measured 20 % rests on four
-falls, and the paper's own second series has two falls 0.6 m apart in length whose
-forces differ by 10 % the wrong way round. The model's forces are 16 to 33 % above
-these, which were not taken with a load cell but as the hip's largest acceleration
-times the person's mass. Lift and fall length were taken with a tape, and there the
-model lifts a light belayer half a metre or more too far at the default friction;
-with 0.20 in place of 0.17 the lift is within 0.2 m on all four and the fall within
-0.4 m.
+**Petzl, a rigid mass** (the first two falls again with a rigid 80 kg and the
+device fixed to the anchor). Model / measured, in kN:
 
-The DAV's drop rig (bergundsteigen 132, 2025: rigid weights, 90 kg falling on 80 kg,
-a brake assistant at the first bolt) is the closest thing to a belay end held harder
-and harder. With a device that hardly brakes, the model has the force on the falling
-weight within 0.2 kN (3.5 to 3.7 against 3.4 to 3.6 kN) and the lift within 0.5 m.
-From there to the device that brakes most, the measured force rises by 26 % (to
-4.4 kN, one device 4.8) and the model's by 18 % (to 4.1), as the lift goes from
-1.5 m to 0.1 m (model 1.7 to 0.3 m).
+| Fall       | Mass      | Top quickdraw |
+|------------|-----------|---------------|
+| factor 0.3 | 3.6 / 5.0 | 6.0 / 7.5     |
+| factor 0.7 | 5.2 / 6.0 | 8.6 / 9.0     |
 
-So the model shows the right direction and about half to two thirds of the measured
-size: in both sets, and in the model, how hard the belay end is held changes the
-force on the climber by a fifth or a quarter at the very most, and changes how far
-everybody travels several times over.
+Here nothing but rope and carabiner stands between model and measurement, and the
+model is 14 to 27 % low on the mass. The paper's law is a spring that is soft at
+first and stiffens, fitted to one drop of factor 1.77 in which the rope stretches
+by half its length; a fall a quarter as hard uses only the soft beginning. Petzl's
+charts also put 2.0 between the two sides of the top quickdraw, where the model
+has 1.6; more friction moves the mass's force by 0.1 kN.
+
+**The DAV's rig** (bergundsteigen 132, 2025: block weights, 90 kg falling 2.0 m on
+80 kg, a brake assistant at the first bolt, an Edelrid Tower 10.5 mm with 8.4 kN
+of impact force, carabiner friction 0.14 from the table's own ratio at the
+redirect). The device is a `Brake` with the factor the article gives. The force on
+the falling weight is 11 to 24 % low (2.9 to 3.4 kN against 3.4 to 4.4 kN): the
+rope in an ordinary fall again. The belay weight ends 0.2 m too high on average,
+from 0.05 m too low to 0.5 m too high. The article's brake factor is the ratio of
+two peaks in one drop, and its text says devices with the same factor let the
+weight rise differently because they bite at different moments: two with 1.06 and
+1.07 measured 1.53 and 1.12 m. A factor held through the fall cannot give that.
+
+**Schad** (University of Alabama: eight real falls, a 73.7 kg climber, a used
+Cobra 10.3 mm, a Grigri, a belayer who does nothing, no slack). Model / measured:
+
+| Belayer | Free fall | On the climber, kN | Fall at rest, m | Belayer lifted, m |
+|---------|-----------|--------------------|-----------------|-------------------|
+| 67 kg   | 1.32 m    | 2.31 / 1.80        | 2.31 / 2.31     | 0.59 / 0.13       |
+| 67 kg   | 1.93 m    | 2.58 / 2.44, 2.45  | 3.27 / 3.78, 3.83 | 0.92 / 1.07, 1.22 |
+| 67 kg   | 2.54 m    | 2.79 / 2.24        | 4.25 / 4.24     | 1.27 / 1.12       |
+| 67 kg   | 3.15 m    | 2.98 / 2.83        | 5.24 / 5.36     | 1.64 / 1.17       |
+| 60 kg   | 2.54 m    | 2.73 / 2.31        | 4.70 / 4.70     | 1.75 / 1.50       |
+| 87 kg   | 2.54 m    | 2.94 / 2.49        | 3.68 / 3.48     | 0.63 / 0.61       |
+| 98 kg   | 2.54 m    | 3.00 / 2.76        | 3.57 / 3.73     | 0.48 / 0.56       |
+
+The fall at rest is within 0.2 m in six of the eight falls and the lift within
+0.3 m in six. The forces are 5 to 9 % high in four falls and 18 to 28 % in four.
+They were not taken with a load cell: they are the person's mass times the largest
+reading of an acceleration sensor at the hip, 50 times a second, from two of its
+three axes; in the one trace the paper prints, the sensor reads 5 to 8 % low at
+rest. The paper's own theory with rigid masses is 27 to 76 % above its measured
+forces. And the falls are uneven among themselves: both 1.93 m falls were harder
+than the 2.54 m fall and fell 0.2 m further beyond their free fall, and the lift
+stays at 1.1 to 1.2 m from 1.93 m to 3.15 m of fall, for which the paper has no
+reason. Ten percent is what these forces can tell. From the lightest belayer to
+the heaviest the force on the climber rises 20 % as measured and 10 % in the
+model.
+
+**Edelrid's test tower** (a video: a 65 kg weight bag dropped 2 m onto a 65 kg
+person's belay, the anchor 7.5 m up, one drop each): 4.0 kN at the anchor with a
+belayer who does nothing and 4.6 kN with an Ohm at the first bolt; the model has
+3.9 and 4.4 kN. That rests on the bag giving like a person and on the Cobra for a
+rope the video does not name. The two drops with a belayer who gives (2.9 and
+2.6 kN) are not simulated: in the film that belayer steps in, jumps and runs up
+the wall for 2.3 to 2.8 m, which the model's soft catch, a jump of 0.3 m, is not.
+
+**DeBruin's factor 2 fall onto a tied-off Munter hitch** is not simulated either:
+a soft mass, a bowline, and a hitch that let rope through. The model's rigid drop
+(9.8 kN) is its upper bound and the measured 7.8 kN lies under it.
+
+So, by what stands between model and measurement:
+
+| What the fall has | Sets | The model's forces |
+|---|---|---|
+| A rope alone, in a severe drop | Leuthäusser's two drop tests | within 2 % (fitted there) |
+| A rope alone, in an ordinary fall | Petzl's rigid mass; the DAV's rig | 14 to 27 % low; 11 to 24 % low |
+| People, load cells | Petzl; Edelrid's tower | within 0.5 kN (the body is chosen there); 3 and 5 % low |
+| People, forces from a hip sensor | Schad | 5 to 28 % high |
+
+and the lengths, where they were measured, are within 0.2 to 0.3 m for most falls.
 
 ### What the wall tells apart
 
@@ -264,17 +388,19 @@ settings. On a slab the climber slides (above); the numbers here are for an over
 
 ## Performance
 
-`make bench` on one core of an arm64 machine:
+`make bench` on one core of the x86 sandbox the engine was written in (the engine before
+it took 1434 ns a step there for the six quickdraws at 100 µs):
 
 | Model                         | Step   | Per step | Falls per second |
 |-------------------------------|--------|----------|------------------|
-| drop, 1.5 s                   | 100 µs | 20 ns    | 3300             |
-| lead, six quickdraws, 3 s     | 100 µs | 550 ns   | 60               |
-| lead, six quickdraws, 3 s     | 1 ms   | 680 ns   | 490              |
+| drop, 1.5 s                   | 100 µs | 26 ns    | 2500             |
+| lead, six quickdraws, 3 s     | 100 µs | 1465 ns  | 23               |
+| lead, six quickdraws, 3 s     | 1 ms   | 2230 ns  | 150              |
 
-The stress run takes about 8 ms per six-second fall, and the WebAssembly build about
-31 ms for the example's 2.5 s fall (`make test`). A fall past an outline costs one look
-at the rock per step.
+The rope's way is laid on every step for every quickdraw, so a route of thirty
+quickdraws takes 9 µs a step and more. The page simulates with a 0.5 ms step: 30 ms a
+fall in the middle, 0.1 to 0.3 s on thirty quickdraws. A plane wall costs
+nothing: it is an outline of one section.
 
 The default step is 100 µs. Against a step of 1 µs the example's peak force differs
 by two parts in a hundred thousand at 100 µs and two in ten thousand at 1 ms.
@@ -282,8 +408,17 @@ Nothing is allocated inside the time loop.
 
 ## Limits
 
-- Rope parameters exist for two ropes, each fitted to one severe drop test (fall
-  factor 1.77 on 2.6 m of rope). Every other rope length and fall is an extrapolation.
+- The paper's rope parameters exist for two ropes, each fitted to one severe drop test
+  (fall factor 1.77 on 2.6 m of rope). Every other rope length and fall is an
+  extrapolation. Four more measured drops, of ropes the model has no numbers for,
+  wait in `data/cases/ift-en892-drops.json`.
+- The rope is too soft in an ordinary fall: with rigid masses the forces are 14 to
+  27 % low against Petzl's and 11 to 24 % low on the DAV's rig, and no choice of
+  the paper's three numbers mends it without losing the drop test ("Against
+  measured falls"). With people the body's give makes up for it in a mild fall and
+  not in a hard one: Petzl's factor 1 fall is 13 % low on the climber.
+- A belayer or belay weight who is lifted ends within 0.3 m of the measurement in
+  most falls and up to 0.5 m too high in some.
 - How much a person gives in the harness is one spring and one damper, the same for
   everybody, fitted to three falls of 80 kg people.
 - The rope has no weight and no inertia: stretch does not travel as a wave.
@@ -293,37 +428,22 @@ Nothing is allocated inside the time loop.
   coefficient. No legs, no swing sideways, no tumbling or knocks on a slab, and the
   wall they meet is the flat face, without the page's bulges and dimples. The last quickdraw is taken to
   hang as if the climber were straight below it (a few centimetres off at most).
-- A quickdraw is taken to point along the bisector of the rope's bend, as if both
-  strands pulled equally. Friction makes them unequal and tilts it a few degrees more.
-- A step that nothing settles is taken with the rope held still. That happens where a
-  span would have to give up more than half its rope in one step (spans that shrink to
-  nothing), and on long chains of nearly frictionless quickdraws, where the sweeps are
-  too slow. Such steps count toward the peaks like any other, and their number is
-  reported.
+- The rope's way is laid with the same pull in every span: friction does not lean the
+  quickdraws, and slack rope does not droop.
+- A step the solver does not settle is counted and reported. There is none in the 300
+  setups of the fuzz.
 - The belayer is one point that slides or flies. They do not lean, stem against the
   wall or run in any real sense: the grip of 0.6 and the running share of 0.5 are
   placeholders. A climber twice the belayer's weight or more is refused.
 - The wall is a plane or an outline of straight sections, the same all along it. It
   stops the belayer's harness 0.25 m short of it and a swinging climber their standoff
   short; nobody bounces off it or braces against it.
-- Rope on rock is a point, not a surface. `LeadFall::rock` marks points of the route
-  where the loaded rope bends over rock instead of running through a carabiner: they
-  do not swing, have their own friction coefficient, and cost nothing while the rope
-  would lift off them. The first point can be rock (a bulge between the belayer and
-  the first quickdraw), and so can the last (a lip the climber falls past); the height
-  above the last bolt is still counted from the last quickdraw. Off such a point at an
-  end the rope runs straight past it, from the belayer to the first point it bends
-  over and from the last quickdraw to the climber, and only the outline keeps the
-  belayer and the climber off the rock there: with a belayer who can move, rock below
-  the first quickdraw needs the outline, and so does rock beyond the last with a
-  climber who swings. Finding those points is
-  left to the caller. The page does it twice for a fall with rock: once with everyone
-  where they start, and once with the rock the whole rope touches during the catch,
-  from the belayer to the climber, on average from the rope coming tight to the
-  climber's peak force, with every carabiner where the model has it then
-  (`Outcome::point_samples`). It simulates the fall again with those points when they
-  differ. Past an outline a quickdraw whose swing would take it into the rock stops at
-  the rock.
+- Rope on rock is found by the model from the wall (`LeadFall::wall_profile`, or the plane of `wall_overhang`), from the
+  belayer to the climber and on every step. The friction of a place grows with the
+  rope on it by a guessed rule (above). `LeadFall::rock` still marks points of a route
+  as rock for a caller without an outline: they do not swing and have their own
+  coefficient. The page shows the rock under the rope as it comes tight in the
+  Overview, and the fall's in the film and the results.
 - The catches are simple. `--catch soft` is a jump: the legs push the belayer up for
   a quarter of a second, hard enough for a jump of `--jump-height` (0.3 m, a belayer's
   own figure), starting `--jump-delay` seconds after the rope comes taut. While they
@@ -414,7 +534,9 @@ climber meets the wall on the swing. Every impact, climber or belayer, into the 
 the first quickdraw, a ledge or the ground, is amber from 10 km/h (like a jump down
 from 0.4 m) and red from 15 km/h (0.9 m). Every number can be downloaded as CSV:
 one file with a line per fall, one with every 10 ms of every fall, and behind each chart its own table with a column
-per fall. A route with more than ten points is run with a 0.25 ms step, and one
+per fall. The page simulates with a 0.5 ms step (the command line with 0.1 ms): against 0.01 ms the
+climber's peak force is off by 0.004 % in the middle fall of the fuzz's setups and by
+0.2 % in the worst of a hundred. A route
 above 20 m for longer than 2.5 s (4 s at 100 m), where the peak comes a second
 after the rope goes tight. Where the loaded rope would cut
 through a bulge or the rim of a dimple, the page lays it over the rock and gives that

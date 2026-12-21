@@ -7,10 +7,11 @@ const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (
 // a number the native program prints, by the pattern around it; NaN (and a failed check) when it is not there
 const read = (text, re) => { const m = text.match(re); return m ? +m[1] : NaN; };
 // wasm and native agree to the native program's decimals (d), with room for its rounding
-const agree = (what, wasm, native, d) => check(Math.abs(wasm - native) <= 0.5 * 10 ** -d + 1e-9, `${what}: wasm ${wasm.toFixed(3)}, native ${native}`);
+// (a tenth of the last decimal more: a number that happens to end in a 5 rounds either way)
+const agree = (what, wasm, native, d) => check(Math.abs(wasm - native) <= 0.6 * 10 ** -d, `${what}: wasm ${wasm.toFixed(3)}, native ${native}`);
 require('./pagecore')({ model: true }).then((api) => {
   const draws = [0, 0.2, -0.1, 0.25, 0, 0.15].map((x, i) => [x, 3 + 2 * i, i % 2 ? 0.4 : -0.3]);
-  const q = { rope: 0, climberKg: 80, belayerKg: 80, catch: 0, slipN: 0, above: 1.5, slack: 0.5, friction: 0.17, exponent: 0.22, groundFriction: 0.6, drawLength: 0.25, jumpHeight: 0.5, jumpDelay: 0, reaction: 0.3, ledge: 0, wallDeg: 0, bodyK: 10000, bodyC: 800, belay: [1, 1, 0.5], draws };
+  const q = { rope: 0, climberKg: 80, belayerKg: 80, catch: 0, slipN: 0, above: 1.5, slack: 0.5, friction: 0.17, exponent: 1 / 3, groundFriction: 0.6, drawLength: 0.25, jumpHeight: 0.5, jumpDelay: 0, reaction: 0.3, ledge: 0, wallDeg: 0, bodyK: 8000, bodyC: 800, belay: [1, 1, 0.5], draws };
   const t0 = process.hrtime.bigint(); let r;
   for (let i = 0; i < 20; i++) r = api.runLead(q);
   const ms = Number(process.hrtime.bigint() - t0) / 1e6 / 20;

@@ -2,13 +2,13 @@
    Numbers go in and out through two buffers inside the module's memory.
    The other half of this contract is src/wasm.rs in the crate. */
 const WASM_B64 = '/*__WASM__*/';
-const MODEL_DT = 1e-4, SAMPLE_EVERY = 100, T_END = 2.5; // 10 ms between recorded samples
-/* A long route costs more per step (more pieces of rope), so past ten points it gets a coarser step: still 30 times finer
-   than where the peaks start to move, the samples still 10 ms apart. q.time is the duration (the page's Simulation time);
-   left out, it is T_END, the 2.5 s everything was checked with. */
+const MODEL_DT = 5e-4, SAMPLE_EVERY = 20, T_END = 2.5; // 10 ms between recorded samples
+/* The step: 0.5 ms. Against a step of 0.01 ms, over the fuzz's setups, the climber's peak force is off by 0.004 % in the
+   middle fall and by 0.2 % in the worst of a hundred, and the fall's length by under 4 mm; a fall takes a third of the
+   time it takes at 0.1 ms. q.time is the duration (the page's Simulation time); left out, it is T_END, the 2.5 s
+   everything was checked with. */
 function pace(q) {
-  const long = q.draws.length > 10;
-  return { dt: long ? 2.5e-4 : MODEL_DT, every: long ? 40 : SAMPLE_EVERY, end: q.time > 0 ? q.time : T_END };
+  return { dt: MODEL_DT, every: SAMPLE_EVERY, end: q.time > 0 ? q.time : T_END };
 }
 const OUT_HEADER = 26, OUT_SAMPLE = 10;
 let MODEL = null, MODEL_BYTES = null;
@@ -32,7 +32,7 @@ function loadModel() {
         Optional, one entry per bolt: drawLengths (each quickdraw's own length), and rock: null for a quickdraw, or
         { mu, out: [x, y, z] } where the point is no quickdraw but a place on the rock the loaded rope bends over. } */
 function writeInput(q) {
-  const n = 25 + 3 + 8 * q.draws.length, pc = pace(q);
+  const n = 26 + 3 + 8 * q.draws.length, pc = pace(q);
   const points = q.draws.map((p, i) => {
     const rock = q.rock && q.rock[i];
     return rock ? [p[0], p[1], p[2], -1, rock.mu, rock.out[0], rock.out[1], rock.out[2]] : [p[0], p[1], p[2], q.drawLengths ? q.drawLengths[i] : q.drawLength, 0, 0, 0, 0];
@@ -41,19 +41,24 @@ function writeInput(q) {
   if (nw) new Float64Array(MODEL.memory.buffer, wa, nw).set(q.wall.flat());
   const at = MODEL.rf_input(n); // may grow the memory, so ask for the buffer only afterwards
   new Float64Array(MODEL.memory.buffer, at, n).set([q.rope, q.climberKg, q.belayerKg, q.catch, q.slipN, q.above, q.slack, q.friction, q.exponent,
-    q.groundFriction, q.drawLength, q.jumpHeight, q.jumpDelay, q.reaction, q.ledge, pc.dt, pc.end, pc.every, q.wallDeg == null ? 90 : q.wallDeg, q.bodyK || 0, q.bodyC || 0, q.standoff == null ? -1 : q.standoff, q.pushOff || 0, q.slide == null ? 0.4 : q.slide, q.tether || 0, ...q.belay, ...points.flat()]);
+    q.groundFriction, q.drawLength, q.jumpHeight, q.jumpDelay, q.reaction, q.ledge, pc.dt, pc.end, pc.every, q.wallDeg == null ? 90 : q.wallDeg, q.bodyK || 0, q.bodyC || 0, q.standoff == null ? -1 : q.standoff, q.pushOff || 0, q.slide == null ? 0.4 : q.slide, q.tether || 0, q.rockMu == null ? 0.3 : q.rockMu, ...q.belay, ...points.flat()]);
 }
 const modelMessage = () => new TextDecoder().decode(new Uint8Array(MODEL.memory.buffer, MODEL.rf_message(), MODEL.rf_message_len()));
 const modelOutput = () => new Float64Array(MODEL.memory.buffer, MODEL.rf_output(), MODEL.rf_output_len());
 const modelExtra = () => Array.from(new Float64Array(MODEL.memory.buffer, MODEL.rf_extra(), MODEL.rf_extra_len()));
 /* What the model makes of the drawing, without running a fall: where each quickdraw's carabiner settles under load,
-   the angle the rope really turns through there (degrees), the tension ratio it can hold at 2 kN, and the lengths. */
+   the angle the rope really turns through there (degrees), the tension ratio it can hold at 2 kN, and the lengths.
+   rock: every edge of the wall's outline the loaded rope lies on, from the belayer's end: j, which point of the outline;
+   p3, where; before, the quickdraw the rope comes to next (as many as there are: the climber); its turn there (degrees)
+   and the ratio it holds at 2 kN; mu and len, the friction coefficient and the length of rope on rock (m) of the place
+   it is part of; place, that place (edges with rock under the rope all the way between them are one). */
 function runRoute(q) {
   writeInput(q);
   if (MODEL.rf_route() !== 0) return { error: modelMessage() };
   const o = modelOutput(), x = modelExtra(), n = o[3], carabiners = [], turns = [], holds = [];
   for (let i = 0; i < n; i++) { const j = 5 + 5 * i; carabiners.push([o[j], o[j + 1], o[j + 2]]); turns.push(o[j + 3] * 180 / Math.PI); holds.push(o[j + 4]); }
-  return { ropeOut: o[0], freeFall: o[1], climbingDrag: o[4], carabiners, turns, holds, swings: x[0] > 0, startX: x[1], restY: x[2] > 0 ? x[3] : null }; // swings and startX: the climber swings, from their harness this far out; restY: friction holds them on the rock at this height before the rope comes tight
+  const rock = Array.from({ length: x[4] || 0 }, (_, i) => { const v = x.slice(5 + 10 * i, 15 + 10 * i); return { j: v[0], p3: [v[1], v[2], v[3]], before: v[4], turn: v[5] * 180 / Math.PI, hold: v[6], mu: v[7], len: v[8], place: v[9] }; });
+  return { ropeOut: o[0], freeFall: o[1], climbingDrag: o[4], carabiners, turns, holds, rock, swings: x[0] > 0, startX: x[1], restY: x[2] > 0 ? x[3] : null }; // swings and startX: the climber swings, from their harness this far out; restY: friction holds them on the rock at this height before the rope comes tight
 }
 /* Runs one fall. Returns { error } if the model refuses the setup, otherwise forces in kN and lengths in m. */
 function runLead(q) {
@@ -67,6 +72,10 @@ function runLead(q) {
   const fw = 4 + 5 * (nd + 1), nf = x[fw] || 0, way = (k) => Array.from({ length: nf }, (_, i) => x[fw + 1 + 3 * i + k]);
   // every recorded instant: OUT_SAMPLE numbers, the tension in each piece of rope, belayer to climber, and where each point is
   const stride = OUT_SAMPLE + 4 * nd + 1;
+  // the rope on the rock of the outline: the most each edge had to hold, and the rope's way at every recorded instant
+  let xk = fw + 3 + 3 * nf;
+  const rockLoads = Array.from({ length: x[xk++] || 0 }, () => { const v = x.slice(xk, xk += 8); return { j: v[0], p3: [v[1], v[2], v[3]], before: v[4], kN: kN(v[5]), turn: v[6] * 180 / Math.PI, place: v[7] }; });
+  const ways = Array.from({ length: xk < x.length ? ns : 0 }, () => { const c = x[xk++] || 0; return x.slice(xk, xk += 2 * c); });
   const col = (j, f) => { const a = new Array(ns); for (let i = 0; i < ns; i++) { const v = o[OUT_HEADER + nd + i * stride + j]; a[i] = f ? f(v) : v; } return a; };
   return {
     freeFall: o[2], impactSpeed: o[3], peakClimber: kN(o[4]), tPeak: o[5], peakBelayer: kN(o[6]), totalFall: o[7], lowest: o[8],
@@ -82,6 +91,11 @@ function runLead(q) {
     // pulled into the first pushes it up the rope; rock stays put
     pointsAt: Array.from({ length: nd }, (_, p) => [0, 1, 2].map((d) => col(OUT_SAMPLE + nd + 1 + 3 * p + d))),
     pieces: Array.from({ length: nd + 1 }, (_, p) => col(OUT_SAMPLE + p, kN)),
+    // rockLoads: every edge of the outline the rope lay on in the fall, from the belayer's end, as runRoute's rock, with
+    // kN, the most the rope pressed on it. ways: at each instant, what the rope runs through and over from the belayer
+    // to the climber, two numbers each: which (a quickdraw's number from 0; an edge of the outline as -1 - its point),
+    // and how far sideways along the wall the rope is there
+    rockLoads, ways,
     // each piece of rope, belayer to climber: at the climber's peak its tension (kN) and stretch (m), and the unstretched
     // rope in it (m) when the rope came tight, at that peak and at the end; only for studying the model
     atPeak: Array.from({ length: nd + 1 }, (_, p) => { const v = x.slice(4 + 5 * p, 9 + 5 * p); return { kN: kN(v[0]), stretch: v[1] * v[3], rope0: v[2], ropePeak: v[3], ropeEnd: v[4] }; }),

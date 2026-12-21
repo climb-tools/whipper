@@ -47,7 +47,10 @@ fn fall(belayer: f64, nominal: f64, friction: f64) -> LeadFall {
         belayer_mass: Some(belayer),
         draws: vec![Point::new(0.4, 3.9), Point::new(0.0, 6.5)],
         draw_length: 0.1,
-        height_above_last_draw: nominal / 2.0,
+        // the nominal height is the free fall, and this counts from the bolt,
+        // one quickdraw's length above the carabiner (data/cases has the
+        // paper's geometry in full; this is the older, simpler reading)
+        height_above_last_draw: nominal / 2.0 - 0.1,
         slack: 0.0,
         friction,
         climber_body: Some(Body::person()),

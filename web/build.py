@@ -20,7 +20,7 @@ body = open(SRC + '/body.html').read()
 logo = re.search(r'<svg[^>]*>.*?</svg>', body, re.S).group(0).replace(' aria-hidden="true"', '').replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ', 1)
 icon = '<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,' + urllib.parse.quote(logo) + '">'
 html = ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-        '<title>Whipper</title>' + icon + '<style>' + fonts + css + '</style></head><body>' + body
+        '<title>' + ('Whipper' if OUT == 'whipper.html' else OUT[:-5]) + '</title>' + icon + '<style>' + fonts + css + '</style></head><body>' + body
         + '<script>(()=>{' + js + '})();</script></body></html>')
 os.makedirs(OUTDIR, exist_ok=True)
 open(os.path.join(OUTDIR, OUT), 'w').write(html)
