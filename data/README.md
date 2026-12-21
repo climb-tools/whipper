@@ -8,10 +8,11 @@ against it: `python3 tests/e2e/validate.py`, or `make validate`.
 | File in `cases/` | What was measured | Numbers | Raw curves |
 |---|---|---|---|
 | `leuthaeusser-uiaa-drops.json` | Two ropes in the UIAA drop test (80 kg, fall factor 1.77): the tests the model's two ropes were fitted to | 5 | no |
-| `ift-en892-drops.json` | Four ropes in the EN 892 drop test, force and position every 0.5 ms; waits for a rope made from ratings | 12 | fetched, not stored |
+| `ift-en892-drops.json` | Four ropes in the EN 892 drop test, force and position every 0.5 ms; each simulated as the paper's law built from its data sheet | 12 | fetched, not stored |
 | `petzl-real-fall.json` | Three lead falls with people: climber, belayer, top quickdraw | 9 | no |
 | `petzl-rigid-mass.json` | Two of those falls again with a rigid mass and the device fixed to the anchor: mass and top quickdraw | 4 | no |
 | `schad-sport-falls.json` | Eight real lead falls, belayers from 60 to 98 kg, falls from 1.3 to 3.2 m: forces, fall and lift at rest | 32 | no |
+| `dav-2011-fixed-belay.json` | A rigid 82 kg dropped 4.3 m onto a fixed belay over one anchor point: both strands' peaks and when they come, read off a figure | 4 | no |
 | `dav-brake-assistants.json` | A drop rig with block weights and twelve brake assistants: lift and three forces each | 46 | no |
 | `debruin-fixed-point.json` | A factor 2 fall of a soft mass onto a tied-off Munter hitch; not simulated, the model has no setup for it | 1 | no |
 | `edelrid-tower-catches.json` | A 65 kg weight bag dropped onto the belay of a 65 kg person who does nothing, with and without an Ohm: the force at the anchor | 2 | no |
@@ -23,8 +24,8 @@ In December 2026 every setup was read against its source again by someone
 who had not written it; what that changed is in each file's notes.
 
 A set's rope is one of the paper's two (`cobra`, `joker`) where the fall was
-on one of them, and otherwise the paper's law with the impact force from the
-rope's data sheet (`"rope": "8.6kN"`). `python3 tests/e2e/calibrate.py`
+on one of them, and otherwise the paper's law built from the rope's data sheet:
+impact force, dynamic and static elongation (`"rope": "8.6kN,33%,7.5%"`). `python3 tests/e2e/calibrate.py`
 simulates all sets for other friction and body coefficients and says how far
 the model is from each; the engine's coefficients were chosen with it.
 
@@ -101,9 +102,9 @@ is shown as `off` and does not fail: that is the model's known distance from
 the measurement. After a change that is meant to move the numbers, look at the
 table and accept it with `python3 tests/e2e/validate.py --update`.
 
-In December 2026 the model has 33 of 95 numbers within the measurement's
-tolerance. It is close on Petzl's falls, which its body model was fitted to,
-and 12 to 39 % high on the climber's force in the real falls of Schad et al.
+In December 2026 the model has 46 of 114 numbers within the measurement's
+tolerance. `docs/model.md`, "Against measured falls", says set by set where it
+stands and why.
 
 ## Not here yet
 

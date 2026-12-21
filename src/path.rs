@@ -20,11 +20,12 @@
 //! `sum of tension × length` over the strands, plus the energy of the
 //! stretched slings and of what presses on rock, plus weight × height. With
 //! the tensions given that has one answer and no dead ends, and Newton's
-//! method with a line search finds it ([`Path::balance`]). The tensions are
-//! those of the step before: the rope's own solver ([`crate::chain`]) comes
-//! after, with the lengths found here. That is safe because only the
-//! tensions' ratios matter to where a carabiner sits, and those change
-//! little from step to step; to keep it so while the rope is slack, every
+//! method with a line search finds it ([`Path::balance`]). The lead model
+//! gives every strand the same tension (`Route::settle` in `src/lead.rs`
+//! says why the tensions of the step before will not do), so a carabiner
+//! sits where a rope that pulls the same on both sides holds it, a few
+//! degrees off where the real, unequal pulls would. The rope's own solver
+//! ([`crate::chain`]) comes after, with the lengths found here; a slack
 //! strand counts as pulling with at least [`SLACK_PULL`].
 //!
 //! The rock is the same at every distance sideways (`z`), so a rope that

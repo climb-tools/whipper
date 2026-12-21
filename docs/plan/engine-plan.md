@@ -452,6 +452,18 @@ exponent 1/3), the body's spring from 10 to 8 kN/m (Petzl's falls with people me
 on average). `tests/e2e/calibrate.py` is the tool. A test holds the friction loss
 along a route of four quickdraws to the paper's closed formula within 1 %.
 
+Reviewed on 21 December 2026 by two readers who had written none of it. The
+mechanics stood (rope law, time step, contact friction, rope conservation,
+energy budgets) but for a belayer pushed level off a tilted face, now pushed
+square to it. Of the comparison with measurements three statements above did
+not stand and are corrected in `docs/model.md`: carabiner friction is one of
+several equally good choices; the body's spring is 8 give or take 3 kN/m; and
+the rigid-mass shortfall is real on two sources and absent on a third (the
+DAV's drops of 2011, now a set), with a pulse that is too slow in all of them,
+which is not because the paper fitted only a severe drop. Ropes for measured
+sets are now built from impact force and dynamic elongation, and the four
+drop tests of IFT Stuttgart test that.
+
 What would bring the model closer, in the order of what it gains: a rope law
 that is right in ordinary falls as well as in the drop test (it needs more
 than the paper's two terms; the measured curves of four drop tests wait in

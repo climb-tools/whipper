@@ -84,7 +84,7 @@ def main():
                     bucket["z"].append((value - measured["value"]) / measured["tolerance"])
                     if measured["quantity"].endswith("_kN"):
                         bucket["force"].append(100 * (value / measured["value"] - 1))
-                    else:
+                    elif measured["quantity"].endswith("_m"):
                         bucket["length"].append(value - measured["value"])
                     if args.rows:
                         print(f"    {name:<50} {validate.label(measured):<26} {value:8.3f} {measured['value']:8.3f}")

@@ -10,13 +10,13 @@
     "Petzl repeated its factor 0.3 and factor 0.7 falls (petzl-real-fall.json: 6.9 m of rope and 2 m of fall; 3 m and 2 m) 'based on the standard model: rigid mass with a GRIGRI 2 fixed to the anchor'. 80 kg, Volta 9.2 mm. The page's drawing has the factor 0.3 line with the device on the ground anchor; for factor 0.7 the device is taken to be on the station.",
     "The charts give the force on the mass and at the anchor on a half-kilonewton grid: 5.0 and 7.5 kN, 6.0 and 9.0 kN. No uncertainty is given; the other page's 0.3 kN is taken. The page's text says the force on the climber is up to 70 % more than with people; the charts show twice as much.",
     "Whether rope slipped through the device is not said. Slip would lower the measured forces, and the model has none.",
-    "Geometry as in petzl-real-fall.json, the belay end fixed, the mass rigid. The rope is the paper's law with the Volta's impact force (8.6 kN).",
+    "Geometry as in petzl-real-fall.json, the belay end fixed, the mass rigid. The rope is the paper's law built from the Volta's data sheet (8.6 kN, 33 %, 7.5 %).",
     "This is the one set with rigid masses in a fall of ordinary size: nothing but rope and carabiner friction stands between the model and the measurement. The anchor's force is three times the tension on the device's side, which puts 2.0 between the two sides of the top quickdraw (the model: 1.5 to 1.6)."
   ],
-  "tolerance_basis": "0.3 kN, Petzl's figure for the falls with people; the charts state none",
+  "tolerance_basis": "0.5 kN: the charts are on a half-kilonewton grid and state no uncertainty, and the page's text (up to 70 % more than with people, which is at most 4.25 and 5.1 kN on the mass) is 0.75 to 0.9 kN under its charts",
   "defaults": {
     "model": "lead",
-    "rope": "8.6kN",
+    "rope": "8.6kN,33%,7.5%",
     "climber_kg": 80,
     "belayer_kg": "fixed",
     "draw_length_m": 0,
@@ -44,12 +44,12 @@
         {
           "quantity": "peak_climber_force_kN",
           "value": 5.0,
-          "tolerance": 0.3
+          "tolerance": 0.5
         },
         {
           "quantity": "peak_draw_load_kN",
           "value": 7.5,
-          "tolerance": 0.3,
+          "tolerance": 0.5,
           "index": 0
         }
       ]
@@ -77,12 +77,12 @@
         {
           "quantity": "peak_climber_force_kN",
           "value": 6.0,
-          "tolerance": 0.3
+          "tolerance": 0.5
         },
         {
           "quantity": "peak_draw_load_kN",
           "value": 9.0,
-          "tolerance": 0.3,
+          "tolerance": 0.5,
           "index": 1
         }
       ]

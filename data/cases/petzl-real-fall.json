@@ -12,7 +12,7 @@
     "Factors 0.7 and 1: 3 m of rope and 2 m of fall, 3.6 m and 3.6 m, at a hanging belay on a tower. The belayer hangs from the station on an 80 cm lanyard, and the rope runs through a quickdraw on the station, 0.6 to 0.7 m above the device, before the top quickdraw; the diagrams have it 27 and 34 degrees off the plumb line. The model's belayer stands at the device's place and can be pulled 0.8 m; the peaks are the same for any limit from 0.3 m. (The factor 1 diagram prints 3 m, 1.5 m and 3 m against the text's 3.6 m.)",
     "The positions are one geometry that gives Petzl's rope out and fall length to the centimetre with those angles; until December 2026 the belayer stood plumb under a single quickdraw, which made 2 to 5 % of difference.",
     "Not given: the slack (the video of the factor 0.3 fall shows the usual small loop at the belayer; none here) and how far the top quickdraw could move (Petzl: with a shorter anchor the forces would be higher).",
-    "The rope is the paper's law with the Volta's impact force from its data sheet (8.6 kN): the paper found the same proportions between its three numbers in both its ropes, which leaves one number free. Until December 2026 the Joker 9.1 mm stood in for it.",
+    "The rope is the paper's law built from the Volta's data sheet (8.6 kN of impact force, 33 % dynamic and 7.5 % static elongation; `rope_from_data_sheet` in src/drop.rs). Until December 2026 the Joker 9.1 mm stood in for it.",
     "The body's spring (8 kN/m, with 800 N s/m) was chosen so that these nine numbers are met on average. So this set does not test it; Schad's and Edelrid's do.",
     "The climber's force over the belayer's is 1.67, 1.5 and 2.0 in the three falls: one friction coefficient cannot give all three (the model: 1.7, 1.6, 1.6).",
     "Not stored: how far the belayer was lifted. Petzl gives no number; in its video of the factor 0.3 fall it looks like 1.5 m or more, and the model has 0.9 m."
@@ -20,7 +20,7 @@
   "tolerance_basis": "Petzl's stated 0.3 kN",
   "defaults": {
     "model": "lead",
-    "rope": "8.6kN",
+    "rope": "8.6kN,33%,7.5%",
     "climber_kg": 80,
     "belayer_kg": 80,
     "draw_length_m": 0,

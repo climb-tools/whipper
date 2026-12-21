@@ -368,47 +368,67 @@ pub fn simulate(
     out
 }
 
-/// A rope of the paper's law from the impact force on its data sheet, in kN.
+/// How much further a rope hangs out under the drop test's 80 kg than its
+/// static elongation says, which is measured after a preload: 1.0 to 1.4
+/// times in the four drop tests of `data/cases/ift-en892-drops.json`.
+pub const HANGING_OVER_STATIC: f64 = 1.2;
+
+/// A rope of the paper's law from its standard drop test: the impact force
+/// in N and how far the rope stretched from where it came taut, in m.
 ///
-/// The paper found the same ratio of cubic to linear frequency in both its
-/// ropes (0.523 and 0.521) and a damping close to the linear frequency
-/// (1.00 and 1.04 times it). Holding those, a rope has one free number,
-/// and this is the rope whose standard drop test gives that impact force.
-/// Built so, the paper's own two ropes come out within 1 % in the force of
-/// an ordinary fall and within 3 % in its stretch (`examples/rope_fit.rs`).
-/// It is for simulating measured falls on a rope the paper did not fit.
-pub fn rope_from_impact_force(impact_force_kn: f64) -> Rope {
-    let family = |omega1: f64| {
-        Rope::from_paper_fit(
-            "from its impact force",
-            omega1,
-            0.522 * omega1,
-            1.02 * omega1,
-        )
-    };
-    let force = |omega1: f64| {
-        let fall = Fall::uiaa();
-        simulate(
-            &family(omega1),
-            &fall,
-            SlackModel::Unilateral,
-            1e-4,
-            1.5,
-            1000,
-        )
-        .peak_force
-            / 1e3
-    };
-    let (mut low, mut high) = (3.0, 16.0);
-    for _ in 0..40 {
-        let middle = 0.5 * (low + high);
-        if force(middle) < impact_force_kn {
-            low = middle;
-        } else {
-            high = middle;
-        }
+/// In the paper's law the rope's friction acts only while the rope draws
+/// together, so on the way down the rope is its two springs, and force and
+/// stretch at the lowest point give the two stiffnesses in closed form:
+/// the force there, and the work done on the way to it, which is the
+/// weight times the whole way fallen. Built so, the paper's two ropes come
+/// back to four digits. The friction is the paper's share of the linear
+/// frequency (1.00 and 1.04 times it in its two ropes).
+///
+/// Not every pair is a rope of this law: its curve bends upward, so the
+/// work is between a quarter and a half of force times stretch. A stretch
+/// outside that is taken at the nearer end, and the rope then has the
+/// force and not the stretch. Ropes are measured that stretch less than
+/// the plain spring with their impact force (one of the four in
+/// `data/cases/ift-en892-drops.json`).
+pub fn rope_from_drop_test(impact_force: f64, stretch: f64) -> Rope {
+    let fall = Fall::uiaa();
+    let (weight, length) = (fall.mass * fall.g, fall.rope_length);
+    // the stretch of a plain spring and of a purely cubic one with that force
+    let plain = 2.0 * weight * fall.fall_height / (impact_force - 2.0 * weight);
+    let cubic = 4.0 * weight * fall.fall_height / (impact_force - 4.0 * weight);
+    let stretch = stretch.clamp(plain, plain + 0.9 * (cubic - plain));
+    let strain = stretch / length;
+    let work = weight * (fall.fall_height + stretch);
+    let ea3 = (0.5 * impact_force * stretch - work).max(0.0) * 4.0 / (stretch * strain.powi(3));
+    let ea1 = (impact_force - ea3 * strain.powi(3)) / strain;
+    Rope {
+        name: "from its data sheet",
+        ea1,
+        ea3,
+        eta: 2.0 * 1.02 * (ea1 * fall.mass * length).sqrt(),
     }
-    family(0.5 * (low + high))
+}
+
+/// A rope of the paper's law from the three numbers on its data sheet:
+/// impact force in kN, dynamic and static elongation in percent.
+///
+/// The dynamic elongation of EN 892 counts from where the rope hangs under
+/// the 80 kg, as a share of that length; the stretch from where the rope
+/// comes taut is more by how far it hangs out, which is
+/// [`HANGING_OVER_STATIC`] times the static elongation. Then
+/// [`rope_from_drop_test`]. It is for simulating measured falls on a rope
+/// the paper did not fit; from their data sheets the paper's own two ropes
+/// come out with 4 % more stretch (Cobra) and 9 % less (Joker) than
+/// measured.
+pub fn rope_from_data_sheet(
+    impact_force_kn: f64,
+    dynamic_percent: f64,
+    static_percent: f64,
+) -> Rope {
+    let length = Fall::uiaa().rope_length;
+    let hangs = HANGING_OVER_STATIC * static_percent / 100.0 * length;
+    let stretch = dynamic_percent / 100.0 * (length + hangs) + hangs;
+    rope_from_drop_test(impact_force_kn * 1e3, stretch)
 }
 
 #[cfg(test)]
@@ -416,24 +436,45 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_rope_from_its_impact_force_has_it_and_is_near_the_papers() {
+    fn a_rope_from_its_drop_test_is_the_papers_and_has_that_force_and_stretch() {
         let fall = Fall::uiaa();
-        for (kn, paper) in [(9.11, Rope::cobra()), (8.25, Rope::joker())] {
-            let rope = rope_from_impact_force(kn);
-            let out = simulate(&rope, &fall, SlackModel::Unilateral, 1e-4, 1.5, 1000);
+        for paper in [Rope::cobra(), Rope::joker()] {
+            let measured = simulate(&paper, &fall, SlackModel::Unilateral, 1e-4, 1.5, 1000);
+            let rope = rope_from_drop_test(measured.peak_force, measured.max_stretch);
             assert!(
-                (out.peak_force / 1e3 - kn).abs() < 0.01,
-                "{}",
-                out.peak_force
-            );
-            // the paper's fit of that rope: the linear part within 3 %
-            assert!(
-                (rope.ea1 / paper.ea1 - 1.0).abs() < 0.03,
+                (rope.ea1 / paper.ea1 - 1.0).abs() < 2e-3,
                 "{} {}",
                 rope.ea1,
                 paper.ea1
             );
+            assert!(
+                (rope.ea3 / paper.ea3 - 1.0).abs() < 2e-3,
+                "{} {}",
+                rope.ea3,
+                paper.ea3
+            );
+            assert!(
+                (rope.eta / paper.eta - 1.0).abs() < 0.03,
+                "{} {}",
+                rope.eta,
+                paper.eta
+            );
         }
+        // a rope that stretches less than a plain spring with its force: the
+        // plain spring, which has the force
+        let stiff = rope_from_drop_test(8270.0, 0.888);
+        assert_eq!(stiff.ea3, 0.0);
+        let out = simulate(&stiff, &fall, SlackModel::Unilateral, 1e-4, 1.5, 1000);
+        assert!((out.peak_force - 8270.0).abs() < 5.0, "{}", out.peak_force);
+        // and from a data sheet, about the stretch that was measured
+        let sheet = rope_from_data_sheet(8.35, 32.03, 6.0);
+        let out = simulate(&sheet, &fall, SlackModel::Unilateral, 1e-4, 1.5, 1000);
+        assert!((out.peak_force - 8350.0).abs() < 5.0, "{}", out.peak_force);
+        assert!(
+            (out.max_stretch - 1.118).abs() < 0.08,
+            "{}",
+            out.max_stretch
+        );
     }
     use SlackModel::{PaperExact, Unilateral};
 

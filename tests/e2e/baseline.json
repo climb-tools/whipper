@@ -1,209 +1,227 @@
 {
+ "dav-2011-fixed-belay/experiment-3": {
+  "peak_belayer_force_kN": {
+   "model": 3.1982491116176766,
+   "within": true
+  },
+  "peak_climber_force_kN": {
+   "model": 4.558684916663642,
+   "within": true
+  },
+  "peak_draw_load_kN[0]": {
+   "model": 7.756934028281319,
+   "within": true
+  },
+  "t_peak_ms": {
+   "model": 365.70000000000005,
+   "within": false
+  }
+ },
  "dav-brake-assistants/assist-carabiner": {
   "belayer_lift_at_end_m": {
-   "model": 0.4926619083678825,
+   "model": 0.5115432519052983,
    "within": true
   },
   "peak_belayer_force_kN": {
-   "model": 1.2413829062628456,
+   "model": 1.2740532874075667,
    "within": false
   }
  },
  "dav-brake-assistants/assist-quickdraw": {
   "belayer_lift_at_end_m": {
-   "model": 0.4815190637958516,
+   "model": 0.5003973946042767,
    "within": true
   },
   "peak_belayer_force_kN": {
-   "model": 1.236189887473352,
+   "model": 1.2687354353318483,
    "within": false
   },
   "peak_climber_force_kN": {
-   "model": 3.352208724826527,
+   "model": 3.430353999218314,
    "within": false
   },
   "peak_draw_load_kN[2]": {
-   "model": 5.643135194164442,
+   "model": 5.78163060547238,
    "within": false
   }
  },
  "dav-brake-assistants/espressi-basic": {
   "belayer_lift_at_end_m": {
-   "model": 1.2410670259423187,
+   "model": 1.2325169965029126,
    "within": true
   },
   "peak_belayer_force_kN": {
-   "model": 1.73848261807021,
+   "model": 1.7839188153585044,
    "within": false
   },
   "peak_climber_force_kN": {
-   "model": 3.009549707662197,
+   "model": 3.0788860418611104,
    "within": false
   },
   "peak_draw_load_kN[2]": {
-   "model": 5.037295614499775,
+   "model": 5.159676893718206,
    "within": false
   }
  },
  "dav-brake-assistants/espressi-lite": {
   "belayer_lift_at_end_m": {
-   "model": 1.2410670259423187,
+   "model": 1.2325169965029126,
    "within": true
   },
   "peak_belayer_force_kN": {
-   "model": 1.73848261807021,
+   "model": 1.7839188153585044,
    "within": false
   },
   "peak_climber_force_kN": {
-   "model": 3.009549707662197,
+   "model": 3.0788860418611104,
    "within": false
   },
   "peak_draw_load_kN[2]": {
-   "model": 5.037295614499775,
+   "model": 5.159676893718206,
    "within": false
   }
  },
  "dav-brake-assistants/ohm": {
   "belayer_lift_at_end_m": {
-   "model": 0.6615620341374575,
+   "model": 0.6644447619768972,
    "within": true
   },
   "peak_belayer_force_kN": {
-   "model": 1.3303699546829988,
+   "model": 1.3652146794142244,
    "within": false
   },
   "peak_climber_force_kN": {
-   "model": 3.290716467797178,
+   "model": 3.3669775863890594,
    "within": false
   },
   "peak_draw_load_kN[2]": {
-   "model": 5.5342328116133785,
+   "model": 5.669295073107503,
    "within": false
   }
  },
  "dav-brake-assistants/ohmega-1": {
   "belayer_lift_at_end_m": {
-   "model": 1.4324815151070154,
+   "model": 1.4299294958323607,
    "within": true
   },
   "peak_belayer_force_kN": {
-   "model": 1.8119423115057005,
+   "model": 1.8593466974046449,
    "within": false
   },
   "peak_climber_force_kN": {
-   "model": 2.958834489849829,
+   "model": 3.027021669271977,
    "within": false
   },
   "peak_draw_load_kN[2]": {
-   "model": 4.947846550663502,
+   "model": 5.068120372284057,
    "within": false
   }
  },
  "dav-brake-assistants/ohmega-2": {
   "belayer_lift_at_end_m": {
-   "model": 0.7439611160996766,
+   "model": 0.7386331517845178,
    "within": false
   },
   "peak_belayer_force_kN": {
-   "model": 1.3988551119773946,
+   "model": 1.4354147519677292,
    "within": false
   },
   "peak_climber_force_kN": {
-   "model": 3.2446083206011607,
+   "model": 3.31959639060162,
    "within": false
   },
   "peak_draw_load_kN[2]": {
-   "model": 5.452625883969468,
+   "model": 5.5853629417249,
    "within": false
   }
  },
  "dav-brake-assistants/ohmega-3": {
   "belayer_lift_at_end_m": {
-   "model": 0.30046724148033066,
+   "model": 0.31794974303084866,
    "within": true
   },
   "peak_belayer_force_kN": {
-   "model": 1.1356917547363559,
+   "model": 1.1658710298653854,
    "within": false
   },
   "peak_climber_force_kN": {
-   "model": 3.414151393542748,
+   "model": 3.494540860565928,
    "within": false
   },
   "peak_draw_load_kN[2]": {
-   "model": 5.752911084993576,
+   "model": 5.895481456729834,
    "within": false
   }
  },
  "dav-brake-assistants/zaed-1": {
   "belayer_lift_at_end_m": {
-   "model": 1.6941638745810281,
+   "model": 1.6940455767261575,
    "within": true
   },
   "peak_belayer_force_kN": {
-   "model": 1.8802438831215953,
+   "model": 1.9294836873217263,
    "within": false
   },
   "peak_climber_force_kN": {
-   "model": 2.912047018988933,
+   "model": 2.9791753270365655,
    "within": false
   },
   "peak_draw_load_kN[2]": {
-   "model": 4.865378043049904,
+   "model": 4.983710715848577,
    "within": false
   }
  },
  "dav-brake-assistants/zaed-2": {
   "belayer_lift_at_end_m": {
-   "model": 1.6393139088356645,
+   "model": 1.6400684412632613,
    "within": false
   },
   "peak_belayer_force_kN": {
-   "model": 1.8684885377144016,
+   "model": 1.9174123207507974,
    "within": false
   },
   "peak_climber_force_kN": {
-   "model": 2.920070206214897,
+   "model": 2.9873802447466753,
    "within": false
   },
   "peak_draw_load_kN[2]": {
-   "model": 4.879516167864512,
+   "model": 4.99818203504331,
    "within": false
   }
  },
  "dav-brake-assistants/zaed-3": {
   "belayer_lift_at_end_m": {
-   "model": 1.1754581940995739,
+   "model": 1.164708588680846,
    "within": false
   },
   "peak_belayer_force_kN": {
-   "model": 1.708839513969609,
+   "model": 1.7534842423771755,
    "within": false
   },
   "peak_climber_force_kN": {
-   "model": 3.0301020305761326,
+   "model": 3.0999062130466117,
    "within": false
   },
   "peak_draw_load_kN[2]": {
-   "model": 5.073561602392775,
+   "model": 5.196800937210596,
    "within": false
   }
  },
  "dav-brake-assistants/zorro": {
   "belayer_lift_at_end_m": {
-   "model": 1.2891902419576085,
+   "model": 1.2827599192075323,
    "within": true
   },
   "peak_belayer_force_kN": {
-   "model": 1.7588374393320496,
+   "model": 1.804818159749989,
    "within": false
   },
   "peak_climber_force_kN": {
-   "model": 2.99546299275892,
+   "model": 3.064479560107017,
    "within": false
   },
   "peak_draw_load_kN[2]": {
-   "model": 5.012444201269538,
+   "model": 5.134239069000344,
    "within": false
   }
  },
@@ -217,6 +235,62 @@
   "peak_draw_load_kN[1]": {
    "model": 3.8792556589379577,
    "within": true
+  }
+ },
+ "ift-en892-drops/rope-1-9.2mm": {
+  "max_stretch_m": {
+   "model": 1.286924283473551,
+   "within": true
+  },
+  "peak_force_kN": {
+   "model": 7.1800000000000095,
+   "within": true
+  },
+  "t_peak_ms": {
+   "model": 202.82777104085756,
+   "within": false
+  }
+ },
+ "ift-en892-drops/rope-2-8.7mm": {
+  "max_stretch_m": {
+   "model": 1.1427648959999943,
+   "within": false
+  },
+  "peak_force_kN": {
+   "model": 8.099999999999955,
+   "within": true
+  },
+  "t_peak_ms": {
+   "model": 179.6981277731112,
+   "within": false
+  }
+ },
+ "ift-en892-drops/rope-3-9.8mm": {
+  "max_stretch_m": {
+   "model": 1.0799401600000014,
+   "within": false
+  },
+  "peak_force_kN": {
+   "model": 8.35000000000001,
+   "within": true
+  },
+  "t_peak_ms": {
+   "model": 170.92073101413402,
+   "within": false
+  }
+ },
+ "ift-en892-drops/rope-4-8.9mm": {
+  "max_stretch_m": {
+   "model": 1.068007810188746,
+   "within": false
+  },
+  "peak_force_kN": {
+   "model": 8.329999999999998,
+   "within": true
+  },
+  "t_peak_ms": {
+   "model": 169.63832858941134,
+   "within": false
   }
  },
  "leuthaeusser-uiaa-drops/cobra-10.3": {
@@ -245,64 +319,64 @@
  },
  "petzl-real-fall/factor-0.3": {
   "peak_belayer_force_kN": {
-   "model": 1.623972181078829,
+   "model": 1.6753772722562048,
    "within": true
   },
   "peak_climber_force_kN": {
-   "model": 2.6124422480557805,
+   "model": 2.682037277294562,
    "within": true
   },
   "peak_draw_load_kN[0]": {
-   "model": 4.186492699297889,
-   "within": true
+   "model": 4.305334759735719,
+   "within": false
   }
  },
  "petzl-real-fall/factor-0.7": {
   "peak_belayer_force_kN": {
-   "model": 1.8463815300453124,
+   "model": 1.8833693904227145,
    "within": true
   },
   "peak_climber_force_kN": {
-   "model": 2.8799182529737055,
+   "model": 2.923962103199671,
    "within": true
   },
   "peak_draw_load_kN[1]": {
-   "model": 4.631177701256133,
-   "within": false
+   "model": 4.706342158114337,
+   "within": true
   }
  },
  "petzl-real-fall/factor-1": {
   "peak_belayer_force_kN": {
-   "model": 2.2846728476482165,
-   "within": true
+   "model": 2.3343681499793814,
+   "within": false
   },
   "peak_climber_force_kN": {
-   "model": 3.4737677068247703,
+   "model": 3.531908907511883,
    "within": false
   },
   "peak_draw_load_kN[1]": {
-   "model": 5.639910626065443,
-   "within": false
+   "model": 5.739717062518004,
+   "within": true
   }
  },
  "petzl-rigid-mass/factor-0.3": {
   "peak_climber_force_kN": {
-   "model": 3.6460063281177058,
+   "model": 3.8607582771388236,
    "within": false
   },
   "peak_draw_load_kN[0]": {
-   "model": 5.964497643647878,
+   "model": 6.337059560695756,
    "within": false
   }
  },
  "petzl-rigid-mass/factor-0.7": {
   "peak_climber_force_kN": {
-   "model": 5.172907415697592,
+   "model": 5.399246168417774,
    "within": false
   },
   "peak_draw_load_kN[1]": {
-   "model": 8.595936358264687,
-   "within": false
+   "model": 8.991655854704149,
+   "within": true
   }
  },
  "schad-sport-falls/belayer-series-60kg-2.54m": {

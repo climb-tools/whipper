@@ -7,16 +7,17 @@
     "what_is_stored": "From the table of figure 7: per device the brake factor, the height of the belay weight after the fall and three of its four forces (at the falling weight, in the rope below the device, on the redirect). No text or figure of the article."
   },
   "notes": [
-    "Two block weights, taken to be rigid: 90 kg falls, 80 kg belays. The belay weight stands on a low pedestal straight under the first bolt, which is 3.10 m above the floor and holds the device. How high its ring is, is not given: 0.6 m here. Rope Edelrid Tower 10.5 mm, new or used not said, and one rope for all drops as far as the article says; the model's rope is the paper's law with the Tower's impact force from its data sheet (8.4 kN, 34 % dynamic and 9.2 % static elongation). Until December 2026 the Cobra 10.3 mm stood in for it, which is a harder rope (9.2 kN).",
+    "Two block weights, taken to be rigid: 90 kg falls, 80 kg belays. The belay weight stands on a low pedestal straight under the first bolt, which is 3.10 m above the floor and holds the device. How high its ring is, is not given: 0.6 m here. Rope Edelrid Tower 10.5 mm, new or used not said, and one rope for all drops as far as the article says; the model's rope is the paper's law built from the Tower's data sheet (8.4 kN of impact force, 34 % dynamic and 9.2 % static elongation). Until December 2026 the Cobra 10.3 mm stood in for it, which is a harder rope (9.2 kN).",
     "Carabiner friction 0.14 at 2 kN, not the model's 0.17: the faller's force over the tension after the device (F3/F1 in figure 7, which is not stored) is 1.37 to 1.48 in ten of the twelve rows, and 0.14 gives 1.41 to 1.44.",
     "The rope runs on to a redirect 6.0 m above the device and 15 degrees out of line (1.61 m sideways). Figure 6 puts the falling weight's rope 1 m above the redirect's rope point, which is 2.0 m of free fall with no slack: above_m 0.9, counted from the bolt 0.1 m higher. The figure draws the rope slack and the weight hanging sideways of the redirect; how much is not given, so the fall may have been longer.",
     "A device is a brake in the model: a point on the rope that holds back by its brake factor at every load and whatever the rope's angle. The article's brake factor is the ratio of two peak readings in one drop (the rope above the device over the rope below it, from two load cells in the rope), and its own text says devices with the same factor let the belay weight rise differently, because they bite at different moments. So the factor fixes the ratio of the peaks and not the lift. The point at 2.95 m is not in the article: it only keeps the rope's way to the device straight, and carries nothing.",
-    "The redirect's load is the sum of the faller's force and the tension after the device to 0.01 kN in five rows and to 0.05 to 0.12 kN in five more; it is 0.26 kN off for the Assist on a quickdraw and 1.10 kN off for the Assist on a carabiner, whose printed 4.8 kN and 6.88 kN cannot both be right. Those two numbers of that row are left out."
+    "The redirect's load is the sum of the faller's force and the tension after the device to 0.01 kN in five rows and to 0.05 to 0.12 kN in five more; it is 0.26 kN off for the Assist on a quickdraw and 1.10 kN off for the Assist on a carabiner, whose printed 4.8 kN and 6.88 kN cannot both be right. Those two numbers of that row are left out.",
+    "The load on the redirect is the sum of the two other forces in most rows, so it is no number of its own; it is kept to show the sum."
   ],
   "tolerance_basis": "5 % on forces, a guess: the article states no uncertainty and gives one value per device. 0.3 m on the lift: devices with the same brake factor differ by 0.17 m (Espressi lite and basic) and 0.41 m (Zaed 1 and 2).",
   "defaults": {
     "model": "lead",
-    "rope": "8.4kN",
+    "rope": "8.4kN,34%,9.2%",
     "friction": 0.14,
     "climber_kg": 90,
     "belayer_kg": 80,

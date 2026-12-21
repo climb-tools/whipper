@@ -340,14 +340,16 @@ impl Body {
     /// folding, the harness sliding and tightening, the knot pulling tight.
     ///
     /// Chosen against the measured falls with people in `data/cases/`, each
-    /// on its own rope (`tests/e2e/calibrate.py` scans it). Petzl's nine
-    /// forces, taken with load cells, are met on average with 8 kN/m (10
-    /// has them 4 % high, 6 has them 6 % low) and hardly tell 400 from
-    /// 1200 N·s/m. Edelrid's tower would have 10 kN/m; Schad's forces, from
-    /// a sensor at the hip that reads low, would have 5. Against a rigid
-    /// mass this body takes 11 to 25 % off the force on the climber, where
-    /// fall-arrest tests have 10 to 40 %. Until December 2026 it was
-    /// 10 kN/m, fitted to Petzl's falls on a softer rope than theirs.
+    /// on its own rope (`tests/e2e/calibrate.py` scans it), and known no
+    /// better than 8 give or take 3 kN/m. Petzl's nine forces, taken with
+    /// load cells, are met on average with 8 (10 has them 6 % high, 6 has
+    /// them 4 % low), but each of the three falls alone would have another
+    /// value (6, 10 and 8), and they hardly tell 400 from 1200 N·s/m.
+    /// Edelrid's tower would have 10 kN/m; Schad's forces, from a sensor at
+    /// the hip, 3 or less. It was chosen on a rope that is too soft in
+    /// such falls, so part of it stands for the rope. Against a rigid mass
+    /// this body takes 11 to 25 % off the force on the climber, where
+    /// fall-arrest tests have 10 to 40 %.
     pub fn person() -> Self {
         Body {
             stiffness: BODY_STIFFNESS,
@@ -477,8 +479,9 @@ const TENSION_CEILING: f64 = TENSION_FLOOR + (TABLE - 1) as f64 * TENSION_STEP;
 pub const DEFAULT_DRAW_LENGTH: f64 = 0.25;
 
 /// Friction of the rope on rock that the engine finds for itself past an
-/// outline, when the fall says nothing of the rock: a guess, the lower end
-/// of what is measured for rope sliding on smooth limestone.
+/// outline, when the fall says nothing of the rock: a guess, the roughest
+/// of the page's three rocks (0.16, 0.23 and 0.30 at 2 kN). One edge of
+/// sandstone at 111 N is all that is measured of a rope sliding on rock.
 pub const DEFAULT_ROCK_FRICTION: f64 = 0.3;
 
 /// Rope on rock holds more the more rock it lies on. No edge of real rock
@@ -498,7 +501,7 @@ pub const DEFAULT_ROCK_FRICTION: f64 = 0.3;
 /// stretch of rock holds more.
 ///
 /// The three lengths are guesses. The most a place can hold more than a
-/// sharp edge is 1.9 times, as far as the load exponent is stretched here.
+/// sharp edge is 2.7 times, as far as the load exponent is stretched here.
 pub const ROCK_ROUNDING: f64 = 0.05;
 pub const ROCK_ROUNDING_MOST: f64 = 1.0;
 
@@ -1915,6 +1918,13 @@ impl Route {
         )
     }
 
+    /// How far to the side of the belayer's way along the ground that point
+    /// is: a first carabiner that a rope running on sideways has swung out.
+    fn belay_point_aside(&self) -> f64 {
+        let to = self.path.points()[1];
+        (to[2] - self.belay[2]) * self.heading.0 - (to[0] - self.belay[0]) * self.heading.1
+    }
+
     /// Whether the rope from the belayer runs to rock before it runs to a
     /// carabiner.
     fn to_rock(&self) -> bool {
@@ -2540,6 +2550,8 @@ struct BelayerBody {
     /// what the rope pulls the belayer toward.
     reach: f64,
     rise: f64,
+    /// How far to the side of their way along the ground that point is.
+    aside: f64,
     /// Closest the belayer can come to the first carabiner. Closer, they
     /// push it ahead of them ([`Route::push_first`]), and it stops them
     /// only where its sling is taut.
@@ -2597,6 +2609,7 @@ impl BelayerBody {
             ground_friction: fall.ground_friction,
             reach,
             rise,
+            aside: route.belay_point_aside(),
             // A quickdraw that starts closer than that is pushed away; a bolt
             // without one does not move, and they are not pushed off it.
             stop_short: match route.first_sling {
@@ -2672,6 +2685,7 @@ impl BelayerBody {
     /// Toward where the rope from them now runs ([`Route::belay_point`]).
     fn aim(&mut self, route: &Route) {
         (self.reach, self.rise) = route.belay_point();
+        self.aside = route.belay_point_aside();
         self.to_rock = route.to_rock();
     }
 
@@ -2684,6 +2698,19 @@ impl BelayerBody {
             (length, across / length, height / length)
         } else {
             (length, 0.0, 1.0)
+        }
+    }
+
+    /// The direction of the rope's pull on the belayer, as (along the
+    /// ground, up): the part of it in the plane they move in. A rope that
+    /// runs off to the side as well pulls less in that plane.
+    fn rope_pull(&self) -> (f64, f64) {
+        let (across, height) = (self.reach - self.along, self.rise - self.up);
+        let length = hyp(hyp(across, height), self.aside);
+        if length > 1e-9 {
+            (across / length, height / length)
+        } else {
+            (0.0, 1.0)
         }
     }
 
@@ -2702,7 +2729,7 @@ impl BelayerBody {
         if self.inv_mass == 0.0 {
             return (0.0, 0.0);
         }
-        let (_, along, up) = self.rope_line();
+        let (along, up) = self.rope_pull();
         let pull = tension * self.inv_mass;
         let pushed = if self.push > 0.0 {
             // Pushing off: the legs carry the weight the rope does not, and
@@ -2794,12 +2821,15 @@ impl BelayerBody {
             // is lifted under an overhang slides out along it.
             let out = self.wall_start.0 + self.wall_heading * self.along;
             let gap = out - (self.wall_start.1 + self.up) * self.wall_slope;
-            if gap < self.standoff && self.wall_heading.abs() < LEADS_OUT && self.wall_slope != 0.0
+            if gap < self.standoff
+                && self.wall_slope != 0.0
+                && (self.up > self.floor || self.wall_heading.abs() < LEADS_OUT)
             {
-                // Their way along the ground hardly leads to the face or
-                // away from it, and it is rising or sinking that has brought
-                // them to it: they go the shortest way out, and lose the
-                // speed that took them in (as in [`BelayerBody::keep_off`]).
+                // Off the ground, or with a way along the ground that hardly
+                // leads to the face or away from it: the face pushes square
+                // to itself. They go the shortest way out and lose the speed
+                // that took them in, and no more: what they have along the
+                // face they keep (as in [`BelayerBody::keep_off`]).
                 let leads = [self.wall_heading, -self.wall_slope];
                 let square = leads[0] * leads[0] + leads[1] * leads[1];
                 let short = self.standoff - gap;
@@ -2881,13 +2911,19 @@ impl BelayerBody {
             if short <= 0.0 || (steep && leads[0] == 0.0) {
                 break;
             }
-            // Out the way that is theirs to go: along the ground from steep
-            // rock, up or down from flat rock. A belayer who stands off to
+            // Out the way that is theirs to go. In the air that is square to
+            // the rock, so that it takes only the speed into it. On the
+            // ground: along the ground from steep rock, up or down from flat
+            // rock. A belayer who stands off to
             // the side moves along the wall, and a step along the ground
             // hardly leads out of rock they have sunk or risen into: they
             // go the shortest way out that they can, and lose only the
             // speed that took them in.
-            let way = if !steep {
+            let square = leads[0] * leads[0] + leads[1] * leads[1];
+            let way = if self.up > self.floor && !level {
+                // Off the ground the rock pushes square to itself.
+                [leads[0] / square, leads[1] / square]
+            } else if !steep {
                 [0.0, 1.0 / leads[1]]
             } else if leads[0].abs() >= LEADS_OUT {
                 [1.0 / leads[0], 0.0]
@@ -2895,7 +2931,6 @@ impl BelayerBody {
                 // Held on the ground, with no way out along it.
                 break;
             } else {
-                let square = leads[0] * leads[0] + leads[1] * leads[1];
                 [leads[0] / square, leads[1] / square]
             };
             touching = true;
@@ -5507,6 +5542,59 @@ mod tests {
                 assert!(near.gap >= near.clearance(WALL_STANDOFF) - 1e-6, "{at:?}");
             }
         }
+    }
+
+    /// A light belayer is pulled up and against a slab that leans back 30°.
+    /// The rock is smooth: it takes the speed into it and leaves the speed
+    /// along it, so they slide on up the slab as fast as they were going
+    /// that way. (Pushed level, as until December 2026, they lost 1.4 m/s
+    /// along the face at the touch, and five times the energy.)
+    #[test]
+    fn a_slab_takes_from_a_lifted_belayer_only_the_speed_into_it() {
+        let lean = -30f64.to_radians();
+        let fall = LeadFall {
+            climber_mass: 95.0,
+            belay: Point::new(0.2, 1.0),
+            belayer_mass: Some(50.0),
+            draws: [6.0f64, 8.0, 10.0, 12.0]
+                .iter()
+                .map(|&up| Point::new(up * lean.tan(), up))
+                .collect(),
+            height_above_last_draw: 2.0,
+            slack: 0.5,
+            wall_overhang: Some(lean),
+            ..LeadFall::example()
+        };
+        let o = run(&fall, 3.0);
+        assert!(o.belayer_hit_wall.is_some());
+        // out from the foot of the face and up, at each recorded instant
+        let at = |s: &Sample| (0.2 - s.belayer_along, 1.0 + s.belayer_up);
+        let gap = |s: &Sample| {
+            let (out, up) = at(s);
+            out - up * lean.tan()
+        };
+        let touch = o
+            .samples
+            .iter()
+            .position(|s| gap(s) < WALL_STANDOFF + 1e-6)
+            .expect("the belayer should reach the slab");
+        assert!(o.samples[touch].belayer_up > 0.3, "lifted before the touch");
+        let step = o.samples[1].t - o.samples[0].t;
+        let along_face = |from: usize| {
+            let (a, b) = (at(&o.samples[from]), at(&o.samples[from + 1]));
+            let (out, up) = ((b.0 - a.0) / step, (b.1 - a.1) / step);
+            (out * lean.sin() + up * lean.cos(), out, up)
+        };
+        let (before, ..) = along_face(touch - 3);
+        let (after, out, up) = along_face(touch + 2);
+        assert!(before > 3.0, "{before}");
+        assert!(
+            (after - before).abs() < 0.3,
+            "{before} m/s, then {after} m/s"
+        );
+        // and afterwards they move along the face, not into it or off it
+        let into = out * lean.cos() - up * lean.sin();
+        assert!(into.abs() < 0.05, "{into}");
     }
 
     #[test]

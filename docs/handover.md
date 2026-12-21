@@ -96,11 +96,17 @@ warning says what happens, why it matters and what to change.
   88 m of rope where a kilogram more on the climber changes the fall by 0.75 m) and
   `belayer-above-climber` (one rescue catch).
 - Against measurements (`make validate`; `docs/model.md`, "Against measured falls"):
-  the rope is right in a drop test and too soft in an ordinary fall, 11 to 27 % low
-  in force with rigid masses. With people the body's give makes up for it in mild
-  falls. Lengths are within 0.2 to 0.3 m in most falls. Carabiner friction and the
-  body's spring were chosen against all the sets with `tests/e2e/calibrate.py`;
-  the rope's numbers are the paper's and stay.
+  the rope's pulse is too slow (the force peaks 10 to 40 % earlier in six measured
+  drops), and with rigid masses in ordinary falls the force is between right and a
+  quarter low, by the source. Carabiner friction (0.17 with the load exponent) is
+  one of several choices the falls fit as well, a plain 0.20 among them; the body's
+  spring is 8 give or take 3 kN/m. `tests/e2e/calibrate.py` scans both. The rope's
+  law and the paper's numbers stay, by the owner's word.
+- Reviewed in December 2026 by two readers (mechanics; calibration). Corrected
+  after it: a belayer in the air meets a tilted face square to it; the rope's pull
+  on the belayer counts its sideways angle. Left and listed under Limits: the
+  carabiners' place by equal pulls, the jump in tension when the rope comes tight
+  again, no permanent set.
 - The page's time step is 0.5 ms (`MODEL_DT`): the climber's peak force is within 0.2 %
   of a 0.01 ms step's in 99 falls of 100. The command line's is 0.1 ms.
 - Long routes are slow: 30 quickdraws take 0.1 to 0.3 s a fall. To see where the time

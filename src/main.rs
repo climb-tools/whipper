@@ -164,16 +164,29 @@ fn parse_rope(options: &Options) -> Rope {
     match options.text("--rope") {
         None | Some("cobra") => Rope::cobra(),
         Some("joker") => Rope::joker(),
-        // a rope the paper did not fit, from its data sheet: `8.6kN`
-        Some(other) => match other
-            .strip_suffix("kN")
-            .and_then(|kn| kn.parse::<f64>().ok())
-        {
-            Some(kn) if (5.0..=12.0).contains(&kn) => drop::rope_from_impact_force(kn),
-            _ => fail(&format!(
-                "unknown rope '{other}': cobra, joker, or an impact force such as 8.6kN"
-            )),
-        },
+        // a rope the paper did not fit, from its data sheet: impact force,
+        // dynamic and static elongation, as `8.6kN,33%,7.5%`
+        Some(other) => {
+            let parts: Vec<&str> = other.split(',').collect();
+            let number = |i: usize, unit: &str| {
+                parts
+                    .get(i)
+                    .and_then(|part| part.trim().strip_suffix(unit))
+                    .and_then(|value| value.parse::<f64>().ok())
+            };
+            match (parts.len(), number(0, "kN"), number(1, "%"), number(2, "%")) {
+                (3, Some(force), Some(dynamic), Some(hanging))
+                    if (5.0..=12.0).contains(&force)
+                        && (15.0..=45.0).contains(&dynamic)
+                        && (2.0..=12.0).contains(&hanging) =>
+                {
+                    drop::rope_from_data_sheet(force, dynamic, hanging)
+                }
+                _ => fail(&format!(
+                    "unknown rope '{other}': cobra, joker, or a data sheet such as 8.6kN,33%,7.5%"
+                )),
+            }
+        }
     }
 }
 
